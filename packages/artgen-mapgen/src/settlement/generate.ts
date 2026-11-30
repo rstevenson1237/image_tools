@@ -15,7 +15,7 @@ import { TERRAINS, type MapSpec } from '../map/spec.ts';
 import type { MapField } from '../map/generate.ts';
 import { generateInterior, storiesOf } from './interior.ts';
 import { footprint, layoutSettlement, roadWidth, rotatePts, wallThickness } from './layout.ts';
-import { parseSettlement, type Area, type Building, type BuildingKind, type BuildingShape, type Fixture, type Gate, type Road, type RoadKind, type SettlementSpec, type SWall, type Tree, type Water } from './spec.ts';
+import { parseSettlement, ROAD_WIDTH_FT, type Area, type Building, type BuildingKind, type BuildingShape, type Fixture, type Gate, type Road, type RoadKind, type SettlementSpec, type SWall, type Tree, type Water } from './spec.ts';
 
 const ORIGIN = 'gen';
 type P = [number, number];
@@ -204,14 +204,32 @@ export function generateSettlement(spec: SettlementSpec, ctx: { map?: MapSpec; f
   let lay = layoutSettlement(s);
   const wet = (x: number, y: number, pad = 0) => ground.water(x, y) || lay.water.some(w => (w.area ? inPolygon(w.pts, x, y) || (pad > 0 && nearestOnLine([...w.pts, w.pts[0], w.pts[1]], x, y).d < pad) : nearestOnLine(w.pts, x, y).d < w.width / 2 + pad));
 
-  // ---- the centre: dry, near the middle
+  // ---- the centre: dry, near the middle; or, when buildings are already placed (kept), among them, so the town is laid out
+  // round what stands (their footprints' middle)
+  const kept = s.buildings, keptGrid = new Grid(cols, rows);
+  for (const b of kept) keptGrid.poly(rotatePts(footprint(b), b.angle ?? 0, b.x + b.w / 2, b.y + b.h / 2), 0.6, false);
+  // (on the sheet only: the grid counts a point off it as taken)
+  const keptAt = (x: number, y: number) => kept.length > 0 && x >= 0 && y >= 0 && x < cols && y < rows && keptGrid.taken(x, y);
   let C: P = [cols * (0.42 + rand() * 0.16), rows * (0.42 + rand() * 0.16)];
+  if (kept.length) {
+    // the free spot nearest their middle where the centre's square (or a well's few cells) stands clear of them
+    const mid: P = [kept.reduce((a, b) => a + b.x + b.w / 2, 0) / kept.length, kept.reduce((a, b) => a + b.y + b.h / 2, 0) / kept.length];
+    const half = g.market && !castleOnly ? ft(big ? 45 : 30) : 2, clear = ([x, y]: P) => !keptGrid.poly(flat([[x - half, y - half * 0.75], [x + half, y - half * 0.75], [x + half, y + half * 0.75], [x - half, y + half * 0.75]]), 0.5, true);
+    C = mid;
+    for (let r = 0; r < Math.max(cols, rows) && !clear(C); r += 1) {
+      const ring: P[] = [];
+      for (let i = 0; i < Math.max(8, r * 6); i++) { const a = (i / Math.max(8, r * 6)) * Math.PI * 2; ring.push([mid[0] + Math.cos(a) * r, mid[1] + Math.sin(a) * r]); }
+      const hit = ring.find(q => q[0] > 4 && q[1] > 4 && q[0] < cols - 4 && q[1] < rows - 4 && clear(q));
+      if (hit) C = hit;
+    }
+  }
   for (let r = 0; r < Math.max(cols, rows) && wet(C[0], C[1], 4); r += 1) C = [C[0] + (rand() - 0.5) * r * 0.8, C[1] + (rand() - 0.5) * r * 0.8].map((v, i) => Math.max(4, Math.min((i ? rows : cols) - 4, v))) as P;
   const occ = new Grid(cols, rows);
   for (let y = 0.25; y < rows; y += 0.5) for (let x = 0.25; x < cols; x += 0.5) if (wet(x, y, 0.3)) occ.mark(x, y);
   for (const b of s.buildings) occ.poly(rotatePts(footprint(b), b.angle ?? 0, b.x + b.w / 2, b.y + b.h / 2), 0.3, false);
 
-  const roadCost = (x: number, y: number) => (wet(x, y) ? 14 : 1) + ground.slope(x, y) * 40 + (x <= 0 || y <= 0 || x >= cols || y >= rows ? 3 : 0);
+  // a kept building is not crossed: a road goes round it (as dear as a long way round, not forbidden, so a road boxed in still runs)
+  const roadCost = (x: number, y: number) => (wet(x, y) ? 14 : 1) + ground.slope(x, y) * 40 + (x <= 0 || y <= 0 || x >= cols || y >= rows ? 3 : 0) + (keptAt(x, y) ? 400 : 0);
   const addRoad = (kind: RoadKind, pts: number[], label?: string): Road => { const r: Road = { kind, points: pts, curve: 'smooth', ...(label && { label }), origin: ORIGIN }; s.roads.push(r); occ.line(pts, roadWidth(s, r) / 2 + 0.2); return r; };
 
   // ---- the core: how far the buildings reach from the centre
@@ -258,9 +276,25 @@ export function generateSettlement(spec: SettlementSpec, ctx: { map?: MapSpec; f
   if (!castleOnly) {
     const lanes = s.kind === 'hamlet' ? 1 : s.kind === 'village' ? 3 : s.kind === 'city' ? 18 : big ? 10 : 4, sideKind: RoadKind = big ? 'street' : 'lane';
     if (g.streets === 'grid' && big) {
-      const step = ft(140);
-      for (let x = C[0] - Rcore; x <= C[0] + Rcore; x += step) addRoad('street', [r2(x), r2(C[1] - Rcore), r2(x), r2(C[1] + Rcore)]).curve = 'none';
-      for (let y = C[1] - Rcore; y <= C[1] + Rcore; y += step) addRoad('street', [r2(C[0] - Rcore), r2(y), r2(C[0] + Rcore), r2(y)]).curve = 'none';
+      // each grid line in the runs of it clear of the buildings kept: a street stops short of one rather than run across it
+      const step = ft(140), half = ft(ROAD_WIDTH_FT.street) / 2, minRun = 3;
+      const runs = (a: P, b: P): P[][] => {
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, out: P[][] = [];
+        let start: number | null = null;
+        for (let t = 0; t <= len + 1e-9; t += 0.5) {
+          const x = a[0] + ux * t, y = a[1] + uy * t, free = [-half, 0, half].every(o => !keptAt(x - uy * o, y + ux * o));
+          if (free && start === null) start = t;
+          if ((!free || t + 0.5 > len + 1e-9) && start !== null) {
+            const end = free ? len : t - 0.5;
+            if (end - start >= minRun) out.push([[a[0] + ux * start, a[1] + uy * start], [a[0] + ux * end, a[1] + uy * end]]);
+            start = null;
+          }
+        }
+        return out;
+      };
+      const street = (a: P, b: P) => { for (const [p, q] of runs(a, b)) addRoad('street', [r2(p[0]), r2(p[1]), r2(q[0]), r2(q[1])]).curve = 'none'; };
+      for (let x = C[0] - Rcore; x <= C[0] + Rcore; x += step) street([x, C[1] - Rcore], [x, C[1] + Rcore]);
+      for (let y = C[1] - Rcore; y <= C[1] + Rcore; y += step) street([C[0] - Rcore, y], [C[0] + Rcore, y]);
     } else {
       if (g.streets === 'radial' && big) addRoad('street', flat([...blob(C, Rcore * 0.55, Rcore * 0.55, 14, 0.1, rand), blob(C, Rcore * 0.55, Rcore * 0.55, 14, 0.1, rng(0))[0]]));
       for (let i = 0, tries = 0; i < lanes && tries < lanes * 8; tries++) {
