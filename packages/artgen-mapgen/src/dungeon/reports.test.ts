@@ -118,3 +118,17 @@ describe('#64 a legend in a band right of the map', () => {
     expect(legend(one, 20).w).toBeLessThan(legend(spec('right'), 20).w);
   });
 });
+
+describe('#65 a render\'s measured size is the size it is drawn', () => {
+  test('with a legend at the bottom, the exits\' stairs (in the legend) count in the measured band', () => {
+    const s = base({
+      cols: 40, rows: 42, legend: true, furniture: { place: 'outside', side: 'bottom' },
+      rooms: [room({ id: 'a', x: 4, y: 4, w: 10, h: 10, exits: [{ kind: 'stairs-up', side: 'n' }, { kind: 'stairs-down', side: 's' }] })],
+      overlay: { labels: [], symbols: ['chest', 'crate', 'pool', 'trap'].map((kind, i) => ({ kind, x: 20 + i * 3, y: 20 })) },
+    });
+    const o = { ppu: 10, pageScale: 3.7795 }, size = D.dungeonRenderSize(s, o), svg = D.renderDungeonSvg(s, o);
+    const [, , w, h] = svg.match(/viewBox="([^"]+)"/)![1].split(' ').map(Number);
+    expect(w).toBeCloseTo(size.width, 1);
+    expect(h).toBeCloseTo(size.height, 1);
+  });
+});

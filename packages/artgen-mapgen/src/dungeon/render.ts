@@ -349,7 +349,9 @@ export function dungeonFurniture(spec: DungeonSpec, o: RenderDungeonOptions = {}
 
 /** The render's size in pixels: the window (the whole sheet, or the crop) and the furniture band beside it. */
 export function dungeonRenderSize(spec: DungeonSpec, o: RenderDungeonOptions = {}): { width: number; height: number; band: { right: number; bottom: number } } {
-  const k = o.ppu ?? 40, fr = frameOf(o.crop, spec.cols, spec.rows, k), band = dungeonFurniture(spec, o).band;
+  // measured on the file as drawn: with its rooms' exits among the marks (their kinds are in the legend)
+  const k = o.ppu ?? 40, fr = frameOf(o.crop, spec.cols, spec.rows, k), l = o.layout ?? layoutDungeon(spec);
+  const band = dungeonFurniture(withMarks(spec, l, markScale(k, o.pageScale)).spec, o, l).band;
   return { width: fr.w + band.right, height: fr.h + band.bottom, band };
 }
 
