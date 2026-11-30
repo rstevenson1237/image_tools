@@ -1,0 +1,168 @@
+{
+ "id": "A-a",
+ "version": 1,
+ "kind": "castle",
+ "seed": 1,
+ "cols": 139,
+ "rows": 221,
+ "ground": "sand",
+ "grid": {
+  "show": true,
+  "size": 2,
+  "sub": false
+ },
+ "scale": {
+  "perCell": 10,
+  "unit": "ft"
+ },
+ "numbers": false,
+ "scaleBar": true,
+ "compass": true,
+ "furniture": {
+  "place": "outside"
+ },
+ "roads": [
+  {
+   "kind": "street",
+   "points": [
+    14.0,
+    105.5,
+    29.0,
+    105.5
+   ],
+   "width": 2.0,
+   "label": "A.8",
+   "origin": "tables"
+  }
+ ],
+ "water": [],
+ "walls": [],
+ "buildings": [
+  {
+   "id": "A-1",
+   "kind": "ruin",
+   "shape": "rect",
+   "x": 64.5,
+   "y": 103.5,
+   "w": 4.0,
+   "h": 4.0,
+   "label": "A.1",
+   "origin": "tables"
+  },
+  {
+   "id": "A-2",
+   "kind": "ruin",
+   "shape": "rect",
+   "x": 39.5,
+   "y": 129.7,
+   "w": 3.0,
+   "h": 2.5,
+   "label": "A.2",
+   "origin": "tables"
+  },
+  {
+   "id": "A-3",
+   "kind": "ruin",
+   "shape": "rect",
+   "x": 22.1,
+   "y": 61.1,
+   "w": 4.0,
+   "h": 4.0,
+   "label": "A.3",
+   "origin": "tables"
+  },
+  {
+   "id": "A-4",
+   "kind": "ruin",
+   "shape": "rect",
+   "x": 116.0,
+   "y": 102.0,
+   "w": 9.0,
+   "h": 7.0,
+   "label": "A.4",
+   "origin": "tables"
+  },
+  {
+   "id": "A-5",
+   "kind": "ruin",
+   "shape": "rect",
+   "x": 60.5,
+   "y": 14.2,
+   "w": 12.0,
+   "h": 2.5,
+   "label": "A.5",
+   "origin": "tables"
+  },
+  {
+   "id": "A-6",
+   "kind": "ruin",
+   "shape": "rect",
+   "x": 114.5,
+   "y": 156.0,
+   "w": 10.0,
+   "h": 5.0,
+   "label": "A.6",
+   "origin": "tables"
+  },
+  {
+   "id": "A-7",
+   "kind": "house",
+   "shape": "rect",
+   "x": 63.0,
+   "y": 201.5,
+   "w": 7.0,
+   "h": 6.0,
+   "label": "A.7",
+   "origin": "tables"
+  },
+  {
+   "id": "A-9",
+   "kind": "house",
+   "shape": "rect",
+   "x": 36.6,
+   "y": 138.6,
+   "w": 2.0,
+   "h": 1.5,
+   "label": "A.9",
+   "origin": "tables"
+  }
+ ],
+ "areas": [
+  {
+   "kind": "square",
+   "points": [
+    59.0,
+    103.5,
+    69.0,
+    103.5,
+    69.0,
+    93.5,
+    59.0,
+    93.5
+   ],
+   "origin": "tables"
+  }
+ ],
+ "trees": [],
+ "props": [],
+ "overlay": {
+  "labels": [
+   {
+    "text": "C.a",
+    "x": 64.0,
+    "y": 98.5,
+    "kind": "name",
+    "origin": "tables"
+   }
+  ],
+  "symbols": []
+ },
+ "underlay": {
+  "map": "../../Sands.json",
+  "origin": [
+   14.13,
+   8.93
+  ],
+  "scale": 0.13333333333333333
+ }
+}

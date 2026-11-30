@@ -446,6 +446,84 @@ describe('setting-builder/frontier-unmet', () => {
   });
 });
 
+// Cases from setting_builder's `artgen report` issues against 0.14.0 (#61–#63), at the commit the files were drawn at.
+describe('setting-builder/d-corner-arch (#61)', () => {
+  const { file } = bareCopy('setting-builder', 'd-corner-arch');
+  test('is at the format version case.md states, and check finds nothing', async () => {
+    expect(JSON.parse(readFileSync(file, 'utf8')).version).toBe(formatOf(readFileSync(join(FIXTURES, 'setting-builder', 'd-corner-arch', 'case.md'), 'utf8'), 'dungeon'));
+    expect(JSON.parse((await cli('dungeon', 'check', '--file', file, '--json')).out)).toMatchObject({ ok: true, errors: [], warnings: [] });
+  });
+  test('facts: r14 runs flush with both rooms\' south walls, and its arches know it', () => {
+    const spec = readDungeon(null, { file }), l = dungeon.layoutDungeon(spec);
+    expect([spec.rooms.length, spec.corridors.length, spec.connections?.length]).toEqual([12, 7, 5]);
+    const r14 = spec.corridors.findIndex(c => c.id === 'r14');
+    expect(l.doors.filter(d => d.corridor === r14).map(d => [d.kind, d.flush])).toEqual([['arch', [false, true]], ['arch', [true, false]]]);
+  });
+});
+
+describe('setting-builder/e-curved-walls (#62)', () => {
+  const { file } = bareCopy('setting-builder', 'e-curved-walls');
+  test('is at the format version case.md states, and check finds nothing', async () => {
+    expect(JSON.parse(readFileSync(file, 'utf8')).version).toBe(formatOf(readFileSync(join(FIXTURES, 'setting-builder', 'e-curved-walls', 'case.md'), 'utf8'), 'dungeon'));
+    expect(JSON.parse((await cli('dungeon', 'check', '--file', file, '--json')).out)).toMatchObject({ ok: true, errors: [], warnings: [] });
+  });
+  test('facts: no run under half a cell at a port; r8\'s doors span the openings it cuts in E-2 and E-4', () => {
+    const spec = readDungeon(null, { file }), l = dungeon.layoutDungeon(spec);
+    expect([spec.rooms.length, spec.corridors.length]).toEqual([15, 11]);
+    for (const c of l.corridors) {
+      const p = c.pts, n = p.length;
+      expect(Math.hypot(p[2] - p[0], p[3] - p[1]), spec.corridors[c.index].id).toBeGreaterThan(0.5);
+      expect(Math.hypot(p[n - 4] - p[n - 2], p[n - 3] - p[n - 1]), spec.corridors[c.index].id).toBeGreaterThan(0.5);
+    }
+    const r8 = spec.corridors.findIndex(c => c.id === 'r8'), outline = (id: string) => l.rooms.find(g => g.room.id === id)!.outline;
+    const onOutline = (o: number[], [x, y]: number[]) => { let best = Infinity; for (let i = 0; i < o.length; i += 2) { const ax = o[i], ay = o[i + 1], bx = o[(i + 2) % o.length], by = o[(i + 3) % o.length], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))); best = Math.min(best, Math.hypot(ax + t * dx - x, ay + t * dy - y)); } return best < 0.01; };
+    const doors = l.doors.filter(d => d.corridor === r8);
+    expect(doors).toHaveLength(2);
+    doors.forEach((d, i) => { expect(d.span, `r8 door ${i}`).toBeDefined(); for (const q of d.span!) expect(onOutline(outline(i ? 'E-4' : 'E-2'), q)).toBe(true); });
+  });
+});
+
+describe('setting-builder/h-print-notes (#63)', () => {
+  const { dir, file } = bareCopy('setting-builder', 'h-print-notes');
+  test('is at the format version case.md states, and check finds nothing', async () => {
+    expect(JSON.parse(readFileSync(file, 'utf8')).version).toBe(formatOf(readFileSync(join(FIXTURES, 'setting-builder', 'h-print-notes', 'case.md'), 'utf8'), 'dungeon'));
+    expect(JSON.parse((await cli('dungeon', 'check', '--file', file, '--json')).out)).toMatchObject({ ok: true, errors: [] });
+  });
+  test('facts: at --fit 110x150mm the stair notes of H-1 and H-12 are whole and off the other rooms, with leaders; H.1 and H.12 are placed', async () => {
+    const r = JSON.parse((await cli('dungeon', 'render', '--file', file, '--fit', '110x150mm', '--format', 'svg', '--out', join(dir, 'fit'), '--json')).out);
+    const unplacedRooms = r.unplaced.map((u: { room?: string }) => u.room);
+    expect(unplacedRooms).not.toContain('H-1');
+    expect(unplacedRooms).not.toContain('H-12');
+    const spec = readDungeon(null, { file }), l = dungeon.layoutDungeon(spec), marked = dungeon.withMarks(spec, l, dungeon.markScale(r.ppu, r.pageScale)).spec;
+    const lay = dungeon.dungeonLabelLayout(marked, r.ppu, r.pageScale, l);
+    for (const text of ['Up to G.19', 'Up to B.10', 'Down to I.1']) {
+      const i = marked.overlay.labels.findIndex(lb => lb.text === text);
+      expect(i, text).toBeGreaterThanOrEqual(0); // one whole line
+      const { x, y } = lay.at[i];
+      expect(l.rooms.filter(g => dungeon.inPolygon(g.outline, x / r.ppu, y / r.ppu)).map(g => g.room.id), text).toEqual([]);
+    }
+    expect(lay.leaders.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('setting-builder/a-kept-buildings (#67)', () => {
+  test('facts: gen with the reported settings keeps the eight placed buildings, and no road runs across one', async () => {
+    // laid out as the consumer has it: region/A/A.json, its underlay at ../../Sands.json
+    const src = join(FIXTURES, 'setting-builder', 'a-kept-buildings'), root = mkdtempSync(join(tmpdir(), 'artgen-kept-')), file = join(root, 'region', 'A', 'A.json');
+    mkdirSync(join(root, 'region', 'A'), { recursive: true });
+    cpSync(join(src, 'settlement.json'), file); cpSync(join(src, 'Sands.json'), join(root, 'Sands.json'));
+    const before = JSON.parse(readFileSync(file, 'utf8'));
+    expect(before.version).toBe(formatOf(readFileSync(join(src, 'case.md'), 'utf8'), 'settlement'));
+    expect(before.buildings.map((b: { id: string; origin?: string }) => `${b.id} ${b.origin}`)).toEqual(['A-1', 'A-2', 'A-3', 'A-4', 'A-5', 'A-6', 'A-7', 'A-9'].map(id => `${id} tables`));
+    expect((await cli('settlement', 'gen', '--file', file, '--kind', 'city', '--density', '0.6', '--buildings', '80', '--streets', 'grid', '--wall', 'none', '--seed', '3')).code).toBe(0);
+    const after = JSON.parse(readFileSync(file, 'utf8'));
+    expect(after.buildings.filter((b: { origin?: string }) => b.origin === 'tables').map((b: { id: string }) => b.id)).toEqual(['A-1', 'A-2', 'A-3', 'A-4', 'A-5', 'A-6', 'A-7', 'A-9']);
+    const r = JSON.parse((await cli('settlement', 'check', '--file', file, '--json')).out);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.filter((w: { message: string }) => /stands across roads/.test(w.message))).toEqual([]);
+  }, 120_000);
+});
+
 // Cases that came in through scripts/artgen-intake.mjs (case.md says `status: reported`) are held to the minimum until their
 // facts are written down: the tools do not throw on the file, and a render is the same twice. The maintainer then adds the
 // facts to case.md and a describe block above, and drops the status line.

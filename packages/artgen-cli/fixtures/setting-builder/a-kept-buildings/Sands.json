@@ -1,0 +1,307 @@
+{
+  "cols": 48,
+  "rows": 48,
+  "gen": {
+    "land": "inland",
+    "sea": 0,
+    "moisture": 0.6,
+    "roughness": 0.3,
+    "relief": 0.2,
+    "rivers": 2,
+    "simplify": 3,
+    "feature": 40
+  },
+  "topo": {
+    "maxElevation": 600,
+    "interval": 50,
+    "majorEvery": 4,
+    "unit": "ft",
+    "labels": false
+  },
+  "grid": {
+    "type": "square",
+    "size": 1,
+    "coords": false
+  },
+  "scale": {
+    "perCell": 25,
+    "unit": "yd"
+  },
+  "legend": true,
+  "scaleBar": true,
+  "compass": true,
+  "id": "Sands",
+  "version": 1,
+  "preset": "regional",
+  "seed": 1,
+  "edits": [
+    {
+      "op": "paint",
+      "terrain": "sand",
+      "shape": {
+        "poly": [
+          0,
+          0,
+          48,
+          0,
+          48,
+          48,
+          0,
+          48
+        ]
+      },
+      "origin": "tables"
+    },
+    {
+      "op": "paint",
+      "terrain": "sand",
+      "shape": {
+        "poly": [
+          14,
+          23,
+          14.3,
+          17.3,
+          15.2,
+          15.2,
+          20.9,
+          8.9,
+          23,
+          8,
+          25.1,
+          8.9,
+          32.3,
+          20.9,
+          33.2,
+          23,
+          33.1,
+          30.1,
+          32.2,
+          32.2,
+          25.1,
+          38.3,
+          23,
+          39.2,
+          20.9,
+          38.3,
+          14.9,
+          25.1
+        ]
+      },
+      "origin": "tables"
+    }
+  ],
+  "overlay": {
+    "labels": [
+      {
+        "text": "A",
+        "x": 22.4,
+        "y": 24.3,
+        "kind": "region",
+        "origin": "tables"
+      },
+      {
+        "text": "A.1 C",
+        "x": 23.8,
+        "y": 23,
+        "kind": "place",
+        "origin": "tables"
+      },
+      {
+        "text": "A.2",
+        "x": 20.4,
+        "y": 26.4,
+        "kind": "place",
+        "origin": "tables"
+      },
+      {
+        "text": "A.3",
+        "x": 18.1,
+        "y": 17.3,
+        "kind": "place",
+        "origin": "tables"
+      },
+      {
+        "text": "A.4",
+        "x": 31,
+        "y": 23,
+        "kind": "place",
+        "origin": "tables"
+      },
+      {
+        "text": "A.5",
+        "x": 23.8,
+        "y": 11,
+        "kind": "place",
+        "origin": "tables"
+      },
+      {
+        "text": "A.6",
+        "x": 30.9,
+        "y": 30.1,
+        "kind": "place",
+        "origin": "tables"
+      },
+      {
+        "text": "A.7",
+        "x": 23.8,
+        "y": 36.2,
+        "kind": "place",
+        "origin": "tables"
+      },
+      {
+        "text": "A.8",
+        "x": 17.8,
+        "y": 23,
+        "kind": "place",
+        "origin": "tables"
+      },
+      {
+        "text": "A.9",
+        "x": 19.9,
+        "y": 27.5,
+        "kind": "place",
+        "origin": "tables"
+      }
+    ],
+    "symbols": [
+      {
+        "kind": "poi",
+        "x": 23,
+        "y": 23,
+        "origin": "tables"
+      },
+      {
+        "kind": "cave-mouth",
+        "x": 23,
+        "y": 23,
+        "origin": "tables"
+      },
+      {
+        "kind": "ruin",
+        "x": 19.6,
+        "y": 26.4,
+        "origin": "tables"
+      },
+      {
+        "kind": "ruin",
+        "x": 17.3,
+        "y": 17.3,
+        "origin": "tables"
+      },
+      {
+        "kind": "ruin",
+        "x": 30.2,
+        "y": 23,
+        "origin": "tables"
+      },
+      {
+        "kind": "ruin",
+        "x": 23,
+        "y": 11,
+        "origin": "tables"
+      },
+      {
+        "kind": "ruin",
+        "x": 30.1,
+        "y": 30.1,
+        "origin": "tables"
+      },
+      {
+        "kind": "camp",
+        "x": 23,
+        "y": 36.2,
+        "origin": "tables"
+      },
+      {
+        "kind": "poi",
+        "x": 17,
+        "y": 23,
+        "origin": "tables"
+      },
+      {
+        "kind": "poi",
+        "x": 19.1,
+        "y": 27.5,
+        "origin": "tables"
+      }
+    ]
+  },
+  "require": [
+    {
+      "id": "A-route-1",
+      "kind": "path",
+      "path": "road",
+      "origin": "tables",
+      "points": [
+        23,
+        23,
+        23.8,
+        23,
+        21.4,
+        23,
+        20,
+        23,
+        18.6,
+        23
+      ],
+      "tolerance": 1
+    },
+    {
+      "id": "A-ground",
+      "kind": "terrain",
+      "origin": "tables",
+      "terrain": "sand",
+      "area": {
+        "poly": [
+          14,
+          23,
+          14.3,
+          17.3,
+          15.2,
+          15.2,
+          20.9,
+          8.9,
+          23,
+          8,
+          25.1,
+          8.9,
+          32.3,
+          20.9,
+          33.2,
+          23,
+          33.1,
+          30.1,
+          32.2,
+          32.2,
+          25.1,
+          38.3,
+          23,
+          39.2,
+          20.9,
+          38.3,
+          14.9,
+          25.1
+        ]
+      },
+      "share": 0.8,
+      "blend": 4
+    },
+    {
+      "id": "Sands-dry",
+      "kind": "clear",
+      "origin": "tables",
+      "area": {
+        "poly": [
+          0,
+          0,
+          48,
+          0,
+          48,
+          48,
+          0,
+          48
+        ]
+      }
+    }
+  ]
+}
