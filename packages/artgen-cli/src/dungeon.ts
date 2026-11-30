@@ -144,13 +144,21 @@ export async function renderDungeonFiles(p: Project | null, ref: DungeonRef, o: 
   const crop = clampCrop(window ?? [0, 0, m.cols, m.rows], m.cols, m.rows), unit = o.fit?.unit ?? 'px';
   const pageScale = o.pageScale ?? (o.fit ? PX_PER_MM : undefined), underlay = readUnderlay(p, ref, m);
   const view = { layers: o.layers, layout, ...(window && { crop }), pageScale };
-  // a furniture band takes room from the page a render is fitted to: the largest scale whose render (map and band)
-  // still fits, found by halving (the render grows with the scale)
+  // a furniture band takes room from the page a render is fitted to: the largest scale whose render (map and band) still
+  // fits. The band is sized on the page, not with the map, and grows as the map shrinks (a legend takes more columns, an item
+  // wraps to a new column), so the scale is stepped down until it fits, then the step is halved toward the next one up
   let ppu = o.fit ? fitPpu(crop[2], crop[3], o.fit) : o.ppu ?? 40;
   const fits = (k: number) => { const r = dungeon.dungeonRenderSize(m, { ...view, ppu: k }), f = o.fit!.unit === 'mm' ? PX_PER_MM : 1; return r.width <= o.fit!.w * f + 1e-6 && r.height <= o.fit!.h * f + 1e-6; };
   if (o.fit && !fits(ppu)) {
-    let lo = 0, hi = ppu;
-    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+    const step = 0.97, least = 0.5;
+    let k = ppu;
+    while (k >= least && !fits(k)) k *= step;
+    if (k < least) {
+      const band = dungeon.dungeonRenderSize(m, { ...view, ppu: fitPpu(crop[2], crop[3], o.fit) }).band, side = m.furniture?.side ?? 'bottom';
+      throw new Error(`--fit ${o.fit.w}x${o.fit.h}${o.fit.unit}: no scale fits the map and its furniture band (${Math.round(side === 'right' ? band.right : band.bottom)} px ${side === 'right' ? 'right of' : 'below'} the map, sized on the page): fit a larger box, put the band on the other side (furniture.side), or leave the legend off (--layers legend=off)`);
+    }
+    let lo = k, hi = k / step;
+    for (let i = 0; i < 20; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
     ppu = lo;
   }
   const px = dungeon.dungeonRenderSize(m, { ...view, ppu }), size: [number, number] = [Math.round(px.width), Math.round(px.height)];

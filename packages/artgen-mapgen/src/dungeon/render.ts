@@ -297,8 +297,12 @@ export function dungeonFurniture(spec: DungeonSpec, o: RenderDungeonOptions = {}
   if (on.legend) {
     const kinds = [...new Set(spec.overlay.symbols.map(s => s.kind))];
     if (kinds.length) {
-      // a long legend runs in columns, so it stands no taller than about a third of the map (a map is not shrunk to fit it)
-      const rh = 22 * u, fs = 12 * u, cw = 190 * u, rows = Math.max(6, Math.floor((fr.h * 0.34) / rh)), cols = Math.ceil(kinds.length / rows), per = Math.ceil(kinds.length / cols);
+      // a long legend runs in columns, so it stands no taller than about a third of the map (a map is not shrunk to fit it);
+      // in a band right of the map it may stand as tall as the map, so it takes fewer columns from the page's width.
+      // A column is as wide as its longest name needs.
+      const rh = 22 * u, fs = 12 * u, f = spec.furniture, beside = f?.place === 'outside' && f.side === 'right';
+      const cw = 36 * u + Math.max(...kinds.map(kind => textBox(LEGEND_NAMES(kind), 0, 0, fs, { bold: false }).w)) + 14 * u;
+      const rows = Math.max(6, Math.floor((beside ? fr.h - 2 * pad - 12 * u : fr.h * 0.34) / rh)), cols = Math.ceil(kinds.length / rows), per = Math.ceil(kinds.length / cols);
       const w = cols * cw, h = per * rh + 12 * u;
       items.push({
         id: 'legend', rank: 2, w, h, over: { x: fr.r - w - pad, y: fr.b - h - pad },

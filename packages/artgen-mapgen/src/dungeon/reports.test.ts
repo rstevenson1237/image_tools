@@ -101,3 +101,20 @@ describe('#63 exit notes at print size stay whole, clear of the walls, and leave
     for (const d of moved) expect(d).toEqual(moved[0]);
   });
 });
+
+describe('#64 a legend in a band right of the map', () => {
+  const kinds = ['stairs-up', 'stairs-down', 'curtain', 'dais', 'ladder', 'pillar', 'statue', 'altar', 'chest'];
+  const spec = (side: 'right' | 'bottom') => base({ cols: 56, rows: 62, legend: true, furniture: { place: 'outside', side }, rooms: [room({ id: 'a', x: 4, y: 4, w: 48, h: 54 })], overlay: { labels: [], symbols: kinds.map((kind, i) => ({ kind, x: 6 + i * 5, y: 8 })) } });
+  const legend = (s: D.DungeonSpec, ppu: number) => D.dungeonFurniture(s, { ppu, pageScale: 3.7795 }).placed.find(p => p.item.id === 'legend')!.item;
+
+  test('stands as tall as the map beside it, in one column, where below the map it keeps to a third of its height', () => {
+    const right = legend(spec('right'), 7), bottom = legend(spec('bottom'), 7);
+    expect(right.h).toBeGreaterThan(bottom.h);
+    expect(right.w).toBeLessThan(bottom.w);
+  });
+
+  test('a column is as wide as its longest name needs, not a fixed width', () => {
+    const one = base({ legend: true, rooms: [room({ id: 'a', w: 20, h: 20 })], overlay: { labels: [], symbols: [{ kind: 'pit', x: 5, y: 5 }] } });
+    expect(legend(one, 20).w).toBeLessThan(legend(spec('right'), 20).w);
+  });
+});
