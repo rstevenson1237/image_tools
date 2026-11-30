@@ -1,6 +1,6 @@
 ---
 name: settlement-map
-description: Make settlement maps for tabletop RPGs with artgen — a hamlet, village, town, city or castle laid out from plain shapes as a referee's reference, generated from a seed or drawn by hand, and each building's floor plan close up. Roads (highway, street, lane, alley, path, track), water (river, stream, canal, moat, pond, lake, sea) with bridges, walls (curtain, stone, palisade, fence, hedge, drystone, ruined) with towers, gatehouses, gates and drawbridges, buildings (house, inn, smithy, temple, keep, tower, …) with roofs, fields, gardens, woods and squares, trees, and furniture and fixtures in the rooms (beds, tables, hearths, forges, altars, stairs, wells, carts…). Colour or black and white, with a grid; fits a terrain map. Renders SVG and PNG. Use when the user wants a village, town, city, castle, keep, fort, manor, farmstead or market map, a building's interior or floor plan, or wants to change, key or export one.
+description: Make settlement maps for tabletop RPGs with artgen — a hamlet, village, town, city or castle laid out from plain shapes as a referee's reference, generated from a seed or drawn by hand, and each building's floor plan close up. Roads (highway, street, lane, alley, path, track), water (river, stream, canal, moat, pond, lake, sea) with bridges, walls (curtain, stone, palisade, fence, hedge, drystone, ruined, cavern) with towers, gatehouses, gates and drawbridges, buildings (house, inn, smithy, temple, keep, tower, …) with roofs, fields, gardens, woods and squares, trees, and furniture and fixtures in the rooms (beds, tables, hearths, forges, altars, stairs, wells, carts…). Colour or black and white, with a grid; fits a terrain map. Renders SVG and PNG. Use when the user wants a village, town, city, castle, keep, fort, manor, farmstead or market map, a building's interior or floor plan, or wants to change, key or export one.
 ---
 
 # Settlement maps
@@ -88,7 +88,8 @@ node tools/artgen/artgen-maps.js settlement road|water|wall|area|tree|prop <id> 
 Generating again replaces everything the generator wrote (origin `gen`) and keeps what was added by hand: if the user
 wants "the same village but …", edit — don't regenerate. Bridges are drawn on their own where a road crosses water.
 Wall kinds: `curtain` (a castle's thick, crenellated wall), `stone` (a town wall), `palisade`, `fence`, `hedge`,
-`drystone` (a field wall), `ruined`.
+`drystone` (a field wall), `ruined`, `cavern` (an underground settlement's rough rock edge: closed round the settlement,
+everything beyond it is drawn as solid rock).
 
 ## 3. Floor plans
 ```
