@@ -29,3 +29,32 @@ describe('#61 a corridor leaving a room at its corner is parted from the room', 
     expect(count(plain)).toBe(2); // a door's bar parts the floors already: unchanged
   });
 });
+
+describe('#62 a corridor meeting a curved wall leaves no gap in the curve', () => {
+  const hub = (over: Partial<D.Corridor>) => base({
+    rooms: [room({ id: 'hub', shape: 'circle', x: 18, y: 16, w: 12, h: 12 }), room({ id: 'far', x: 30, y: 6, w: 4, h: 4 })],
+    corridors: [{ from: { room: 'hub', port: [28.24, 17.76] }, to: { room: 'far', port: [30, 8] }, width: 2, doors: ['arch', 'arch'], ...over }],
+  });
+  const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+  test('a via that repeats the port leaves no run too short to point anywhere, so the floor reaches into the room', () => {
+    // the consumer's via starts with the port, a hair inside the circle (r2 of the report)
+    const l = D.layoutDungeon(hub({ via: [28.24, 17.76, 30, 16, 30, 9] })), [x0, y0, x1, y1] = l.corridors[0].pts;
+    expect(dist([x0, y0], [x1, y1])).toBeGreaterThan(0.5);
+    // the first run heads out of the room (away from the hub's centre, 24,22)
+    expect((x1 - x0) * (x0 - 24) + (y1 - y0) * (y0 - 22)).toBeGreaterThan(0);
+  });
+
+  test('a corridor meeting a curve at a slant draws its door across the wall\'s two ends', () => {
+    // straight from the port toward the north-east room, far off the circle's normal there
+    const l = D.layoutDungeon(hub({ via: [31, 10] })), door = l.doors.find(d => d.corridor === 0 && Math.hypot(d.x - 28.24, d.y - 17.76) < 0.1)!;
+    expect(door.span).toBeDefined();
+    const outline = l.rooms[0].outline, onCircle = (p: number[]) => Math.abs(Math.hypot(p[0] - 24, p[1] - 22) - 6) < 0.02;
+    for (const p of door.span!) expect(onCircle(p)).toBe(true);
+    // the span is wider than the corridor (a slanted cut) and holds the port between its ends
+    expect(dist(door.span![0], door.span![1])).toBeGreaterThan(2);
+    expect(D.inPolygon(outline, (door.span![0][0] + door.span![1][0]) / 2, (door.span![0][1] + door.span![1][1]) / 2)).toBe(true);
+    // a door met square has no span: it spans the opening already
+    expect(D.layoutDungeon(hub({ via: [28.24, 17.76, 30, 16, 30, 9] })).doors.find(d => d.corridor === 0)!.span).toBeUndefined();
+  });
+});

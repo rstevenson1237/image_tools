@@ -143,8 +143,8 @@ function hatchPattern(k: number, INK: string, cells = 4): string {
   return `<pattern id="hatch" patternUnits="userSpaceOnUse" width="${n1(T)}" height="${n1(T)}"><path d="${d}" stroke="${INK}" stroke-width="${n1(sw)}" stroke-linecap="round"/></pattern>`;
 }
 
-function doorSvg(dr: DoorGeom, k: number, t: number, u: number, pal: DungeonPalette, glyph: 'bar' | 'square' = 'bar'): string {
-  const INK = pal.ink, PAPER = pal.floor, TH = { ink: INK, paper: pal.paper, halo: PAPER };
+function doorSvg(door: DoorGeom, k: number, t: number, u: number, pal: DungeonPalette, glyph: 'bar' | 'square' = 'bar'): string {
+  const dr = drawnDoor(door), INK = pal.ink, PAPER = pal.floor, TH = { ink: INK, paper: pal.paper, halo: PAPER };
   const W = dr.width * k, d = Math.max(t * 1.5, 0.28 * k), hw = W / 2, sw = n1(Math.max(1, 1.4 * u));
   const rect = (x: number, y: number, w: number, h: number, fill: string) => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="${fill}"${fill === PAPER ? ` stroke="${INK}" stroke-width="${sw}"` : ''}/>`;
   // a door (or two leaves of a double door) as a thin bar across the opening, or as squares with a jamb each side
@@ -179,6 +179,17 @@ function doorSvg(dr: DoorGeom, k: number, t: number, u: number, pal: DungeonPale
     out += haloText('S', ox, oy + fs * 0.35, fs, INK, TH, 'font-weight="700"');
   }
   return out;
+}
+
+/** A door as drawn: across its `span` when the corridor meets the wall at a slant (facing the same way), else as laid out. */
+function drawnDoor(d: DoorGeom): DoorGeom {
+  if (!d.span) return d;
+  const [[ax, ay], [bx, by]] = d.span, w = Math.hypot(bx - ax, by - ay);
+  if (w < 1e-6) return d;
+  let a = Math.atan2(bx - ax, -(by - ay)); // a normal to the span
+  const da = (d.angle * Math.PI) / 180;
+  if (Math.cos(a) * Math.cos(da) + Math.sin(a) * Math.sin(da) < 0) a += Math.PI;
+  return { ...d, x: (ax + bx) / 2, y: (ay + by) / 2, angle: (a * 180) / Math.PI, width: w, flush: undefined };
 }
 
 /** Text broken into lines of at most `max` characters, at spaces (a longer word keeps a line of its own). */
