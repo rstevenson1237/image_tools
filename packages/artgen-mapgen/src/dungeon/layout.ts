@@ -17,7 +17,9 @@ export interface EndGeom { x: number; y: number; angle: number; along: number }
 /** A corridor's centre line and width, where it leaves each end, and for a natural passage the outline of its floor. `unrouted`: a maze corridor no passage fitted, drawn as an elbow. */
 export interface CorridorGeom { index: number; pts: number[]; width: number; ends: [EndGeom | null, EndGeom | null]; outline?: number[]; unrouted?: boolean }
 /** A door: where it stands, the way through it (degrees) and its width. A corridor's door stands on the room's outer wall; a connection's (`inner`) in the wall two rooms share, with `corridor` -1. */
-export interface DoorGeom { kind: DoorKind; x: number; y: number; angle: number; width: number; corridor: number; connection?: number; inner?: boolean; /** Stands in the middle of a corridor's run (`midDoors`), not at a wall. */ mid?: boolean }
+export interface DoorGeom { kind: DoorKind; x: number; y: number; angle: number; width: number; corridor: number; connection?: number; inner?: boolean; /** Stands in the middle of a corridor's run (`midDoors`), not at a wall. */ mid?: boolean;
+  /** For a corridor's door, its ends (at -width/2 and +width/2 across the way through) that sit on a room wall running on in the way through, so the corridor's side wall carries straight on from the room's and nothing parts the two floors there. */
+  flush?: [boolean, boolean] }
 /** A connection between two rooms: where its door or opening is, the way through from `a` to `b`, and the shared wall it is in (null when the rooms share none). */
 export interface ConnectionGeom { index: number; a: string; b: string; kind: DoorKind | 'open'; x: number; y: number; angle: number; width: number; wall: [P, P] | null }
 export interface DungeonLayout {
@@ -324,7 +326,12 @@ export function layoutDungeon(spec: DungeonSpec): DungeonLayout {
     }
   }
   const corridors = geoms, doors: DoorGeom[] = [];
-  corridors.forEach((g, index) => g.ends.forEach((p, i) => { const kind = spec.corridors[index].doors?.[i]; if (p && kind) doors.push({ kind, x: p.x, y: p.y, angle: p.angle, width: g.width, corridor: index }); }));
+  corridors.forEach((g, index) => g.ends.forEach((p, i) => {
+    const kind = spec.corridors[index].doors?.[i], end = i ? spec.corridors[index].to : spec.corridors[index].from;
+    if (!p || !kind) return;
+    const room = 'room' in end ? byId.get(end.room) : undefined, flush = room ? flushEnds(room.outline, p, g.width) : undefined;
+    doors.push({ kind, x: p.x, y: p.y, angle: p.angle, width: g.width, corridor: index, ...(flush?.some(Boolean) ? { flush } : {}) });
+  }));
   // doors that stand in a run: a distance along the centre line, or the point on it nearest a given one
   corridors.forEach((g, index) => (spec.corridors[index].midDoors ?? []).forEach(d => {
     const along = typeof d.at === 'number' ? d.at : nearestOnLine(g.pts, d.at[0], d.at[1]).along, p = pointAlong(g.pts, along);
@@ -335,6 +342,24 @@ export function layoutDungeon(spec: DungeonSpec): DungeonLayout {
   const l = { rooms, corridors, doors, connections, partitions, partitionStyle };
   if (corridorWallsOn(spec)) for (const b of corridorBoundaries(l)) { partitions.push([b.seg[0][0], b.seg[0][1], b.seg[1][0], b.seg[1][1]]); partitionStyle.push(null); }
   return l;
+}
+
+/**
+ * Which ends of a door `width` wide at `p` sit on a wall of `outline` that runs along the way through (the door's angle): a
+ * corridor leaving a room at its corner, flush with a wall, carries that wall straight on, and nothing would part the floors.
+ */
+export function flushEnds(outline: number[], p: EndGeom, width: number): [boolean, boolean] {
+  const a = (p.angle * Math.PI) / 180, nx = Math.cos(a), ny = Math.sin(a), ex = -ny * width / 2, ey = nx * width / 2, n = outline.length / 2, e = 1e-6;
+  const on = (x: number, y: number) => {
+    for (let i = 0; i < n; i++) {
+      const x0 = outline[2 * i], y0 = outline[2 * i + 1], x1 = outline[(2 * i + 2) % outline.length], y1 = outline[(2 * i + 3) % outline.length];
+      const L = Math.hypot(x1 - x0, y1 - y0);
+      if (L < e || Math.abs(((x1 - x0) * ny - (y1 - y0) * nx) / L) > 1e-3) continue; // not along the way through
+      if (segmentDistance(x, y, [x0, y0], [x1, y1]) < 1e-3) return true;
+    }
+    return false;
+  };
+  return [on(p.x - ex, p.y - ey), on(p.x + ex, p.y + ey)];
 }
 
 /** Whether two rooms' boxes touch or overlap (a cheap test before looking for a shared wall). */

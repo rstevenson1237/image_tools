@@ -163,7 +163,14 @@ function doorSvg(dr: DoorGeom, k: number, t: number, u: number, pal: DungeonPale
   else if (dr.kind === 'portcullis') {
     const n = Math.max(3, Math.round(dr.width * 4));
     for (let i = 0; i < n; i++) g += `<circle cy="${n1(-hw + (W * (i + 0.5)) / n)}" r="${n1(Math.max(1.2, 0.06 * k))}" fill="${INK}"/>`;
-  } else if (dr.kind === 'arch') g = rect(-d / 2, -hw - d * 0.25, d, d * 0.6, INK) + rect(-d / 2, hw - d * 0.35, d, d * 0.6, INK);
+  } else if (dr.kind === 'arch') {
+    // an end flush with a room wall that runs on (a corridor leaving at the room's corner) gets a stub of wall along the door's
+    // line, so the arch is narrower than its corridor and the passage reads apart from the room
+    const s = Math.min(0.25 * k, W / 4), [f0, f1] = dr.flush ?? [false, false];
+    if (f0) g += rect(-t / 2, -hw - t / 2, t, s + t / 2, INK);
+    if (f1) g += rect(-t / 2, hw - s, t, s + t / 2, INK);
+    g += rect(-d / 2, -hw + (f0 ? s : 0) - d * 0.25, d, d * 0.6, INK) + rect(-d / 2, hw - (f1 ? s : 0) - d * 0.35, d, d * 0.6, INK);
+  }
   // stand on the wall: the outline is the floor's edge and the wall is t thick outside it (a shared wall is centred on the line)
   const off = dr.inner ? 0 : t / 2, ox = dr.x * k + Math.cos((dr.angle * Math.PI) / 180) * off, oy = dr.y * k + Math.sin((dr.angle * Math.PI) / 180) * off;
   let out = `<g transform="translate(${n1(ox)} ${n1(oy)}) rotate(${n1(dr.angle)})">${g}</g>`;
