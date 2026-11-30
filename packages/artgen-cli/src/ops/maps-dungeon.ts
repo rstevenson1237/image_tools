@@ -665,7 +665,7 @@ const render = defineOp({
       '       artgen dungeon render <id> [--format svg|png|both] [--ppu 40 | --fit 180x260mm|px] [--page-scale px/mm] [--crop x,y,w,h] [--room id|F.3 … [--margin 2]] [--layers grid=off,labels=off] [--out dir]',
       '         (--room, repeated, crops round those rooms, their doors and the first --margin cells of each corridor)',
     ],
-    text: (r, i) => [`${i.path ?? i.id} ${r.size.join('×')} px, ${r.ppu} px a cell, window ${r.crop.join(',')}: ${r.rooms} rooms, ${r.corridors} corridors, ${r.doors} doors`, ...r.unplaced.map((u: { index?: number; room?: string; text: string }) => (u.room !== undefined ? `  no free spot for room ${u.room}'s label "${u.text}"` : `  no free spot for label ${u.index} "${u.text}"`)), ...r.files.map((f: string) => `  ${f}`)].join('\n'),
+    text: (r, i) => [`${i.path ?? i.id} ${r.size.join('×')} px, ${r.ppu} px a cell, window ${r.crop.join(',')}: ${r.rooms} rooms, ${r.corridors} corridors, ${r.doors} doors`, ...(r.warnings ?? []).map((w: string) => `  warning: ${w}`), ...r.unplaced.map((u: { index?: number; room?: string; text: string }) => (u.room !== undefined ? `  no free spot for room ${u.room}'s label "${u.text}"` : `  no free spot for label ${u.index} "${u.text}"`)), ...r.files.map((f: string) => `  ${f}`)].join('\n'),
     json: r => V(r),
   },
   mcp: { content: renderPreview }, python: {},

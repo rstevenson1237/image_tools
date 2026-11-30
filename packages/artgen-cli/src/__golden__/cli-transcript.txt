@@ -6517,7 +6517,8 @@ exit 0
     "unit": "px"
   },
   "pageScale": null,
-  "unplaced": []
+  "unplaced": [],
+  "warnings": []
 }
 
 $ artgen dungeon render crypt --format png --ppu 5 --room r1 --room r9 --margin 1 --root <root>
@@ -6552,7 +6553,8 @@ exit 0
     "unit": "px"
   },
   "pageScale": null,
-  "unplaced": []
+  "unplaced": [],
+  "warnings": []
 }
 
 $ artgen dungeon render vault --format both --fit 90x120mm --layers grid=off,labels=off --page-scale 2 --root <root>
@@ -6589,7 +6591,8 @@ exit 0
     "unit": "mm"
   },
   "pageScale": 2,
-  "unplaced": []
+  "unplaced": [],
+  "warnings": []
 }
 
 $ artgen dungeon render crypt --format svg --ppu 8 --crop 2,2,10,8 --root <root>
@@ -6624,7 +6627,8 @@ exit 0
     "unit": "px"
   },
   "pageScale": null,
-  "unplaced": []
+  "unplaced": [],
+  "warnings": []
 }
 
 $ artgen dungeon render crypt --format gif --root <root>
@@ -8783,7 +8787,8 @@ exit 0
     "unit": "px"
   },
   "pageScale": null,
-  "unplaced": []
+  "unplaced": [],
+  "warnings": []
 }
 
 $ artgen dungeon sync --from <root>/dsync-from.json --origin tables --file <root>/pm/D.a.json

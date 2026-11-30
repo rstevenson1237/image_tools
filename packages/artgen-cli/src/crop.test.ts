@@ -215,8 +215,21 @@ describe('#64 --fit with a furniture band on the right and a legend', () => {
     return f;
   };
 
-  test('a box the map and band cannot share fails with a reason, never a render with no size', async () => {
-    await expect(cli('dungeon', 'render', '--file', file(), '--format', 'svg', '--fit', '110x150mm', '--json')).rejects.toThrow(/no scale fits the map and its furniture band .* right of the map/);
+  test('a box the band cannot share beside the map: the band is drawn below it instead, with a warning; the file is unchanged', async () => {
+    const f = file(), before = readFileSync(f, 'utf8');
+    const r = JSON.parse((await cli('dungeon', 'render', '--file', f, '--format', 'svg', '--fit', '110x150mm', '--json')).out);
+    expect(r.warnings).toEqual([expect.stringMatching(/does not fit right of the map at any scale, so it is drawn below it/)]);
+    expect(r.svg.width).toBeLessThanOrEqual(110.01); expect(r.svg.height).toBeLessThanOrEqual(150.01);
+    expect(Math.max(r.svg.width / 110, r.svg.height / 150)).toBeGreaterThan(0.97);
+    const svg = readFileSync(r.files[0], 'utf8'), [, , w, h] = svg.match(/viewBox="([^"]+)"/)![1].split(' ').map(Number);
+    const leg = svg.match(/<g id="legend"><rect x="([\d.]+)" y="([\d.]+)"/)!;
+    expect(+leg[2]).toBeGreaterThan(h * 0.5); expect(+leg[1]).toBeLessThan(w); // below the map, not beside it
+    expect(readFileSync(f, 'utf8')).toBe(before);
+    expect((await cli('dungeon', 'render', '--file', f, '--format', 'svg', '--fit', '110x150mm')).out).toMatch(/warning: --fit 110x150mm: the furniture band/);
+  });
+
+  test('a box the band fits on neither side fails with a reason, never a render with no size', async () => {
+    await expect(cli('dungeon', 'render', '--file', file(), '--format', 'svg', '--fit', '30x30mm', '--json')).rejects.toThrow(/no scale fits the map and its furniture band .* on either side/);
   });
 
   test('a box they can share is filled, and the render stays inside it', async () => {
@@ -229,6 +242,7 @@ describe('#64 --fit with a furniture band on the right and a legend', () => {
       expect(r.svg.height).toBeLessThanOrEqual(h + 0.01);
       // filled: one side of the box is (nearly) reached
       expect(Math.max(r.svg.width / w, r.svg.height / h)).toBeGreaterThan(0.97);
+      expect(r.warnings).toEqual([]); // the band fits where the file puts it
     }
   });
 });
