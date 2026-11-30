@@ -58,3 +58,46 @@ describe('#62 a corridor meeting a curved wall leaves no gap in the curve', () =
     expect(D.layoutDungeon(hub({ via: [28.24, 17.76, 30, 16, 30, 9] })).doors.find(d => d.corridor === 0)!.span).toBeUndefined();
   });
 });
+
+describe('#63 exit notes at print size stay whole, clear of the walls, and leave the room its label', () => {
+  // the report's scale: --fit 110x150mm on a 52-cell map, about 8 px a cell at 3.78 px a millimetre
+  const k = 8, pageScale = 3.7795;
+  const spec = base({
+    rooms: [
+      room({ id: 'big', x: 22, y: 26, w: 8, h: 6, label: 'H.4' }),
+      room({ id: 'small', x: 30, y: 30, w: 2, h: 4, label: 'H.12', exits: [{ kind: 'stairs-down', side: 'n', text: 'Down to I.1' }] }),
+    ],
+  });
+
+  test('without a page scale the note is laid out as before: in its room, broken into lines', () => {
+    const marks = D.fileMarks(spec, D.layoutDungeon(spec));
+    expect(marks.labels.length).toBeGreaterThan(1);
+  });
+
+  test('at print size the note goes outside its room whole, off the other room\'s floor, with a leader to its stair', () => {
+    const l = D.layoutDungeon(spec), marked = D.withMarks(spec, l, D.markScale(k, pageScale)).spec;
+    const notes = marked.overlay.labels.map((lb, i) => [lb, i] as const).filter(([lb]) => lb.kind === 'note');
+    expect(notes).toHaveLength(1); // one line: too wide for the room at any wrap, it is not broken
+    expect(notes[0][0].text).toBe('Down to I.1');
+    const lay = D.dungeonLabelLayout(marked, k, pageScale, l);
+    expect(lay.unplaced).toEqual([]);
+    expect(lay.leaders).toHaveLength(1);
+    // the note's middle is on neither room's floor
+    const { x, y } = lay.at[notes[0][1]];
+    for (const g of l.rooms) expect(D.inPolygon(g.outline, x / k, y / k)).toBe(false);
+    // and the small room keeps its own label
+    expect(D.roomLabelLayout(marked, l, { ppu: k, pageScale }).find(r => r.room === 1)!.placed).toBe(true);
+  });
+
+  test('the lines of a note that stays in its room move together', () => {
+    // a big room at 16 px a cell: the note wraps inside it, and a label in its way moves its lines as one
+    const wide = base({ rooms: [room({ id: 'a', x: 2, y: 2, w: 8, h: 8, exits: [{ kind: 'stairs-up', side: 'n', text: 'Up to the long gallery of the old keep' }] })] });
+    const l = D.layoutDungeon(wide), marked = D.withMarks(wide, l, D.markScale(16, 3.7795)).spec;
+    const own = marked.overlay.labels;
+    expect(own.length).toBeGreaterThan(1);
+    const blocker = { ...marked, overlay: { ...marked.overlay, labels: [{ text: 'BLOCK', x: own[0].x, y: own[0].y, kind: 'name' as const }, ...own] } };
+    const lay = D.dungeonLabelLayout(blocker, 16, 3.7795, l), moved = own.map((lb, i) => [lay.at[i + 1].x - lb.x * 16, lay.at[i + 1].y - lb.y * 16]);
+    expect(Math.hypot(...moved[0])).toBeGreaterThan(0);
+    for (const d of moved) expect(d).toEqual(moved[0]);
+  });
+});

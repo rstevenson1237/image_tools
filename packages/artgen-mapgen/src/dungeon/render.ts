@@ -12,7 +12,7 @@ import { pathData } from 'artgen-primitives/lib/trace.ts';
 import { frameOf, sizeAttrs, type Crop, type SizeUnit } from 'artgen-primitives/lib/view.ts';
 import type { MapField } from '../map/generate.ts';
 import type { MapSpec } from '../map/spec.ts';
-import { PAGE_PT, PAGE_SYMBOL_MM, pageUnit, placeLabels, pointsToPx, textBox, type Box, type PlaceLabel } from 'artgen-primitives/lib/page.ts';
+import { overlaps, PAGE_PT, PAGE_SYMBOL_MM, pageUnit, placeLabels, pointsToPx, textBox, type Box } from 'artgen-primitives/lib/page.ts';
 import { layoutDungeon, type DoorGeom, type DungeonLayout } from './layout.ts';
 import type { DungeonLabel, DungeonSpec, Room } from './spec.ts';
 import { SYMBOLS, symbolScale, symbolSvg } from './symbols.ts';
@@ -22,7 +22,8 @@ import { area2 } from './geom.ts';
 import { coversContent, placeFurniture, type FurnitureItem, type FurnitureLayout } from './furniture.ts';
 import { underlaySvg } from './underlay.ts';
 import { nameSize, numberSize, roomLabelLayout } from './roomlabels.ts';
-import { withMarks } from './marks.ts';
+import { markScale, NOTE_OF, withMarks } from './marks.ts';
+import { ownersAt } from './floor.ts';
 import { layoutWalls } from './walls.ts';
 
 export const DUNGEON_LAYERS = ['underlay', 'rock', 'floors', 'buildings', 'enclosure', 'rings', 'grid', 'edging', 'exits', 'doors', 'symbols', 'cellars', 'numbers', 'labels', 'legend', 'title', 'scale', 'compass'] as const;
@@ -94,20 +95,78 @@ function labelSize(l: DungeonLabel, u: number, pageScale?: number): number {
 
 /**
  * Where each overlay label is drawn, and the labels that could not be kept clear of the others or of a symbol or a room's
- * badge and name (only with a page scale, when the labels are moved).
+ * badge and name (only with a page scale, when the labels are moved). The lines of one exit note move together. A note that
+ * cannot lie whole in its room at the page's scale goes outside it, off every other room's floor (onto the rock where it can),
+ * with a `leader` (px: from the mark's edge to the note) drawn to its mark.
  */
-export function dungeonLabelLayout(spec: DungeonSpec, k: number, pageScale?: number, l: DungeonLayout = layoutDungeon(spec), numbers = spec.numbers): { at: { x: number; y: number }[]; unplaced: UnplacedLabel[] } {
+export function dungeonLabelLayout(spec: DungeonSpec, k: number, pageScale?: number, l: DungeonLayout = layoutDungeon(spec), numbers = spec.numbers): { at: { x: number; y: number }[]; unplaced: UnplacedLabel[]; leaders: [number, number, number, number][] } {
   const raw = spec.overlay.labels.map(lb => ({ x: lb.x * k, y: lb.y * k }));
-  if (!pageScale) return { at: raw, unplaced: [] };
-  const u = pageUnit(pageScale), obstacles: Box[] = spec.overlay.symbols.map(s => { const z = PAGE_SYMBOL_MM * pageScale * (s.scale ?? 1); return { x: s.x * k - z / 2, y: s.y * k - z / 2, w: z, h: z }; });
+  if (!pageScale) return { at: raw, unplaced: [], leaders: [] };
+  const u = pageUnit(pageScale), mark = PAGE_SYMBOL_MM * pageScale, obstacles: Box[] = spec.overlay.symbols.map(s => { const z = mark * (s.scale ?? 1); return { x: s.x * k - z / 2, y: s.y * k - z / 2, w: z, h: z }; });
   // the rooms' badges and names, where they are drawn
   for (const r of roomLabelLayout(spec, l, { ppu: k, pageScale, numbers })) for (const b of [r.badge, r.name]) if (b) obstacles.push({ x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k });
-  const items: PlaceLabel[] = spec.overlay.labels.map(lb => {
+  const boxOf = (lb: DungeonLabel) => {
     const size = labelSize(lb, u, pageScale), text = lb.kind === 'area' ? lb.text.toUpperCase() : lb.text;
-    return { x: lb.x * k, y: lb.y * k, box: textBox(text, lb.x * k, lb.y * k + size * 0.35, size, { bold: lb.kind !== 'note', spacing: lb.kind === 'area' ? size * 0.16 : 0 }), clear: 0 };
+    return textBox(text, lb.x * k, lb.y * k + size * 0.35, size, { bold: lb.kind !== 'note', spacing: lb.kind === 'area' ? size * 0.16 : 0 });
+  };
+  // the labels as placed units: a note's lines are one unit, with the box round them all
+  const units: { lines: number[]; box: Box; x: number; y: number; outside?: { at: [number, number]; room: number } }[] = [], byGroup = new Map<number, number>();
+  spec.overlay.labels.forEach((lb, i) => {
+    const note = NOTE_OF.get(lb), box = boxOf(lb), at = note ? byGroup.get(note.group) : undefined;
+    if (at === undefined) {
+      if (note) byGroup.set(note.group, units.length);
+      units.push({ lines: [i], box, x: lb.x * k, y: lb.y * k, ...(note?.outside ? { outside: { at: note.at, room: note.room } } : {}) });
+      return;
+    }
+    const u0 = units[at], x0 = Math.min(u0.box.x, box.x), y0 = Math.min(u0.box.y, box.y);
+    u0.box = { x: x0, y: y0, w: Math.max(u0.box.x + u0.box.w, box.x + box.w) - x0, h: Math.max(u0.box.y + u0.box.h, box.y + box.h) - y0 };
+    u0.lines.push(i);
   });
-  const placed = placeLabels(items, obstacles, { x: 0, y: 0, w: spec.cols * k, h: spec.rows * k }, pageScale * 0.3);
-  return { at: placed.map(p => ({ x: p.x, y: p.y })), unplaced: placed.flatMap((p, index) => (p.placed ? [] : [{ index, text: spec.overlay.labels[index].text }])) };
+  const inside = units.filter(v => !v.outside), outside = units.filter(v => v.outside), gap = pageScale * 0.3;
+  const placed = placeLabels(inside.map(v => ({ x: v.x, y: v.y, box: v.box, clear: 0 })), obstacles, { x: 0, y: 0, w: spec.cols * k, h: spec.rows * k }, gap);
+  const at = raw.map(p => ({ ...p })), unplaced: UnplacedLabel[] = [], leaders: [number, number, number, number][] = [], taken = obstacles.slice();
+  const move = (v: (typeof units)[number], dx: number, dy: number) => { for (const i of v.lines) at[i] = { x: raw[i].x + dx, y: raw[i].y + dy }; };
+  inside.forEach((v, j) => {
+    const p = placed[j];
+    move(v, p.x - v.x, p.y - v.y);
+    taken.push({ ...v.box, x: v.box.x + p.x - v.x, y: v.box.y + p.y - v.y });
+    if (!p.placed) for (const i of v.lines) unplaced.push({ index: i, text: spec.overlay.labels[i].text });
+  });
+  // a note outside its room: round its mark, further out step by step, clear of every label and mark, on the sheet, and off
+  // the floor of every other room and passage (the rock first, then its own room's floor)
+  const W = spec.cols * k, H = spec.rows * k;
+  for (const v of outside) {
+    const [mx, my] = [v.outside!.at[0] * k, v.outside!.at[1] * k], { w, h } = v.box, own = v.outside!.room;
+    const floorAt = (x: number, y: number) => ownersAt(l, x / k, y / k).filter(o => !('room' in o && o.room === own)).length ? 2 : ownersAt(l, x / k, y / k).length ? 1 : 0;
+    const cost = (b: Box) => {
+      let worst = 0;
+      for (const fx of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) worst = Math.max(worst, floorAt(b.x + fx * b.w, b.y + fy * b.h));
+      return worst;
+    };
+    let best: { b: Box; c: number } | undefined;
+    for (const r of [0.6, 0.9, 1.3, 1.8, 2.5, 3.4, 4.5]) {
+      for (let s = 0; s < 16; s++) {
+        const ang = (s * Math.PI) / 8, dx = Math.cos(ang), dy = Math.sin(ang);
+        // the box's centre far enough along the ray that its near edge is r marks from the mark's centre
+        const reach = r * mark + Math.min(Math.abs(dx) > 1e-9 ? w / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-9 ? h / 2 / Math.abs(dy) : Infinity);
+        const b: Box = { x: mx + dx * reach - w / 2, y: my + dy * reach - h / 2, w, h };
+        if (b.x < 0 || b.y < 0 || b.x + w > W || b.y + h > H || taken.some(t => overlaps(b, t, gap))) continue;
+        const c = cost(b);
+        if (c < 2 && (!best || c < best.c)) best = { b, c };
+        if (best?.c === 0) break;
+      }
+      if (best) break;
+    }
+    if (!best) { for (const i of v.lines) unplaced.push({ index: i, text: spec.overlay.labels[i].text }); taken.push(v.box); continue; }
+    const { b } = best, cx = b.x + w / 2, cy = b.y + h / 2;
+    move(v, cx - (v.box.x + w / 2), cy - (v.box.y + h / 2));
+    taken.push(b);
+    // the leader: from the mark's edge toward the note, to the nearest point of its box
+    const nx = Math.max(b.x, Math.min(b.x + w, mx)), ny = Math.max(b.y, Math.min(b.y + h, my)), d = Math.hypot(nx - mx, ny - my);
+    if (d > mark / 2) leaders.push([mx + ((nx - mx) / d) * (mark / 2), my + ((ny - my) / d) * (mark / 2), nx, ny]);
+  }
+  unplaced.sort((p, q) => (p.index ?? 0) - (q.index ?? 0));
+  return { at, unplaced, leaders };
 }
 
 /** The legend's name for a symbol: its name up to the first bracket. */
@@ -291,8 +350,8 @@ export function dungeonRenderSize(spec: DungeonSpec, o: RenderDungeonOptions = {
 }
 
 export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}): string {
-  const l = o.layout ?? layoutDungeon(file), spec = withMarks(file, l).spec, on = dungeonLayersFor(spec, o.layers);
-  const k = o.ppu ?? 40, W = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, t = 0.14 * k * spec.style.wall, fr = frameOf(o.crop, spec.cols, spec.rows, k);
+  const k = o.ppu ?? 40, l = o.layout ?? layoutDungeon(file), spec = withMarks(file, l, markScale(k, o.pageScale)).spec, on = dungeonLayersFor(spec, o.layers);
+  const W = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, t = 0.14 * k * spec.style.wall, fr = frameOf(o.crop, spec.cols, spec.rows, k);
   const tp = 0.14 * k * (spec.style.partition ?? spec.style.wall), rock = rockOf(spec), pal = paletteOf(spec), rockFill = pal.rock;
   // the paper, the ink (labels, doors, symbols), the floor, and the walls (the ink unless the palette says)
   const INK = pal.ink, PAPER = pal.paper, FLOOR = pal.floor, WALL = pal.wall, TH = { ink: INK, paper: PAPER, halo: FLOOR };
@@ -442,6 +501,10 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   if (on.cellars && ofFill('cellar').length)
     parts.push(`<g id="cellars" fill="none" stroke="${INK}" stroke-width="${n1(Math.max(1.4 * u, t * 0.7))}" stroke-dasharray="${n1(6 * u)} ${n1(4 * u)}" stroke-linejoin="round">${ofFill('cellar').map(g => `<path d="${pathData([{ pts: g.outline, closed: true }], k)}"/>`).join('')}</g>`);
 
+  // the overlay labels' places; a note moved off its room has a leader to its mark, drawn under the rooms' names and the labels
+  const labelLay = dungeonLabelLayout(spec, k, o.pageScale, l, on.numbers);
+  if (on.labels && labelLay.leaders.length) parts.push(`<g id="leaders" stroke="${INK}" stroke-width="${n1(Math.max(1, 0.8 * u))}" stroke-linecap="round">${labelLay.leaders.map(([x1, y1, x2, y2]) => `<path d="M${n1(x1)} ${n1(y1)}L${n1(x2)} ${n1(y2)}"/>`).join('')}</g>`);
+
   if (on.numbers || on.labels) {
     let nums = '', names = '';
     const placed = new Map(roomLabelLayout(spec, l, { ppu: k, pageScale: o.pageScale, numbers: on.numbers, labels: on.labels }).map(r => [r.room, r]));
@@ -462,7 +525,7 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   }
 
   if (on.labels && spec.overlay.labels.length) {
-    const at = dungeonLabelLayout(spec, k, o.pageScale, l, on.numbers).at;
+    const { at } = labelLay;
     const g = spec.overlay.labels.map((lb, i) => {
       const base = labelSize(lb, u, o.pageScale), lx = at[i].x / k, ly = at[i].y / k;
       const attrs = lb.kind === 'area' ? `font-weight="700" letter-spacing="${n1(base * 0.16)}"` : lb.kind === 'name' ? 'font-weight="700"' : 'font-style="italic"';
