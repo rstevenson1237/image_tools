@@ -2885,7 +2885,8 @@ text: {
     "fence",
     "hedge",
     "drystone",
-    "ruined"
+    "ruined",
+    "cavern"
   ],
   "gates": [
     "gatehouse",
@@ -3900,7 +3901,8 @@ text: {
     "fence",
     "hedge",
     "drystone",
-    "ruined"
+    "ruined",
+    "cavern"
   ],
   "gates": [
     "gatehouse",

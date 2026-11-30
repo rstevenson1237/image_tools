@@ -234,6 +234,55 @@ function roofSvg(g: BuildingGeom, k: number, p: Palette, u: number): string {
 
 // ---- walls ----------------------------------------------------------------------------------------------------------
 
+/**
+ * A cavern wall's rough line: resampled about every half its thickness and pushed in and out by up to its thickness, lightly
+ * smoothed so it reads as worn rock (none at an open line's ends). Fixed by the wall's index, so every render is the same.
+ * Each point carries the unit normal of its run and its push.
+ */
+function cavernLine(w: WallGeom): { x: number; y: number; nx: number; ny: number; off: number }[] {
+  const pts = w.closed ? [...w.pts, w.pts[0], w.pts[1]] : w.pts, step = Math.max(0.5, w.thickness * 0.45), r = rng(idSeed(`cavern-${w.index}`));
+  const at: { x: number; y: number; nx: number; ny: number; off: number }[] = [];
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const dx = pts[i + 2] - pts[i], dy = pts[i + 3] - pts[i + 1], len = Math.hypot(dx, dy);
+    if (len < 1e-9) continue;
+    const n = Math.max(1, Math.round(len / step));
+    for (let j = 0; j < n; j++) at.push({ x: pts[i] + (dx * j) / n, y: pts[i + 1] + (dy * j) / n, nx: -dy / len, ny: dx / len, off: 0 });
+  }
+  if (!w.closed && at.length) { const q = at[at.length - 1]; at.push({ ...q, x: pts[pts.length - 2], y: pts[pts.length - 1] }); }
+  const raw = at.map(() => (r() - 0.5) * 2 * w.thickness), m = raw.length;
+  at.forEach((q, i) => {
+    let s = 0, c = 0;
+    for (let d = -1; d <= 1; d++) { const j = i + d; if (w.closed || (j >= 0 && j < m)) { const wt = d ? 1 : 2; s += raw[((j % m) + m) % m] * wt; c += wt; } }
+    q.off = s / c;
+  });
+  if (!w.closed && m) { at[0].off = 0; at[m - 1].off = 0; }
+  return at;
+}
+
+/**
+ * A cavern's edge: its rough line, with solid rock beyond it when it is closed (everything outside the ring), a heavy ink edge,
+ * a fainter ledge a little into the rock, and short strokes of the rock face along the edge.
+ */
+function cavernSvg(w: WallGeom, k: number, p: Palette, sw: number, th: number, W: number, H: number): string {
+  const at = cavernLine(w), m = at.length;
+  if (m < 2) return '';
+  const rough = (extra: number) => at.flatMap(q => [q.x + q.nx * (q.off + extra), q.y + q.ny * (q.off + extra)]);
+  // the rock's side: outside a closed ring (whichever way the ring runs); the left of an open line
+  const ring = rough(0), out = w.closed ? (area2(w.pts) > 0 ? -1 : 1) : 1, path = (q: number[], closed: boolean) => pathData([{ pts: q, closed }], k);
+  let g = '';
+  if (w.closed) g += `<path d="M${-k} ${-k}H${n1(W + k)}V${n1(H + k)}H${-k}Z${path(ring, true)}" fill="${p.wall.cavern}" fill-rule="evenodd"/>`;
+  g += `<path d="${path(rough(out * w.thickness * 0.45), w.closed)}" fill="none" stroke="${p.ink}" stroke-width="${n1(sw * 0.7)}" stroke-opacity="0.55" stroke-linejoin="round"/>`;
+  // the rock face: a short stroke into the rock at every other point
+  let face = '';
+  for (let i = 0; i < m; i += 2) {
+    const q = at[i], x = q.x + q.nx * q.off, y = q.y + q.ny * q.off, len = w.thickness * (0.35 + (0.25 * ((i * 7) % 5)) / 4);
+    face += `M${n1(x * k)} ${n1(y * k)}L${n1((x + q.nx * out * len) * k)} ${n1((y + q.ny * out * len) * k)}`;
+  }
+  g += `<path d="${face}" stroke="${p.ink}" stroke-width="${n1(sw * 0.8)}" stroke-linecap="round" stroke-opacity="0.8"/>`;
+  g += `<path d="${path(ring, w.closed)}" fill="none" stroke="${p.ink}" stroke-width="${n1(Math.max(sw * 2.2, th * 0.12))}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  return g;
+}
+
 function wallSvg(w: WallGeom, k: number, p: Palette, u: number, W: number, H: number, defs: string[]): string {
   const d = line(w.pts, k, w.closed), th = w.thickness * k, sw = Math.max(0.8, 1.1 * u), tone = p.wall[w.kind];
   const mid = `wall-gates-${w.index}`, cut = w.gates.map(g => `<rect x="${n1(-g.width * k / 2)}" y="${n1(-th * 2)}" width="${n1(g.width * k)}" height="${n1(th * 4)}" transform="translate(${n1(g.x * k)} ${n1(g.y * k)}) rotate(${n1(g.angle)})" fill="#000"/>`).join('');
@@ -255,6 +304,7 @@ function wallSvg(w: WallGeom, k: number, p: Palette, u: number, W: number, H: nu
   else if (w.kind === 'stone') body = S(th + 2 * sw, p.ink) + S(th, tone);
   else if (w.kind === 'ruined') body = S(th + 2 * sw, p.ink, ` stroke-dasharray="${n1(k * 3)} ${n1(k * 1.2)} ${n1(k * 1.5)} ${n1(k * 0.9)}"`) + S(th, tone, ` stroke-dasharray="${n1(k * 3)} ${n1(k * 1.2)} ${n1(k * 1.5)} ${n1(k * 0.9)}"`);
   else if (w.kind === 'drystone') body = S(th + 2 * sw, p.ink) + S(th, p.ripples ? p.paper : tone) + S(th * 0.45, p.ink, ` stroke-dasharray="${n1(th * 0.3)} ${n1(th * 0.5)}" stroke-opacity="0.7"`);
+  else if (w.kind === 'cavern') body = cavernSvg(w, k, p, sw, th, W, H);
   else if (w.kind === 'palisade') body = S(th * 0.5, p.wall.palisade) + dots(th * 0.95, th / 2, p.ripples ? p.paper : '#a07a50', p.ink);
   else if (w.kind === 'hedge') body = S(th, p.ripples ? p.paper : tone, ' stroke-linecap="round" stroke-linejoin="round"') + dots(th * 0.7, th * 0.52, p.ripples ? p.paper : tone, p.treeDark);
   else body = S(Math.max(sw, th * 0.6), tone) + dots(Math.max(1, 6 / Math.max(1, th / k)) * k * 0.25 + k, Math.max(sw, th * 0.7), tone, p.ink);
@@ -444,7 +494,9 @@ function siteSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
     parts.push(`<g id="bridges">${g}</g>`);
   }
 
-  if (on.walls && l.walls.length) parts.push(`<g id="walls">${l.walls.map(w => wallSvg(w, k, p, u, W, H, defs)).join('')}</g>`);
+  // a cavern's rock is solid: it is drawn over the grid (and over anything beyond its edge), in a layer of its own after it
+  const caverns = on.walls ? l.walls.filter(w => w.kind === 'cavern') : [], others = on.walls ? l.walls.filter(w => w.kind !== 'cavern') : [];
+  if (others.length) parts.push(`<g id="walls">${others.map(w => wallSvg(w, k, p, u, W, H, defs)).join('')}</g>`);
 
   const txt = textSizes(u, o.pageScale);
   if (on.buildings && l.buildings.length) {
@@ -475,6 +527,7 @@ function siteSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
     g += `<path d="${ln(s)}" stroke="${p.grid}" stroke-opacity="${p.gridOpacity}" stroke-width="${n1(0.9 * u)}"/>`;
     parts.push(`<g id="grid" fill="none">${g}</g>`);
   }
+  if (caverns.length) parts.push(`<g id="caverns">${caverns.map(w => wallSvg(w, k, p, u, W, H, defs)).join('')}</g>`);
 
   if (on.symbols && spec.overlay.symbols.length)
     parts.push(`<g id="symbols">${spec.overlay.symbols.map(s => { const sym = SYMBOLS[s.kind] ?? DUNGEON_SYMBOLS.trap; return `<g transform="translate(${n1(s.x * k)} ${n1(s.y * k)})${s.angle ? ` rotate(${n1(s.angle)})` : ''} scale(${((k / 20) * (s.scale ?? 1) * 1.5).toFixed(3)})">${sym.svg.replaceAll('{ink}', p.ink).replaceAll('{fill}', p.fixture.paper)}</g>`; }).join('')}</g>`);
