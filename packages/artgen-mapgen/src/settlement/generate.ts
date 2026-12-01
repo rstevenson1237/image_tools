@@ -43,7 +43,7 @@ export function groundFromMap(spec: SettlementSpec, field: MapField): GroundSamp
 const FLAT: GroundSampler = { water: () => false, slope: () => 0, forest: () => false };
 
 /** Building sizes in feet: [frontage min, max, depth min, max]. */
-const SIZE_FT: Record<BuildingKind, [number, number, number, number]> = {
+export const SIZE_FT: Record<BuildingKind, [number, number, number, number]> = {
   house: [20, 30, 15, 22], cottage: [15, 22, 12, 16], shop: [18, 25, 22, 30], inn: [40, 50, 30, 40], tavern: [30, 35, 25, 30], smithy: [25, 30, 20, 25],
   temple: [35, 45, 55, 70], chapel: [20, 25, 30, 35], hall: [50, 60, 30, 35], barn: [40, 50, 25, 30], stable: [40, 50, 15, 20], mill: [25, 30, 25, 30],
   warehouse: [40, 50, 25, 30], keep: [40, 50, 40, 50], tower: [20, 25, 20, 25], gatehouse: [30, 30, 20, 20], barracks: [50, 60, 20, 25], manor: [50, 60, 35, 45], ruin: [20, 30, 15, 20],

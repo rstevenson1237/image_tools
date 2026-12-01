@@ -55,7 +55,10 @@ way they lie from one another, the gates), write them as a graph and lay it out,
   is drawn as open ground. `at` fixes one in place (its top-left, in the graph's frame); `outside` leaves it out of the wall.
 - A **street** runs past its buildings in order (`past`), each on a side (alternating, or `{id, side: left|right}`),
   facing it and turned with it; it starts and ends at a gate, on another street, or at a building. A building lines
-  the first street that names it.
+  the first street that names it. `crosses: ["other"]` lets it cross that street at a junction (a grid of streets).
+  `fill: {"kind": "house", "share": 0.6}` lines it with unkeyed buildings round what is placed: lots along both sides
+  (or `side: left|right`) at that share of its frontage, `w` × `h` cells each (default the kind's size), left empty
+  where one would crowd a building or stand across a street.
 - **Ties** hold two buildings' centres `distance` cells apart, b on `bearing` (degrees from north) from a: places a
   table gives by bearing and distance. **Spacing** is a target: `gap` to each building's nearest neighbour, `least`
   closer than which is a fault, `setback` from a street's edge.
@@ -64,7 +67,8 @@ way they lie from one another, the gates), write them as a graph and lay it out,
 
 The report lists each building's place in the graph's frame (`places`, with `origin` on the sheet), the gaps, each tie
 against its target, each street, the energy by term and the **faults**: ties a quarter off or 45° off, buildings
-too close or across a street, streets that cross or turn past `bend`. With faults, try other seeds or more `--tries`,
+too close or across a street, streets that cross (not named in `crosses`) or turn past `bend`; each street with a
+`fill` says how many it `filled`. With faults, try other seeds or more `--tries`,
 loosen what cannot all hold, or fix the rest by hand (everything it writes has origin `graph`).
 
 ## 2. Shape the layout
