@@ -238,6 +238,16 @@ export function pxPerMetre(dir: Direction): number {
   return typeof m === 'number' ? m : resolveSize(dir, 'character', 'character')[1] / 1.8;
 }
 
+/**
+ * Metres per model unit of a 3D-mode scene (docs/MESHES.md decision 9): pixels per unit as the scene was drawn (raster
+ * `2 × scale`, cubes `2k`, stack slices `scale × k`; 2 when it was not drawn), over the direction's pixels per metre.
+ * Moved here from the command line for the generation library (docs/GENERATE.md §4.6).
+ */
+export function metresPerUnit(scene: { k: number; rendered?: { renderer: 'cubes' | 'raster' | 'slices'; scale: number } }, dir: Direction): number {
+  const r = scene.rendered, px = !r ? 2 : r.renderer === 'raster' ? 2 * r.scale : r.renderer === 'cubes' ? 2 * scene.k : r.scale * scene.k;
+  return px / pxPerMetre(dir);
+}
+
 /** Frame size for a brief `size`: `[w,h]`, or a key of `direction.scale` (`'character'`). */
 export function resolveSize(dir: Direction, size: string | Size | undefined, kind?: string): Size {
   if (Array.isArray(size)) return size;

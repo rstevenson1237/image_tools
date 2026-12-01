@@ -31,6 +31,7 @@ describe('layerOf', () => {
     expect(layerOf(CORE + 'qa/conformance.ts')).toBe('artgen');
     expect(layerOf(CORE + 'finish.ts')).toBe('artgen');
     expect(layerOf('packages/artgen-runtime/src/runtime.ts')).toBe('runtime');
+    expect(layerOf('packages/artgen-generate/src/model.ts')).toBe('generate');
     expect(layerOf('src/tools/TokenCutter/x.ts')).toBe('interface');
   });
   it('leaves the facade and the bench out', () => {
@@ -68,5 +69,17 @@ describe('findViolations', () => {
       [SCENE + 't2/scene.ts']: 'export {};\n',
     });
     expect(summarize(findViolations(dir)).byArrow).toEqual({ 'mapgen -> facade': 1, 'mapgen -> scene': 1 });
+  });
+  it('lets the generation library use artgen-core only through its browser-safe entry, and no layer below use the library', () => {
+    const dir = repo({
+      [CORE + 'index.ts']: 'export {};\n',
+      'packages/artgen-generate/src/model.ts': "import { modelScene } from 'artgen-core/generate';\nimport { buildMesh } from 'artgen-scene/mesh/build.ts';\nimport type { AtlasImage } from 'artgen-runtime';\n",
+      'packages/artgen-generate/src/bad.ts': "import { renderAsset } from 'artgen-core';\n",
+      [CORE + 'model.ts']: "import { generateModel } from 'artgen-generate';\n",
+      'packages/artgen-cli/src/mesh.ts': "import { modelBuild } from 'artgen-generate/model.ts';\n",
+    });
+    expect(findViolations(dir).map(v => `${v.file} ${v.from} -> ${v.to}`)).toEqual([
+      'packages/artgen-core/src/model.ts artgen -> generate', 'packages/artgen-generate/src/bad.ts generate -> facade',
+    ]);
   });
 });

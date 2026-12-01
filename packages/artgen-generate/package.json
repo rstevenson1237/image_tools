@@ -1,0 +1,25 @@
+{
+  "name": "artgen-generate",
+  "private": true,
+  "version": "0.0.0",
+  "description": "artgen's generation library (A1, docs/GENERATE.md): a recipe and its art direction to a model's .glb bytes or a sprite pack, in one browser-safe ES module with no imports, for generating assets in a game's worker while a level loads.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "artgen-core": "0.0.0",
+    "artgen-primitives": "0.0.0",
+    "artgen-runtime": "1.5.0",
+    "artgen-scene": "0.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}
