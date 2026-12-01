@@ -158,7 +158,7 @@
   "symbols": []
  },
  "underlay": {
-  "map": "../../Sands.json",
+  "map": "Sands.json",
   "origin": [
    14.13,
    8.93

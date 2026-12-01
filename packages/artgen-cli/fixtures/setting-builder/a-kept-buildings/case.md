@@ -30,15 +30,13 @@ render: ok
 
 ## Must go on drawing
 
-- A castle sheet, 139 × 221 cells at 10 ft, over the `Sands` underlay (`Sands.json` here, at `../../Sands.json` from
-  `region/A/`), with eight buildings from the consumer's tables (`origin: tables`): A-1 to A-7 and A-9.
+- A castle sheet, 139 × 221 cells at 10 ft, over the `Sands` underlay (`Sands.json` here), with eight buildings from the consumer's tables (`origin: tables`): A-1 to A-7 and A-9.
 - `settlement gen --kind city --density 0.6 --buildings 80 --streets grid --wall none --seed 3` keeps all eight, and
   `check` then finds no building standing across a road (#67: A-1 stood across a generated highway).
 
 ## Does not yet draw well
 
-- `settlement layout` cannot line the streets between fixed buildings with unkeyed buildings of one kind at a share of
-  the frontage (a format addition, waiting on a decision).
-- In a laid-out graph, two streets that cross are a fault; a crossing should be able to be a junction (likewise).
+- Nothing known. (The rest of the report is met in `settlement layout`: a street's `fill` lines it with unkeyed buildings
+  round what is placed, and its `crosses` makes a crossing a junction; see `settlement/graph-fill.test.ts` in mapgen.)
 
-The input file is too large to paste here; `settlement.json` here is `setting/region/A/A.a.json` as `python3 tools/maps.py draw` writes it at that commit (before `settlement gen`), and `Sands.json` its underlay (`setting/Sands.json`). With the consumer's artgen (0.14.0, c659e8f) the gen command above gives check's warning exactly. To reproduce it: in `rstevenson1237/setting_builder` at commit 1bcf69c (before A's design was approved), run `python3 tools/maps.py draw`, which writes `setting/region/A/A.a.json`, then run the `settlement gen` command above on that file. It holds the eight tables-origin buildings A-1 to A-9 (no A-8, drawn as a street) on a 139 by 221 sheet at 10 ft a cell, over the `Sands` terrain underlay.
+The input file is too large to paste here; `settlement.json` here is `setting/region/A/A.a.json` as `python3 tools/maps.py draw` writes it at that commit (before `settlement gen`), and `Sands.json` its underlay (`setting/Sands.json`); its `underlay.map` is changed from `../../Sands.json` to `Sands.json`, so it resolves in the fixture (nothing else). With the consumer's artgen (0.14.0, c659e8f) the gen command above gives check's warning exactly. To reproduce it: in `rstevenson1237/setting_builder` at commit 1bcf69c (before A's design was approved), run `python3 tools/maps.py draw`, which writes `setting/region/A/A.a.json`, then run the `settlement gen` command above on that file. It holds the eight tables-origin buildings A-1 to A-9 (no A-8, drawn as a street) on a 139 by 221 sheet at 10 ft a cell, over the `Sands` terrain underlay.

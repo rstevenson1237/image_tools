@@ -508,9 +508,8 @@ describe('setting-builder/h-print-notes (#63)', () => {
 
 describe('setting-builder/a-kept-buildings (#67)', () => {
   test('facts: gen with the reported settings keeps the eight placed buildings, and no road runs across one', async () => {
-    // laid out as the consumer has it: region/A/A.json, its underlay at ../../Sands.json
-    const src = join(FIXTURES, 'setting-builder', 'a-kept-buildings'), root = mkdtempSync(join(tmpdir(), 'artgen-kept-')), file = join(root, 'region', 'A', 'A.json');
-    mkdirSync(join(root, 'region', 'A'), { recursive: true });
+    // the file and its underlay beside it, in a folder of their own
+    const src = join(FIXTURES, 'setting-builder', 'a-kept-buildings'), root = mkdtempSync(join(tmpdir(), 'artgen-kept-')), file = join(root, 'A.json');
     cpSync(join(src, 'settlement.json'), file); cpSync(join(src, 'Sands.json'), join(root, 'Sands.json'));
     const before = JSON.parse(readFileSync(file, 'utf8'));
     expect(before.version).toBe(formatOf(readFileSync(join(src, 'case.md'), 'utf8'), 'settlement'));
