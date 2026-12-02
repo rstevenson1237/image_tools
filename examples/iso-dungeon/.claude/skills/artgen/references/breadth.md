@@ -53,6 +53,10 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
   different bones, or end a skirt near the hip joints.
 - In the game: the runtime's `riggedModel(new GLTFLoader(), url)` (three adapter) plays the clips by state and picks the
   level of detail by distance; any glTF viewer reads the file (skin, `AnimationClip`s named by state, nearest-sampled textures).
+- For the game's build, `artgen export --models` writes every 3D asset's model at once (rigged or static, the same bytes as
+  `rig` and `mesh`) and lists them in `assets.ts` as `Models`; `artgen export --recipes` bundles the recipes for generating
+  variants while a level loads (the asset-production skill, *Export*). Keep base and finish modules free of `import`:
+  everything comes through `ctx.lib`.
 
 ## Textures and tiles
 - `ctx.lib.tex.material(name, { size: ctx.size, scale, seed, ramps, range, params })` — `artgen texture --list`:

@@ -1,0 +1,706 @@
+{
+  "format": 1,
+  "generator": "artgen 0.14.0",
+  "generation": 1,
+  "direction": {
+    "theme": {
+      "pitch": "Torchdeep - an isometric, turn-based dungeon crawler. A small party pushes down through torch-lit crypts, fighting skeleton knights in tight tactical rooms and looting iron-banded chests. Cold blue-grey stone, warm torchlight, glints of gold.",
+      "mood": [
+        "grim",
+        "torchlit",
+        "cold stone",
+        "tactical"
+      ],
+      "era": "dark fantasy",
+      "notes": "mix mix1: C as the base, line from A, shading from A. user choice (simulated for the fixture): C's cold stone palette with A's outline and 3-band shading | v2 (simulated user): ember-orange torchlight, colder stone. simulated user: ember torchlight, colder stone"
+    },
+    "camera": {
+      "light": [
+        -1,
+        -1,
+        1
+      ],
+      "directions": 4,
+      "pixelScale": 3,
+      "view": "iso",
+      "iso": {
+        "tile": [
+          32,
+          16
+        ]
+      }
+    },
+    "scale": {
+      "character": [
+        24,
+        32
+      ],
+      "prop": [
+        32,
+        32
+      ],
+      "tile": [
+        32,
+        16
+      ],
+      "effect": [
+        24,
+        24
+      ],
+      "large": [
+        48,
+        48
+      ],
+      "proportions": {
+        "headRatio": 0.32
+      }
+    },
+    "palette": {
+      "shadow": {
+        "color": "#091511",
+        "alpha": 0.35
+      },
+      "materials": {
+        "cloth": "cloth",
+        "skin": "skin",
+        "hair": "hair",
+        "leather": "leather",
+        "metal": "metal",
+        "steel": "metal",
+        "wood": "wood",
+        "stone": "stone",
+        "dirt": "dirt",
+        "ground": "dirt",
+        "grass": "grass",
+        "foliage": "grass",
+        "accent": "accent",
+        "gold": "accent",
+        "glow": "glow",
+        "fx": "glow"
+      },
+      "perKindMax": {
+        "character": 19,
+        "creature": 19,
+        "prop": 16,
+        "tile": 10,
+        "effect": 6
+      },
+      "perKind": {
+        "character": [
+          "skin",
+          "hair",
+          "cloth",
+          "leather",
+          "metal",
+          "accent"
+        ],
+        "creature": [
+          "skin",
+          "hair",
+          "cloth",
+          "leather",
+          "grass",
+          "accent"
+        ],
+        "prop": [
+          "wood",
+          "metal",
+          "stone",
+          "leather",
+          "accent"
+        ],
+        "tile": [
+          "dirt",
+          "grass",
+          "stone"
+        ],
+        "effect": [
+          "accent",
+          "glow"
+        ]
+      },
+      "source": "generated",
+      "maxColors": 31,
+      "ramps": {
+        "skin": [
+          "#a4a38f",
+          "#7a765d",
+          "#474234"
+        ],
+        "hair": [
+          "#66695b",
+          "#36392f",
+          "#0a0b09"
+        ],
+        "cloth": [
+          "#708384",
+          "#445254",
+          "#1b2022"
+        ],
+        "leather": [
+          "#717564",
+          "#414538",
+          "#11120f"
+        ],
+        "metal": [
+          "#969a9d",
+          "#686c6f",
+          "#3c3e40"
+        ],
+        "wood": [
+          "#7c816c",
+          "#4b5140",
+          "#1b1e17"
+        ],
+        "stone": [
+          "#7f8790",
+          "#515862",
+          "#25292e"
+        ],
+        "dirt": [
+          "#636468",
+          "#363739",
+          "#0a0a0a"
+        ],
+        "grass": [
+          "#676a61",
+          "#383b34",
+          "#0a0b09"
+        ],
+        "accent": [
+          "#d8784a",
+          "#b0402a",
+          "#5e1a14"
+        ],
+        "glow": [
+          "#f0b088",
+          "#d84418"
+        ]
+      },
+      "outline": "#131615"
+    },
+    "line": {
+      "outer": "dark",
+      "inner": "selective",
+      "weight": 1
+    },
+    "shading": {
+      "bands": 3,
+      "hueShift": 12,
+      "dither": "none",
+      "highlight": "sparing",
+      "aa": false
+    },
+    "detail": {
+      "density": "low",
+      "minFeaturePx": 2
+    },
+    "pipeline": {
+      "revisionPasses": 3,
+      "finishPass": true,
+      "raster": {
+        "directMaxPx": 32,
+        "ss": 8
+      },
+      "procedural": [
+        "dither"
+      ],
+      "finish": {
+        "allow": [
+          "patch",
+          "fix",
+          "fx",
+          "light",
+          "outline"
+        ]
+      }
+    },
+    "effects": {
+      "fps": 12,
+      "maxFrames": 8,
+      "palette": [
+        "glow",
+        "accent"
+      ]
+    },
+    "anchors": [
+      "anchors/character.png",
+      "anchors/prop.png",
+      "anchors/tile.png",
+      "anchors/effect.png"
+    ],
+    "rules": {
+      "do": [
+        "read the unit's facing at 1x",
+        "keep floor tiles low-contrast so units pop"
+      ],
+      "dont": [
+        "saturated greens",
+        "pure black fills"
+      ]
+    },
+    "id": "torchdeep",
+    "version": 2,
+    "status": "locked",
+    "background": "#1e1e1f"
+  },
+  "directionHash": "42f70717fa98ab8e",
+  "recipes": {
+    "hero": {
+      "id": "hero",
+      "kind": "character",
+      "brief": {
+        "id": "hero",
+        "template": "topdown/character-walk",
+        "review": {
+          "scale": 5,
+          "sym": "none"
+        },
+        "kind": "character",
+        "directions": 8,
+        "anims": {
+          "walk": {
+            "frames": 4
+          }
+        },
+        "priority": 1,
+        "notes": "the party's knight: kettle helm, blue-grey tabard over mail, sword and kite shield",
+        "states": [
+          "idle",
+          "walk"
+        ]
+      },
+      "module": "modules/hero.4c34440b.js",
+      "finish": "modules/hero.finish.4c34440b.js",
+      "version": "base.v3",
+      "sourceHash": "4c34440be3717af9",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {
+        "cloth": {
+          "type": "swap",
+          "options": [
+            "cloth",
+            "leather",
+            "accent"
+          ],
+          "default": "cloth"
+        },
+        "item": {
+          "type": "choice",
+          "options": [
+            "blade",
+            "none"
+          ],
+          "default": "blade"
+        },
+        "hood": {
+          "type": "toggle",
+          "default": false,
+          "p": 0
+        }
+      }
+    },
+    "skeleton-knight": {
+      "id": "skeleton-knight",
+      "kind": "character",
+      "brief": {
+        "id": "skeleton-knight",
+        "template": "iso/character",
+        "review": {
+          "scale": 6,
+          "sym": "x",
+          "iso": true
+        },
+        "kind": "character",
+        "swaps": {
+          "bloody": {
+            "cloth": "accent"
+          }
+        },
+        "priority": 2,
+        "notes": "open great-helm over a skull, rusted mail, torn tabard, notched sword, round shield (from the W1 probe)"
+      },
+      "module": "modules/skeleton-knight.d76c5aa9.js",
+      "finish": "modules/skeleton-knight.finish.d76c5aa9.js",
+      "version": "base.v2",
+      "sourceHash": "d76c5aa9fc69b2d5",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {
+        "tabard": {
+          "type": "swap",
+          "options": [
+            "cloth",
+            "leather"
+          ],
+          "default": "cloth"
+        },
+        "shield": {
+          "type": "toggle",
+          "default": true,
+          "p": 0.7
+        }
+      }
+    },
+    "slime": {
+      "id": "slime",
+      "kind": "creature",
+      "brief": {
+        "id": "slime",
+        "template": "iso/character",
+        "review": {
+          "scale": 6,
+          "sym": "x",
+          "iso": true
+        },
+        "kind": "creature",
+        "anims": {
+          "idle": {
+            "frames": 4
+          }
+        },
+        "priority": 3,
+        "notes": "grey-green crypt ooze that squashes and stretches, bones floating inside",
+        "states": [
+          "idle"
+        ]
+      },
+      "module": "modules/slime.22f94680.js",
+      "finish": "modules/slime.finish.22f94680.js",
+      "version": "base.v3",
+      "sourceHash": "22f94680610dd7bd",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {
+        "size": {
+          "type": "range",
+          "min": 1,
+          "max": 1.2,
+          "default": 1.15
+        }
+      }
+    },
+    "torch-flame": {
+      "id": "torch-flame",
+      "kind": "effect",
+      "brief": {
+        "id": "torch-flame",
+        "template": "iso/effect",
+        "review": {
+          "scale": 6,
+          "sym": "none",
+          "iso": true
+        },
+        "kind": "effect",
+        "anims": {
+          "idle": {
+            "frames": 4
+          }
+        },
+        "priority": 4,
+        "notes": "wall torch flame, looping flicker, warm red-orange",
+        "states": [
+          "idle"
+        ],
+        "object": "torch flame"
+      },
+      "module": "modules/torch-flame.255e8ce0.js",
+      "finish": "modules/torch-flame.finish.255e8ce0.js",
+      "version": "base.v3",
+      "sourceHash": "255e8ce0df0de429",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {}
+    },
+    "chest": {
+      "id": "chest",
+      "kind": "prop",
+      "brief": {
+        "id": "chest",
+        "template": "iso/prop",
+        "review": {
+          "scale": 6,
+          "sym": "none",
+          "iso": true
+        },
+        "kind": "prop",
+        "states": [
+          "closed",
+          "open"
+        ],
+        "priority": 5,
+        "notes": "iron-banded crypt chest on a plinth, gold inside (from the W1 probe)"
+      },
+      "module": "modules/chest.338f01d7.js",
+      "finish": "modules/chest.finish.338f01d7.js",
+      "version": "base.v3",
+      "sourceHash": "338f01d72016b062",
+      "status": "approved",
+      "can": [
+        "model",
+        "sprites"
+      ],
+      "params": {
+        "body": {
+          "type": "swap",
+          "options": [
+            "wood",
+            "leather"
+          ],
+          "default": "wood"
+        },
+        "plinth": {
+          "type": "toggle",
+          "default": true
+        }
+      },
+      "model": {
+        "height": 0.675,
+        "bounds": [
+          -0.5059541590511798,
+          0.000027465820312499997,
+          -0.3367106761783361,
+          0.5059541590511798,
+          0.6749725341796874,
+          0.3367106761783361
+        ],
+        "clips": {},
+        "lods": [
+          0
+        ]
+      }
+    },
+    "barrel": {
+      "id": "barrel",
+      "kind": "prop",
+      "brief": {
+        "id": "barrel",
+        "template": "iso/prop",
+        "review": {
+          "scale": 6,
+          "sym": "none",
+          "iso": true
+        },
+        "kind": "prop",
+        "variants": 3,
+        "priority": 6,
+        "notes": "old oak barrel with iron hoops"
+      },
+      "module": "modules/barrel.77cec0f8.js",
+      "finish": "modules/barrel.finish.77cec0f8.js",
+      "version": "base.v3",
+      "sourceHash": "77cec0f8b73b2be0",
+      "status": "approved",
+      "can": [
+        "model",
+        "sprites"
+      ],
+      "params": {
+        "bulge": {
+          "type": "range",
+          "min": 0.05,
+          "max": 0.2,
+          "default": 0.06
+        },
+        "hoops": {
+          "type": "choice",
+          "options": [
+            2,
+            3
+          ],
+          "default": 3
+        }
+      },
+      "model": {
+        "height": 1.125,
+        "bounds": [
+          -0.316672105397447,
+          0.000004826773783861426,
+          -0.316672105397447,
+          0.316672105397447,
+          1.1249951720237732,
+          0.316672105397447
+        ],
+        "clips": {},
+        "lods": [
+          0
+        ]
+      }
+    },
+    "pillar": {
+      "id": "pillar",
+      "kind": "prop",
+      "brief": {
+        "id": "pillar",
+        "template": "iso/prop",
+        "review": {
+          "scale": 6,
+          "sym": "none",
+          "iso": true
+        },
+        "kind": "prop",
+        "priority": 7,
+        "notes": "cracked crypt pillar segment, chipped capital"
+      },
+      "module": "modules/pillar.65e1ff5e.js",
+      "finish": "modules/pillar.finish.65e1ff5e.js",
+      "version": "base.v3",
+      "sourceHash": "65e1ff5e572d17b1",
+      "status": "approved",
+      "can": [
+        "model",
+        "sprites"
+      ],
+      "params": {
+        "height": {
+          "type": "range",
+          "min": 5,
+          "max": 8,
+          "step": 1,
+          "default": 7
+        }
+      },
+      "model": {
+        "height": 1.013,
+        "bounds": [
+          -0.2812297690857122,
+          -0.000014455695418291725,
+          -0.2812297690857122,
+          0.2812297690857122,
+          1.0125144839286804,
+          0.2812297690857122
+        ],
+        "clips": {},
+        "lods": [
+          0
+        ]
+      }
+    },
+    "brazier": {
+      "id": "brazier",
+      "kind": "prop",
+      "brief": {
+        "id": "brazier",
+        "template": "iso/prop",
+        "review": {
+          "scale": 6,
+          "sym": "none",
+          "iso": true
+        },
+        "kind": "prop",
+        "priority": 8,
+        "notes": "iron brazier bowl on three legs, glowing coals"
+      },
+      "module": "modules/brazier.064f7001.js",
+      "finish": "modules/brazier.finish.064f7001.js",
+      "version": "base.v3",
+      "sourceHash": "064f70015b45dea7",
+      "status": "approved",
+      "can": [
+        "model",
+        "sprites"
+      ],
+      "params": {},
+      "model": {
+        "height": 0.947,
+        "bounds": [
+          -0.45076833888888357,
+          0.000006866455078124999,
+          -0.45076833888888357,
+          0.45076833888888357,
+          0.9465275287628173,
+          0.45076833888888357
+        ],
+        "clips": {},
+        "lods": [
+          0
+        ]
+      }
+    },
+    "rubble": {
+      "id": "rubble",
+      "kind": "prop",
+      "brief": {
+        "id": "rubble",
+        "template": "iso/prop",
+        "review": {
+          "scale": 6,
+          "sym": "none",
+          "iso": true
+        },
+        "kind": "prop",
+        "variants": 3,
+        "priority": 9,
+        "notes": "pile of fallen masonry blocks and dust"
+      },
+      "module": "modules/rubble.28af592b.js",
+      "finish": "modules/rubble.finish.28af592b.js",
+      "version": "base.v4",
+      "sourceHash": "28af592b7bfb27b7",
+      "status": "approved",
+      "can": [
+        "model",
+        "sprites"
+      ],
+      "params": {
+        "seed": {
+          "type": "range",
+          "min": 1,
+          "max": 99,
+          "step": 1,
+          "default": 7
+        }
+      },
+      "model": {
+        "height": 0.225,
+        "bounds": [
+          -0.39375981305338426,
+          0.000009809221774048636,
+          -0.28125197333953333,
+          0.39375981305338426,
+          0.22499019652605054,
+          0.28125197333953333
+        ],
+        "clips": {},
+        "lods": [
+          0
+        ]
+      }
+    },
+    "floor": {
+      "id": "floor",
+      "kind": "tile",
+      "brief": {
+        "id": "floor",
+        "template": "iso/tile",
+        "review": {
+          "scale": 6,
+          "sym": "none",
+          "iso": true
+        },
+        "kind": "tile",
+        "variants": 4,
+        "priority": 10,
+        "notes": "crypt flagstones, low contrast (from the W1 probe); variants vary which flag is worn lighter"
+      },
+      "module": "modules/floor.1048a229.js",
+      "finish": "modules/floor.finish.1048a229.js",
+      "version": "base.v5",
+      "sourceHash": "1048a229ece73c6e",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {}
+    }
+  }
+}

@@ -1,15 +1,15 @@
 // Hollow Ward — a ghoul paces the ward while the view drifts round it. The ghoul is an 8-direction billboard whose
 // facing follows the camera, lit by the player's oil lamp: it loads through the lit three adapter with the pack's
 // normal maps, so the lamp (a flickering point light at the camera) shades it (P6d). Floor and walls tile the exported
-// textures. A night warden makes his rounds the other way: a rigged 3D model (`artgen rig`: a skinned .glb with a clip
-// per state and levels of detail) loaded through the runtime's `riggedModel`, walking on its walk clip and turning to
-// strike when the ghoul comes near (R7b). All art comes through the vendored artgen runtime (the `art` blocks are the art code).
+// textures. A night warden makes his rounds the other way: a rigged 3D model (`artgen export --models`: a skinned .glb
+// with a clip per state and levels of detail, listed in `assets.ts` as `Models.warden`) loaded through the runtime's
+// `riggedModel`, walking on its walk clip and turning to strike when the ghoul comes near (R7b). All art comes through the vendored artgen runtime (the `art` blocks are the art code).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // art
 import { loadPack } from './art/runtime/index.js';
 import { billboardAngle, riggedModel, threeAdapter, threeLitAdapter, tileTexture } from './art/runtime/adapters/three.js';
-import { Assets, Packs } from './art/assets';
+import { Assets, Models, Packs } from './art/assets';
 // /art
 
 const W = 320, H = 200, ROOM = 8;
@@ -35,7 +35,7 @@ lamps.spawn(-3.7, 1.3, -0.5); lamps.spawn(3.7, 1.3, -1.5);
 const lit = await loadPack(Packs.main, threeLitAdapter({ pixelsPerUnit: 24 }), { normals: true });
 const ghoul = lit.sprite(Assets.ghoul, { state: 'walk', parent: scene });
 // the warden: metres in the file; the ward is drawn at 24 px a unit, where the 1.7 m figure would tower over the sprites
-const warden = await riggedModel(new GLTFLoader(), 'assets/models/warden.rigged.glb', { state: 'walk' });
+const warden = await riggedModel(new GLTFLoader(), Models.warden.url, { state: 'walk' });
 scene.add(warden.object.scale.setScalar(0.8) && warden.object);
 // /art
 // the player's oil lamp: a warm point light carried at the camera, flickering; a little cold ambient for the ward

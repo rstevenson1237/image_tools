@@ -14,6 +14,7 @@ export * from './templates.ts';
 export * from './w1.ts';
 export * from './w2.ts';
 export * from './runtime.ts';
+export { exportModels, exportRecipes, foldFinish, importLines, modelsTs, packsOnDisk, readModelsManifest, recipeEntry, recipePaths, recipesTs, siteUrl, type ModelsExport, type ModelsManifest, type RecipeBundle, type RecipesExport } from './recipes.ts';
 export { artMetricsOf } from './loop/art-metrics.ts';
 export { exportMetrics, metricsOf, pool as poolMetrics } from './loop/metrics.ts';
 export { shapeReview, stagesRun, stageVerdict } from './stages.ts';

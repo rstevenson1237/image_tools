@@ -28,6 +28,7 @@ import { strip } from './bench.ts';
 import { RUNTIME_VERSION } from 'artgen-runtime';
 import { appendLedger, readGrid, writeGrid } from './node.ts';
 import { vendorRuntime, type VendorResult } from './runtime.ts';
+import { exportModels, exportRecipes, modelsTs, packsOnDisk, type ModelsExport, type RecipesExport } from './recipes.ts';
 import { projectConfig, readJson, writeJson, type Project } from './project.ts';
 import { findTemplate, newFinish, type TemplateRef } from './templates.ts';
 import { directionVersion, lockedDirection } from './w1.ts';
@@ -480,7 +481,8 @@ export function inPack(b: BriefEntry, pack: string, include: string[]): boolean 
 }
 
 export interface ContractChange { id: string; change: 'created' | 'extended' | 'broken'; notes: string[] }
-export interface ExportResult { packs: { pack: string; dir: string; atlases: string[]; assets: string[]; drafts: string[]; placeholders?: string[] }[]; assetsTs: string; skipped: { id: string; status: AssetStatus }[]; contracts: ContractChange[]; runtime?: VendorResult }
+export interface ExportResult { packs: { pack: string; dir: string; atlases: string[]; assets: string[]; drafts: string[]; placeholders?: string[] }[]; assetsTs: string; skipped: { id: string; status: AssetStatus }[]; contracts: ContractChange[]; runtime?: VendorResult; recipes?: RecipesExport; models?: ModelsExport }
+export interface ExportOptions { packs?: string[]; includeDrafts?: boolean; generator?: string; runtime?: boolean; force?: boolean; breakContract?: string[]; placeholders?: boolean; recipes?: boolean; models?: boolean }
 
 /**
  * Export approved assets into the configured packs: atlases + pack.json + Aseprite JSON, and the typed `assets.ts`;
@@ -488,9 +490,14 @@ export interface ExportResult { packs: { pack: string; dir: string; atlases: str
  * Every exported asset is held to its animation contract (`art/contracts/<id>.json`, written on its first export):
  * if a redraw changed states, frame counts, durations, loop, facings or anchor names, nothing is written unless the
  * asset is listed in `breakContract` (`*` = all). Additions extend the contract.
+ *
+ * `recipes` writes the recipe bundle and `models` the build-time models (A2, docs/GENERATE.md §5, `recipes.ts`). Given
+ * either, only those are written, unless pack names are given too; `assets.ts` lists the models (`Models`) whenever
+ * `export --models` has run, beside the packs on disk.
  */
-export async function exportPacks(p: Project, o: { packs?: string[]; includeDrafts?: boolean; generator?: string; runtime?: boolean; force?: boolean; breakContract?: string[]; placeholders?: boolean } = {}): Promise<ExportResult> {
+export async function exportPacks(p: Project, o: ExportOptions = {}): Promise<ExportResult> {
   const dir = requireLocked(p), cfg = projectConfig(p), rows = await projectStatus(p), briefs = readBriefs(p);
+  const extrasOnly = (o.recipes || o.models) && !o.packs?.length;
   const ok = (s: AssetStatus) => s === 'approved' || s === 'exported' || (o.includeDrafts && s === 'final');
   // `--placeholders` (docs/STAGES.md §5.2): what would not be exported is exported from its placeholder, unless real art of it was exported before
   const everExported = new Set(parseAll(ledgerFile(p)).filter(e => e.type === 'export' && e.version !== 'placeholder').map(e => e.asset));
@@ -499,7 +506,7 @@ export async function exportPacks(p: Project, o: { packs?: string[]; includeDraf
   const out: ExportResult['packs'] = [], forTs: { manifest: ReturnType<typeof buildPack>['manifest']; url: string }[] = [];
   const builds: { pack: string; built: ReturnType<typeof buildPack>; inputs: PackInput[] }[] = [];
   for (const [pack, def] of Object.entries(cfg.packs)) {
-    if (o.packs?.length && !o.packs.includes(pack)) continue;
+    if (extrasOnly || (o.packs?.length && !o.packs.includes(pack))) continue;
     const inputs: PackInput[] = [];
     for (const r of rows) {
       const b = briefs.find(x => x.id === r.id)!;
@@ -542,10 +549,14 @@ export async function exportPacks(p: Project, o: { packs?: string[]; includeDraf
     writeJson(contractFile(p, next.asset), next);
     appendLedger(ledgerFile(p), { type: 'contract', asset: next.asset, change: change.change, ...(change.notes.length && { notes: change.notes }), by: 'agent' });
   }
-  const tsFile = join(p.root, cfg.export.assetsTs);
-  if (forTs.length) { mkdirSync(dirname(tsFile), { recursive: true }); writeFileSync(tsFile, assetsTs(forTs)); }
+  const recipes = o.recipes ? await exportRecipes(p, dir, rows, { includeDrafts: o.includeDrafts, generator: o.generator }) : undefined;
+  const models = o.models ? await exportModels(p, rows, { generator: o.generator }) : undefined;
+  // `assets.ts`: the packs just written (or, exporting models alone, the packs on disk), and the models once `--models` has run
+  const tsFile = join(p.root, cfg.export.assetsTs), listed = modelsTs(p), tsPacks = extrasOnly ? packsOnDisk(p) : forTs;
+  const writeTs = forTs.length > 0 || !!models;
+  if (writeTs) { mkdirSync(dirname(tsFile), { recursive: true }); writeFileSync(tsFile, assetsTs(tsPacks, listed)); }
   const runtime = o.runtime ? vendorRuntime(p, { force: o.force, generator: o.generator }) : undefined;
-  return { packs: out, assetsTs: forTs.length ? rel(p, tsFile) : '', skipped, contracts: contracts.map(c => c.change), ...(runtime && { runtime }) };
+  return { packs: out, assetsTs: writeTs ? rel(p, tsFile) : '', skipped: extrasOnly ? [] : skipped, contracts: contracts.map(c => c.change), ...(runtime && { runtime }), ...(recipes && { recipes }), ...(models && { models }) };
 }
 
 export interface RestyleResult { from: number; to: number; sheet: string; tokens: number; assets: { id: string; final: string; changedPct: number; tokenSame: number; consistent: boolean; gate: boolean; stale: string[]; stages: { same: StageId[]; changed: StageId[] } }[] }

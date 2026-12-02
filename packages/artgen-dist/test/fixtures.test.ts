@@ -133,7 +133,9 @@ describe.each(FIXTURES)('fixture %s', name => {
     expect(g.json.animations.map((a: { name: string }) => a.name)).toEqual(b.states);
     expect(g.json.skins[0].joints).toHaveLength(12);
     expect(g.json.extras.artgen.lods).toHaveLength(3);
-    expect(readFileSync(join(root, 'src/main.ts'), 'utf8')).toMatch(/riggedModel\(new GLTFLoader\(\), 'assets\/models\/warden\.rigged\.glb'/);
+    expect(readFileSync(join(root, 'src/main.ts'), 'utf8')).toMatch(/riggedModel\(new GLTFLoader\(\), Models\.warden\.url/);
+    // A2 (docs/GENERATE.md §5.3): `export --models` wrote it and lists it in assets.ts
+    expect(readFileSync(join(root, 'src/art/assets.ts'), 'utf8')).toMatch(/warden: \{ id: "warden", url: `\$\{base\}assets\/models\/warden\.rigged\.glb`, rigged: true/);
   });
 
   test('W3 game typechecks against its engine, the vendored runtime and the typed ids', () => {

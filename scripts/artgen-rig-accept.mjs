@@ -1,7 +1,7 @@
 // Rigged-model acceptance (docs/RIGS3D.md, R7b; plan §10 R7: "a rigged .glb character walks in the three.js example game"):
 // the billboard-crawler example is built with Vite and served, and headless Chromium (software WebGL) plays it. The night
-// warden there is `art/assets/character/warden`, exported by `artgen rig` to `public/assets/models/warden.rigged.glb` and
-// loaded with three's GLTFLoader through the runtime's `riggedModel`. Checks:
+// warden there is `art/assets/character/warden`, exported by `artgen export --models` to `public/assets/models/warden.rigged.glb`
+// (listed in assets.ts as `Models.warden`) and loaded with three's GLTFLoader through the runtime's `riggedModel`. Checks:
 //
 //   - the model loads: a clip per state (idle, walk, attack, hurt), three levels of detail, one skeleton of 12 bones
 //   - it walks: on the walk clip its leg bones turn, its feet move against the root, and it travels round its circle
@@ -29,7 +29,7 @@ mkdirSync(work, { recursive: true });
 const failures = [];
 const ok = (cond, m) => { console.log(`${cond ? '  ok  ' : '  FAIL'} ${m}`); if (!cond) failures.push(m); };
 
-if (!existsSync(join(game, 'public', 'assets', 'models', 'warden.rigged.glb'))) throw new Error('no warden.rigged.glb: run `node tools/artgen/artgen.js rig warden --out public/assets/models` in examples/billboard-crawler');
+if (!existsSync(join(game, 'public', 'assets', 'models', 'warden.rigged.glb'))) throw new Error('no warden.rigged.glb: run `node tools/artgen/artgen.js export --models` in examples/billboard-crawler');
 execFileSync(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], { cwd: game, stdio: 'inherit' });
 console.log(`· built the game into ${dist}`);
 
