@@ -39,6 +39,8 @@
   /** The selected asset's data sheet and reference images. */
   let assetSheet = $state<DataSheet | null>(null);
   let assetRefs = $state<{ path: string; url: string }[]>([]);
+  /** The selected asset's variant sweep sheet (`artgen sweep`, A3: art/sheets/sweep-<id>.png), when it has one. */
+  let sweepSheet = $state<string | null>(null);
   let thumbs = $state<Record<string, Img>>({});
   let selected = $state<string | null>(null);
   let detail = $state<AssetDetail | null>(null);
@@ -172,10 +174,14 @@
       }
       if (mine === selTicket) { assetSheet = sheet; assetRefs = refs; }
     } catch { if (mine === selTicket) { assetSheet = null; assetRefs = []; } }
+    const sweep = project.files ? await project.files.readBytes(`sheets/sweep-${id}.png`).catch(() => undefined) : undefined;
+    const url = sweep ? URL.createObjectURL(new Blob([sweep as BlobPart], { type: 'image/png' })) : null;
+    if (url) blobs.push(url);
+    if (mine === selTicket) sweepSheet = url;
   }
 
   function pickSubject(r: SubjectRow) {
-    selectedSubject = r.key; selected = null; detail = null; finalRender = null; assetSheet = null; showAnalytics = false;
+    selectedSubject = r.key; selected = null; detail = null; finalRender = null; assetSheet = null; sweepSheet = null; showAnalytics = false;
   }
 
   async function loadCompare() {
@@ -302,6 +308,13 @@
               {#if assetSheet.swatches?.length}<div class="swatches">{#each assetSheet.swatches as c (c)}<span style:background={c} title={c}></span>{/each}</div>{/if}
               {#if assetRefs.length}<div class="refs">{#each assetRefs as r (r.path)}<figure><img src={r.url} alt={r.path} /><figcaption>{r.path}</figcaption></figure>{/each}</div>{/if}
               {#if assetSheet.notes}<p class="small">{assetSheet.notes}</p>{/if}
+            </details>
+          {/if}
+
+          {#if sweepSheet}
+            <details class="datasheet" open>
+              <summary>Variant sweep</summary>
+              <figure class="sweep"><img src={sweepSheet} alt="variant sweep sheet of {row.id}" /><figcaption class="dim small">sheets/sweep-{row.id}.png: the variants a game may generate, checked; approve them with artgen approve {row.id}</figcaption></figure>
             </details>
           {/if}
 
@@ -695,6 +708,10 @@
     width: 16px;
     height: 16px;
     border: 1px solid var(--border);
+  }
+  .sweep img {
+    max-width: 100%;
+    image-rendering: pixelated;
   }
   .refs {
     display: flex;

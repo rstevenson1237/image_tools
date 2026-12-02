@@ -640,3 +640,84 @@ count; artgen-dist's fixture test now checks that the warden is loaded through `
   variant 0's model for those that do: about a second for a rigged figure. Recipes with `ctx.lib.svg` work here (the
   command line starts the rasteriser), though the library itself does not start it (A1's open point).
 - A recipe whose first cell builds no 3D scene while other cells do is listed as sprites only.
+
+## 11. Built: A3 (2026-12-02)
+
+- **The brief's `vary` block** (§6.2): `vary: { variants, open }` in `BriefEntry`, checked by `varyIssues` in
+  `artgen-core/src/w2/briefs.ts` (`variants` a whole number from 1; each `open` value `{ min, max }` or a non-empty list).
+  `artgen brief add <id> … --vary 64 [--open height=0.8..1.2,lid=true|false]` writes one; an `--open` list item is JSON
+  where it parses (`true`, `2`), else text (`oak`).
+- **`artgen sweep <asset> [--sample 16] [--sheet out.png] [--all]`** (§6.3), in `packages/artgen-cli/src/sweep.ts`
+  (`sweepAsset`), as the `sweep` operation. It checks the version the bundle would export (the final, with the base it
+  binds; else the latest base) and hashes it exactly as `export --recipes` does (`recipeSources`), so an approval names
+  the entry's `sourceHash`. For each run it renders the version at that variant, with the overrides (`renderVersion` takes
+  `params` now), and runs the sprite gate; when the recipe builds a 3D scene it also builds the model through the
+  library (`modelBuild`, which does not enforce) and runs the mesh or skin checks. A run that throws is a failure of what
+  it was making. Each failure is reported with its variant number, the overrides and every declared parameter's value.
+  The contact sheet (`art/sheets/sweep-<id>.png`; a bench asset's `out/<id>-sweep.png`) holds the failures first, then
+  the variants with the least and greatest value of each range parameter and each open parameter's lowest and highest
+  value, labelled, then a spread of the rest up to `--sample`. Exit 1 on any failure. A project asset's sweep is logged
+  as a `sweep` ledger entry (`passed`, not `pass`, which the ledger already uses for the pipeline pass); a bench asset's
+  only with `--ledger`.
+- **`artgen approve <asset>`**: when the brief has `vary`, approval needs a passing sweep (`sweepHolds`): the latest
+  `sweep` entry must have passed, for the recipe's current source hash and the locked direction's id and version. A final
+  asset is approved with its variants, in one step that refuses before writing anything; an asset already approved (or
+  exported) gets only its variants approved. The `vary` ledger entry carries `variants`, `open`, `sourceHash`,
+  `direction` and `swept`, and the sheet is kept as `art/sheets/approved/<id>-<version>-variants.png`.
+- **The bundle**: `export --recipes` writes an entry's `vary` (the `VariantApproval` of §6.3) from the latest `vary`
+  entry whose source hash and direction match the entry as exported (`varyApproval`). A changed recipe, brief or direction
+  leaves it out. The schema already had the field, so `format` stays 1.
+- **The library** (§6.4) checks each request in `generateModel` and `generateSprites` (`src/vary.ts`): variant 0 with no
+  overrides always; variants 1 to `variants` and overrides of `open` parameters inside their values (a range inclusive,
+  a list by value) only with `vary`; everything else is refused with `<id>: <request> refused: <why and the limit>`.
+  `{ unreviewed: true }` in the options warns on the console instead. It is not part of the key.
+- **Asset Review** shows the sweep sheet beside the asset (a *Variant sweep* panel above the final), when the asset has
+  one (accept 6).
+- **Registered:** the `sweep` operation and `brief add`'s `vary` and `open` in the operation registry, so
+  `docs/OPERATIONS.md`, the Python client and the web forms are regenerated; `approve`'s description; `sweep` and `vary`
+  as ledger types; the asset-production skill (*Variants a game generates*) and the artgen skill's `references/breadth.md`.
+  `artgen schema` has no brief schema to add the field to (it covers maps and the recipe bundle), so the brief field is
+  documented in the skill and checked by `validateBrief`.
+
+**Accept (§6.5):**
+
+1. `sweep.test.ts`: `validateBrief` takes a good `vary` block and names each fault of a bad one; `brief add --vary 64
+   --open …` writes the block, `--open` without `--vary` is refused.
+2. `sweep.test.ts`: on a copy of iso-dungeon's approved barrel (two parameters: `bulge`, a range, and `hoops`, a choice)
+   with `vary: { variants: 64, open: { bulge } }`, the sweep generates all 64 variants plus bulge's three values on four of
+   them (76 runs, sprites and model, about 4 s), passes, and its sheet holds the variants with the least and greatest
+   bulge and `bulge=0.05` and `bulge=0.2`. Approving records the set; `export --recipes` writes it into the barrel's entry
+   and no other; the module loaded from the bundle generates variant 64 with `bulge: 0.2`, and variant 65 or a `hoops`
+   override is refused.
+3. `sweep.test.ts`: a recipe with a 32-way choice parameter that draws an oversized crate at one value, swept over 24
+   variants, exits 1 and names the one variant with that value, its values and the failing check (`sprites line`); its
+   logged sweep makes approval refuse, naming the variant.
+4. `sweep.test.ts`: approve refuses with no sweep; after a sweep it approves; after an edit to the base the final binds
+   it refuses ("the recipe or its brief changed since the last sweep"), and the next bundle drops the lapsed approval; a
+   change to the `vary` block itself also refuses; swept again, it approves the asset (whose final changed) and its
+   variants together.
+5. `vary.test.ts` (artgen-generate): a test for each row of the table in §6.4, with and without `vary`, for
+   `generateModel` and `generateSprites`, plus the out-of-range override, a variant that is not a whole number, a lapsed
+   approval and `unreviewed`.
+6. Asset Review shows the sweep sheet beside the asset.
+
+**Tests** (before → after): artgen-generate 10 → 21 (`vary.test.ts`), artgen-cli 396 → 402 (`sweep.test.ts`); the
+repo's own and the other packages unchanged in count.
+
+**Where the build differs from the design:**
+
+- **Approval lapses in the library too.** Beyond the table, the library treats an entry's `vary` as absent when its
+  `sourceHash` is not the entry's or its `direction` is not the direction passed in, and says so in the refusal. The export
+  never writes such an entry; the check guards a bundle edited by hand or a mismatched direction.
+- **Sweep size** (§8's open point): every variant up to 256; above that, 256 spread evenly from 1 to `variants` (both
+  ends included), recorded as `swept` in the approval, unless `--all`. Each open parameter's three values are tried on four
+  of the swept variants, spread from the first to the last.
+- **`approve` approves the variants with the asset**, rather than in a separate command, as §6.3's wording allows.
+- `open` names must be parameters the recipe declares (in `export const params`, as a spec or a plain value); the sweep
+  refuses others. It does not require an open range to lie inside a declared range, since a game's value (a height in
+  metres) need not be on the recipe's scale.
+
+**Not done, and open points:**
+
+- No example game declares `vary` yet, so their bundles carry no approval; a game opts in per brief.
+- The sheet shows each run's first cell (the first state and facing); a model's turntable is not drawn for each variant.

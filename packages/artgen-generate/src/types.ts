@@ -14,7 +14,7 @@ export type { AssetModule, BriefEntry, FinishModule, ModelForm, PackManifest, Me
 /** A check on a generated model: the mesh checks of `artgen mesh`, or the rigged checks of `artgen rig`. */
 export type Check = MeshCheck;
 
-/** The approval of a counted set of variants (§6.3). Absent until A3 writes it. */
+/** The approval of a counted set of variants (§6.3), as `artgen approve` records it and the bundle carries it. */
 export interface VariantApproval {
   variants: number;
   open: Record<string, { min: number; max: number } | unknown[]>;
@@ -81,6 +81,8 @@ export interface ModelOptions {
   cell?: string;
   /** Metres per model unit (default from the direction's scale, as the scene was drawn). */
   scale?: number;
+  /** Development only: a request beyond the variant approval (§6.4) warns on the console instead of throwing. Not part of the key. */
+  unreviewed?: boolean;
 }
 
 export interface ModelResult {
@@ -110,4 +112,6 @@ export interface SpritesResult {
 export interface SpritesOptions {
   /** Normal-map atlases when the recipe draws normals (default true). */
   normals?: boolean;
+  /** Development only: a request beyond the variant approval (§6.4) warns on the console instead of throwing. Not part of the key. */
+  unreviewed?: boolean;
 }

@@ -7,12 +7,14 @@ import type { Grid } from 'artgen-primitives/lib/grid.ts';
 import { RUNTIME_VERSION, type AtlasImage, type PackManifest } from 'artgen-runtime';
 import { directionHash, requestKey, spriteDefaults } from './key.ts';
 import type { GenerateRequest, LoadedRecipe, SpritesOptions, SpritesResult } from './types.ts';
+import { enforce } from './vary.ts';
 import { VERSION } from './version.ts';
 
 const image = (g: Grid, index: number, name: string): AtlasImage => ({ name, index, width: g.w, height: g.h, data: g.d });
 
-/** Generate sprites: every cell of the brief, finished, as one asset's pack. */
+/** Generate sprites: every cell of the brief, finished, as one asset's pack. A request beyond the variant approval is refused (§6.4). */
 export function generateSprites(recipe: LoadedRecipe, direction: Direction, request: GenerateRequest = {}, options: SpritesOptions = {}): SpritesResult {
+  enforce(recipe.entry, direction, request, options.unreviewed);
   const { entry } = recipe, brief = entry.brief, o = spriteDefaults(options);
   let render = renderAsset(recipe.module, { dir: direction, brief, variant: request.variant ?? 0, params: request.params ?? {}, seed: request.seed ?? 1 });
   if (recipe.finish) render = applyFinish(render, recipe.finish, direction).render;
