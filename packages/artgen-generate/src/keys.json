@@ -1,0 +1,18 @@
+{
+  "generation": 1,
+  "directionHash": "fedcba9876543210",
+  "keys": {
+    "model, all defaults": "9233a503ec4c4439",
+    "model, defaults written out": "9233a503ec4c4439",
+    "model, variant 7": "1693fca817b876cc",
+    "model, variant 64, seed 9": "77579d2bbf0b3429",
+    "model, params in one order": "e60c34e98ff23232",
+    "model, params in the other": "e60c34e98ff23232",
+    "model, budget 900 faceted": "c36db18fe26e80a1",
+    "model, brief mesh block": "c36db18fe26e80a1",
+    "model, rigged character": "c1d62d3879257c73",
+    "model, static cell and scale": "8dfe74e906e7936f",
+    "sprites, all defaults": "245a40df3000783d",
+    "sprites, no normals, variant 3": "9cd4823fe3b50f2b"
+  }
+}

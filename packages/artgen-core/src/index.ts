@@ -13,6 +13,7 @@ export * from './qa/tiles.ts';
 export * from './qa/anim.ts';
 export * from './qa/stages.ts';
 export * from './pipeline.ts';
+export * from './model.ts';
 export { applyFinish, finishSnapshot, finishStale, makePx, type FinishModule, type FinishContext, type PatchRecord, type Px } from './finish.ts';
 export * from './w1/candidates.ts';
 export { styleTile, styleSheet, wrap, paletteLuma, type ProbeImages, type StyleTileColumn } from './w1/sheets.ts';

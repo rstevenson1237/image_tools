@@ -141,6 +141,15 @@ async function load<T>(file: string): Promise<T> {
   return (await import(`${pathToFileURL(resolve(file)).href}?h=${sourceHash(readFileSync(file, 'utf8'))}`)) as T;
 }
 
+/** A base version's module and source (a fresh import whenever the file changes). */
+export async function loadBase(a: AssetDir, version: string): Promise<{ module: AssetModule; source: string }> {
+  const v = parseVersion(version);
+  if (!v || v.kind !== 'base') throw new Error(`${a.brief.id}: ${version} is not a base version`);
+  const file = join(a.path, `${v.name}.js`);
+  if (!existsSync(file)) throw new Error(`${file} does not exist`);
+  return { module: await load<AssetModule>(file), source: readFileSync(file, 'utf8') };
+}
+
 export interface VersionRender {
   version: string;
   render: RenderResult;

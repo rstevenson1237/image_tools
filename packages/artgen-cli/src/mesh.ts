@@ -17,31 +17,37 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
-  buildMesh, buildRigged, camera, clipStrip, riggedChecks, riggedGlb, stateDefs, decodePNG, decodeVox, encodeVox, glbTriangles, meshBudget, meshChecks, meshGlb, parseColor, parseVersion, pxPerMetre, readGlb, resolveSize, Scene3D, turntable, viewOfMesh,
+  buildMesh, camera, clipStrip, decodePNG, decodeVox, encodeVox, glbTriangles, meshBudget, meshGlb, meshSettings, modelScene, parseColor, parseVersion, pxPerMetre, readGlb, resolveSize, Scene3D, sourceHash, turntable, viewOfMesh,
   voxelizeTriangles, voxelViewMesh, worldLight, dirContext, type Direction, type Grid, type MeshCheck, type MeshMode, type MeshLook, type MeshResult, type V3, type VoxModel,
 } from 'artgen-core';
-import { passOf, renderVersion, versionsIn, type AssetDir } from './asset.ts';
-import { writeGrid } from './node.ts';
+import { modelBuild } from 'artgen-generate/model.ts';
+import type { LoadedRecipe } from 'artgen-generate';
+import { loadBase, passOf, renderVersion, versionsIn, type AssetDir } from './asset.ts';
+import { initNodeSvg, writeGrid } from './node.ts';
 import { appendLedger } from './workflow.ts';
 
-/** The 3D-mode scene a version renders for one cell (default its first cell). */
-export async function scene3dOf(a: AssetDir, o: { version?: string; cell?: string } = {}): Promise<{ scene: Scene3D; cell: string; version: string }> {
-  const version = o.version ?? versionsIn(a).filter(v => v.startsWith('base.')).pop();
-  if (!version) throw new Error(`${a.brief.id}: no base version`);
-  const scenes = new Map<string, Scene3D>();
-  const r = await renderVersion(a, version, { onScene: (cell, sc) => { if (sc instanceof Scene3D && !scenes.has(cell)) scenes.set(cell, sc); } });
-  const first = r.render.cells[0], cell = o.cell ?? `${first.state}/${first.facing}/${first.frame}`, scene = scenes.get(cell);
-  if (!scene) throw new Error(`${a.brief.id} ${version}: ${scenes.size ? `no 3D scene for cell ${cell} (have ${[...scenes.keys()].join(', ')})` : 'renders no 3D-mode scene (ctx.lib.t2.scene3d)'}`);
-  return { scene, cell, version };
+/** The latest base version, or the one asked for. */
+function baseOf(a: AssetDir, version?: string): string {
+  const v = version ?? versionsIn(a).filter(x => x.startsWith('base.')).pop();
+  if (!v) throw new Error(`${a.brief.id}: no base version`);
+  return v;
 }
 
 /**
- * Metres per model unit (decision 9): pixels per unit as the scene was drawn (raster `2 × scale`, cubes `2k`, stack slices
- * `scale × k`; 2 when it was not drawn), over the direction's pixels per metre.
+ * A base version as the generation library takes a recipe (docs/GENERATE.md §4.2): its module and an entry for it. The
+ * entry carries what the library reads (the brief, the version and the source hash); A2's bundle fills in the rest.
  */
-export function metresPerUnit(scene: Scene3D, dir: Direction): number {
-  const r = scene.rendered, px = !r ? 2 : r.renderer === 'raster' ? 2 * r.scale : r.renderer === 'cubes' ? 2 * scene.k : r.scale * scene.k;
-  return px / pxPerMetre(dir);
+export async function recipeOf(a: AssetDir, version: string): Promise<LoadedRecipe> {
+  await initNodeSvg();
+  const { module, source } = await loadBase(a, version), b = a.brief;
+  return { module, entry: { id: b.id, kind: b.kind, brief: b, module: `${version}.js`, version, sourceHash: sourceHash(source), status: 'draft', can: [], params: {} } };
+}
+
+/** The 3D-mode scene a version renders for one cell (default its first cell). */
+export async function scene3dOf(a: AssetDir, o: { version?: string; cell?: string } = {}): Promise<{ scene: Scene3D; cell: string; version: string }> {
+  const version = baseOf(a, o.version), { module } = await recipeOf(a, version);
+  const { scene, cell } = modelScene(module, a.dir, a.brief, {}, { form: 'static', cell: o.cell, label: `${a.brief.id} ${version}` });
+  return { scene, cell, version };
 }
 
 export interface MeshSettings { budget?: number; mode?: MeshMode; texels?: number; look?: MeshLook }
@@ -57,40 +63,25 @@ export interface RigExport {
  * A rigged 3D-mode asset as a skinned `.glb` (R7b): the version is drawn once in the bind pose (idle, the first facing,
  * t = 0), its mesh skinned to the bones of the pose the scene was built along, and every state of the brief sampled from
  * the rig as a clip as long as the sprite's animation. Writes `<id>.rigged.glb` and `<id>-clips.png` (a row per clip).
+ * The model is the generation library's (`generateModel`, docs/GENERATE.md), so the two give the same bytes.
  */
 export async function rigExport(a: AssetDir, o: MeshSettings & { version?: string; out?: string; scale?: number; lods?: number; keys?: number } = {}): Promise<RigExport> {
-  const version = o.version ?? versionsIn(a).filter(v => v.startsWith('base.')).pop();
-  if (!version) throw new Error(`${a.brief.id}: no base version`);
-  let scene: Scene3D | undefined;
-  // only the bind cell is drawn: idle, one facing, frame 0
-  const bindBrief = { ...a.brief, states: ['idle'], directions: 1 as const, rotate: undefined, anims: a.brief.anims?.idle ? { idle: a.brief.anims.idle } : undefined };
-  await renderVersion({ ...a, brief: bindBrief }, version, { onScene: (cell, sc) => { if (cell.endsWith('/0') && sc instanceof Scene3D && sc.pose && !scene) scene = sc; } });
-  if (!scene) throw new Error(`${a.brief.id} ${version}: not a rigged model — build the 3D-mode scene along a body rig's pose (ctx.lib.t2.scene3d({ k, pose }) with ctx.lib.rigs.body3d; template fp/character-rigged)`);
-  const set = settingsOf(a, o), states = a.brief.states?.length ? a.brief.states : ['idle'];
-  const defs = stateDefs(a.brief, a.dir, Object.fromEntries(states.map(s => [s, a.brief.anims?.[s]?.frames ?? 1])));
-  const clips = states.map(state => {
-    // a still sprite (one frame) has no length of its own: its clip (a breath, a hover) takes two seconds
-    const d = defs[state], ms = d.frames === 1 && !d.durations ? 2000 : d.durations ? d.durations.reduce((x, y) => x + y, 0) : (d.frames * 1000) / d.fps;
-    return { state, duration: Math.round(ms) / 1000, loop: d.loop };
-  });
-  const m = buildRigged(scene, { ...set, lods: o.lods ?? a.brief.mesh?.lods, keys: o.keys ?? a.brief.mesh?.keys, clips }), mpu = o.scale ?? metresPerUnit(scene, a.dir);
-  const out = o.out ?? join(a.path, 'out'), id = a.brief.id, glb = join(out, `${id}.rigged.glb`), strip = join(out, `${id}-clips.png`);
+  const version = baseOf(a, o.version), id = a.brief.id;
+  const { result, rigged: m } = modelBuild(await recipeOf(a, version), a.dir, {}, { budget: o.budget, mode: o.mode, texels: o.texels, look: o.look, lods: o.lods, keys: o.keys, scale: o.scale, form: 'rigged' }, `${id} ${version}`);
+  const out = o.out ?? join(a.path, 'out'), glb = join(out, `${id}.rigged.glb`), strip = join(out, `${id}-clips.png`);
   mkdirSync(out, { recursive: true });
-  writeFileSync(glb, riggedGlb(m, { name: id, metresPerUnit: mpu }));
-  writeGrid(strip, clipStrip(m, { light: worldLight(a.dir).light, background: background(a) }));
-  const r0 = m.lods[0].result, checks = riggedChecks(m, { budget: set.budget, metresPerUnit: mpu, height: a.brief.height });
+  writeFileSync(glb, result.glb);
+  writeGrid(strip, clipStrip(m!, { light: worldLight(a.dir).light, background: background(a) }));
+  const r0 = m!.lods[0].result;
   return {
-    asset: id, version, glb: relative(process.cwd(), glb), clips: relative(process.cwd(), strip), plan: m.rig.set, bones: m.skeleton.bones, states: clips,
-    lods: m.lods.map(l => ({ triangles: l.result.mesh.indices.length / 3, budget: l.budget, texels: l.result.texels })), vertices: r0.mesh.positions.length / 3,
-    mode: r0.mode, look: r0.look, atlas: r0.atlas, metresPerUnit: mpu, height: Math.round((r0.bounds[5] - r0.bounds[2]) * mpu * 1000) / 1000, checks,
+    asset: id, version, glb: relative(process.cwd(), glb), clips: relative(process.cwd(), strip), plan: m!.rig.set, bones: m!.skeleton.bones, states: m!.clips.map(c => ({ state: c.state, duration: c.duration, loop: c.loop })),
+    lods: m!.lods.map(l => ({ triangles: l.result.mesh.indices.length / 3, budget: l.budget, texels: l.result.texels })), vertices: r0.mesh.positions.length / 3,
+    mode: r0.mode, look: r0.look, atlas: r0.atlas, metresPerUnit: result.info.metresPerUnit, height: result.info.height, checks: result.checks,
   };
 }
 
 /** The brief's `mesh` settings under the ones given, with the kind's budget. */
-const settingsOf = (a: AssetDir, o: MeshSettings): Required<MeshSettings> => ({
-  budget: o.budget ?? a.brief.mesh?.budget ?? meshBudget(a.brief.kind), mode: o.mode ?? a.brief.mesh?.mode ?? 'auto',
-  texels: o.texels ?? a.brief.mesh?.texels ?? 4, look: o.look ?? a.brief.mesh?.look ?? 'pbr',
-});
+const settingsOf = (a: AssetDir, o: MeshSettings): Required<MeshSettings> => meshSettings(a.brief, o);
 
 const background = (a: AssetDir) => a.brief.review?.bg ?? a.dir.background ?? '#202028';
 
@@ -100,18 +91,18 @@ export interface MeshExport {
   metresPerUnit: number; height: number; checks: MeshCheck[];
 }
 
-/** Mesh one cell's scene: the `.glb`, its turntable and the mesh checks. */
+/** Mesh one cell's scene: the `.glb` (the generation library's `generateModel`, as a static model), its turntable and the mesh checks. */
 export async function meshExport(a: AssetDir, o: MeshSettings & { version?: string; cell?: string; out?: string; scale?: number } = {}): Promise<MeshExport & { result: MeshResult }> {
-  const { scene, cell, version } = await scene3dOf(a, o), set = settingsOf(a, o), r = buildMesh(scene, set), mpu = o.scale ?? metresPerUnit(scene, a.dir);
-  const out = o.out ?? join(a.path, 'out'), id = a.brief.id, glb = join(out, `${id}.mesh.glb`), tt = join(out, `${id}-turntable.png`);
+  const version = baseOf(a, o.version), id = a.brief.id, set = settingsOf(a, o);
+  const { result, mesh: r, cell } = modelBuild(await recipeOf(a, version), a.dir, {}, { ...set, cell: o.cell, scale: o.scale, form: 'static' }, `${id} ${version}`);
+  const out = o.out ?? join(a.path, 'out'), glb = join(out, `${id}.mesh.glb`), tt = join(out, `${id}-turntable.png`);
   mkdirSync(out, { recursive: true });
-  writeFileSync(glb, meshGlb(r, { name: id, metresPerUnit: mpu }));
+  writeFileSync(glb, result.glb);
   writeGrid(tt, turntable(viewOfMesh(r), { light: worldLight(a.dir).light, background: background(a) }));
-  const checks = meshChecks(r.mesh, { budget: set.budget, atlas: r.atlas, texels: r.texels, metresPerUnit: mpu, height: a.brief.height });
   return {
     asset: id, version, cell, glb: relative(process.cwd(), glb), turntable: relative(process.cwd(), tt), triangles: r.mesh.indices.length / 3, vertices: r.mesh.positions.length / 3,
-    budget: set.budget, mode: set.mode, look: set.look, atlas: r.atlas, texels: r.texels, charts: r.charts, metresPerUnit: mpu,
-    height: Math.round((r.bounds[5] - r.bounds[2]) * mpu * 1000) / 1000, checks, result: r,
+    budget: set.budget, mode: set.mode, look: set.look, atlas: r.atlas, texels: r.texels, charts: r.charts, metresPerUnit: result.info.metresPerUnit,
+    height: result.info.height, checks: result.checks, result: r,
   };
 }
 

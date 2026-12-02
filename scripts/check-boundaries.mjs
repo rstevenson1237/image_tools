@@ -2,6 +2,8 @@
 // from the layers below it:
 //
 //   interfaces (cli, mcp, python, web)  →  anything
+//   generate (artgen-generate)          →  artgen (through `artgen-core/generate`, never the facade), scene, workflow,
+//                                          primitives, runtime
 //   artgen (artgen-core)                →  scene, workflow, primitives
 //   mapgen                              →  workflow, primitives
 //   imagekit, workflow, scene           →  primitives
@@ -10,6 +12,8 @@
 // artgen-core is both the artgen layer and the facade that re-exports the lower packages for existing imports. Its
 // `index.ts` and `maps.ts` are the facade and sit outside the layers; everything else under `src/` is the artgen layer.
 // The workflow package (R5) holds the ledger, status rules, versions, analytics, metrics and the data sheet.
+// The generation library (A1, docs/GENERATE.md) is bundled into one browser-safe module: it reaches artgen-core only
+// through `artgen-core/generate`, the part that reads no YAML, files or network.
 //
 //   node scripts/check-boundaries.mjs            list violations (exit 0)
 //   node scripts/check-boundaries.mjs --strict   exit 1 on any violation (CI)
@@ -26,10 +30,11 @@ export const ALLOWED = {
   scene: ['primitives'],
   workflow: ['primitives'],
   artgen: ['scene', 'workflow', 'primitives'],
+  generate: ['artgen', 'scene', 'workflow', 'primitives', 'runtime'],
   mapgen: ['primitives', 'workflow'],
   imagekit: ['primitives'],
   runtime: [],
-  interface: ['primitives', 'scene', 'workflow', 'artgen', 'mapgen', 'imagekit', 'runtime'],
+  interface: ['primitives', 'scene', 'workflow', 'artgen', 'generate', 'mapgen', 'imagekit', 'runtime'],
 };
 
 const CORE = 'packages/artgen-core/src/';
@@ -38,6 +43,7 @@ const EXEMPT = [CORE + 'index.ts', CORE + 'maps.ts', 'packages/artgen-core/bench
 // First match wins. Paths are repo-relative with `/`.
 const LAYERS = [
   ['runtime', ['packages/artgen-runtime/']],
+  ['generate', ['packages/artgen-generate/']],
   ['primitives', ['packages/artgen-primitives/']],
   ['scene', ['packages/artgen-scene/']],
   ['mapgen', ['packages/artgen-mapgen/']],
@@ -47,7 +53,7 @@ const LAYERS = [
   ['interface', ['packages/artgen-cli/', 'packages/artgen-mcp/', 'packages/artgen-dist/', 'src/', 'python/']],
 ];
 /** The layer a bare package specifier belongs to. `artgen-core` is the facade: a layer must not import it. */
-const PACKAGE_LAYER = { 'artgen-primitives': 'primitives', 'artgen-scene': 'scene', 'artgen-mapgen': 'mapgen', 'artgen-imagekit': 'imagekit', 'artgen-workflow': 'workflow', 'artgen-runtime': 'runtime' };
+const PACKAGE_LAYER = { 'artgen-generate': 'generate', 'artgen-primitives': 'primitives', 'artgen-scene': 'scene', 'artgen-mapgen': 'mapgen', 'artgen-imagekit': 'imagekit', 'artgen-workflow': 'workflow', 'artgen-runtime': 'runtime' };
 
 /** Test files that import the facade on purpose. */
 const FACADE_TESTS = [
@@ -98,7 +104,8 @@ export function findViolations(dir = root) {
           if (!target) continue;
           if (rel(target) === CORE + 'index.ts') { out.push({ file: rel(file), line: lineOf(text, m), from, to: 'facade', spec }); continue; }
           to = layerOf(rel(target));
-        } else if (PACKAGE_LAYER[spec.split('/')[0]]) to = PACKAGE_LAYER[spec.split('/')[0]];
+        } else if (spec === 'artgen-core/generate') to = 'artgen';
+        else if (PACKAGE_LAYER[spec.split('/')[0]]) to = PACKAGE_LAYER[spec.split('/')[0]];
         else if (/^artgen-(core|cli|mcp)\b/.test(spec)) to = 'facade';
         else continue;
         if (!to || to === from) continue;

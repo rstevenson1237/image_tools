@@ -16,12 +16,12 @@ import { packLibs } from '../pack-libs.mjs';
 const require = createRequire(import.meta.url);
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'artgen-libs-')), packs = join(tmp, 'packs'), consumer = join(tmp, 'consumer');
-const NAMES = ['artgen-runtime', 'artgen-primitives', 'artgen-scene', 'artgen-workflow', 'artgen-imagekit', 'artgen-mapgen'];
+const NAMES = ['artgen-runtime', 'artgen-primitives', 'artgen-scene', 'artgen-workflow', 'artgen-imagekit', 'artgen-mapgen', 'artgen-generate'];
 const manifest = (name: string) => JSON.parse(readFileSync(join(consumer, 'node_modules', name, 'package.json'), 'utf8'));
 const node = (args: string[]) => spawnSync(process.execPath, args, { cwd: consumer, encoding: 'utf8' });
 
-beforeAll(() => {
-  packLibs(packs);
+beforeAll(async () => {
+  await packLibs(packs);
   for (const name of NAMES) {
     const dir = join(consumer, 'node_modules', name);
     mkdirSync(dir, { recursive: true });
@@ -37,13 +37,14 @@ beforeAll(() => {
 afterAll(() => { rmSync(tmp, { recursive: true, force: true }); });
 
 describe('library packages', () => {
-  test('six files, each named for its own version line; the release lists them in packages.json', () => {
+  test('seven files, each named for its own version line; the release lists them in packages.json', () => {
     const idx = packagesIndex(VERSION);
     expect(Object.keys(idx.packages)).toEqual(NAMES);
     expect(idx.packages['artgen-mapgen']).toEqual({ version: MAPGEN_VERSION, file: `artgen-mapgen-${MAPGEN_VERSION}.tgz` });
     expect(idx.packages['artgen-runtime'].version).toBe(RUNTIME_VERSION);
     expect(idx.packages['artgen-scene'].version).toBe(VERSION);
     expect(idx.packages['artgen-workflow'].version).toBe(VERSION);
+    expect(idx.packages['artgen-generate']).toEqual({ version: VERSION, file: `artgen-generate-${VERSION}.tgz` });
     for (const p of Object.values(idx.packages)) expect(existsSync(join(packs, p.file)), p.file).toBe(true);
   });
 
@@ -54,6 +55,7 @@ describe('library packages', () => {
     expect(manifest('artgen-imagekit').dependencies).toEqual({ 'artgen-primitives': releaseUrl(VERSION, `artgen-primitives-${VERSION}.tgz`) });
     expect(Object.keys(manifest('artgen-primitives').dependencies).sort()).toEqual(['@resvg/resvg-wasm', 'fflate']);
     expect(manifest('artgen-runtime').dependencies).toBeUndefined();
+    expect(manifest('artgen-generate').dependencies).toBeUndefined();
     expect(manifest('artgen-runtime').peerDependenciesMeta).toBeDefined();
     for (const n of NAMES) { expect(manifest(n).private).toBeUndefined(); expect(manifest(n).files).toEqual(['dist']); }
   });
@@ -65,6 +67,9 @@ describe('library packages', () => {
     const rt = execFileSync('tar', ['-tzf', join(packs, `artgen-runtime-${RUNTIME_VERSION}.tgz`)], { encoding: 'utf8' });
     expect(rt).toContain('package/dist/adapters/pixi.js');
     expect(rt).not.toMatch(/testkit|contract|\.test\./);
+    // the generation library is one module (and the model path alone) with its declarations
+    const gen = execFileSync('tar', ['-tzf', join(packs, `artgen-generate-${VERSION}.tgz`)], { encoding: 'utf8' }).split('\n').filter(Boolean).sort();
+    expect(gen).toEqual(['package/README.md', 'package/dist/artgen-generate.d.ts', 'package/dist/artgen-generate.js', 'package/dist/artgen-generate.models.js', 'package/package.json']);
   });
 
   test('they import in Node: mapgen checks and renders a dungeon, scene and primitives load, the runtime reports its version', () => {
@@ -78,6 +83,8 @@ describe('library packages', () => {
       import { rng } from 'artgen-primitives/lib/rng.js';
       import * as runtime from 'artgen-runtime';
       import { canvas2dAdapter } from 'artgen-runtime/canvas2d';
+      import * as generate from 'artgen-generate';
+      import { generateModel as modelsOnly } from 'artgen-generate/models';
       const d = new Uint8ClampedArray(12 * 12 * 4).fill(255);
       for (let y = 3; y < 9; y++) for (let x = 3; x < 9; x++) d.set([10, 10, 10, 255], (y * 12 + x) * 4);
       const traced = traceImage({ w: 12, h: 12, d }, { minArea: 1 });
@@ -87,11 +94,12 @@ describe('library packages', () => {
       console.log(JSON.stringify({
         errors: checked.errors.length, svg: svg.startsWith('<svg') || svg.includes('<svg'), maps: typeof map.generateMap, settlements: typeof settlement.generateSettlement,
         scene: Object.keys(scene).length > 10, primitives: typeof primitives.Grid, rng: rng(3)() < 1, traced: traced.shapes.length, runtime: runtime.RUNTIME_VERSION, adapter: typeof canvas2dAdapter,
+        generate: [generate.VERSION, generate.GENERATION, typeof generate.generateModel, typeof generate.generateSprites, typeof modelsOnly, generate.requestKey({ sourceHash: 'x', brief: { id: 'a', kind: 'prop' } }, 'd', 'model').length],
       }));
     `);
     const r = node(['use.mjs']);
     expect(r.status, r.stderr).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual({ errors: 0, svg: true, maps: 'function', settlements: 'function', scene: true, primitives: 'function', rng: true, traced: 1, runtime: RUNTIME_VERSION, adapter: 'function' });
+    expect(JSON.parse(r.stdout)).toEqual({ errors: 0, svg: true, maps: 'function', settlements: 'function', scene: true, primitives: 'function', rng: true, traced: 1, runtime: RUNTIME_VERSION, adapter: 'function', generate: [VERSION, 1, 'function', 'function', 'function', 16] });
   });
 
   test('a TypeScript consumer type-checks against the declarations, with the library check on', () => {
@@ -105,7 +113,12 @@ describe('library packages', () => {
       const v: string = RUNTIME_VERSION;
       declare const m: map.MapSpec;
       declare const manifest: PackManifest;
-      export { svg, v, m, manifest, loadPack, Scene2D, Grid };
+      import { generateModel, generateSprites, requestKey, type LoadedRecipe, type Direction } from 'artgen-generate';
+      declare const recipe: LoadedRecipe, direction: Direction;
+      const glb: Uint8Array = generateModel(recipe, direction, { variant: 3 }, { budget: 900 }).glb;
+      const packed: PackManifest = generateSprites(recipe, direction).manifest;
+      const key: string = requestKey(recipe.entry, 'h', 'model');
+      export { svg, v, m, manifest, loadPack, Scene2D, Grid, glb, packed, key };
     `);
     const tsc = require.resolve('typescript/bin/tsc');
     const r = node([tsc, '--noEmit', '--strict', '--target', 'es2022', '--module', 'esnext', '--moduleResolution', 'bundler', '--types', 'node', '--typeRoots', join(REPO, 'node_modules', '@types'), 'check.ts']);

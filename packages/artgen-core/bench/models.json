@@ -1,0 +1,16 @@
+{
+  "about": "sha256 of the .glb files `artgen mesh` and `artgen rig` write for the 3D-mode bench assets, in Node, taken before A1 (docs/GENERATE.md). generateModel must return these bytes; they change only with a rise of GENERATION.",
+  "mesh": {
+    "p6/car": "80188bed2274df2e1951d2504e216a103e9f86182aeb23a29e1c5a99d3ce40a9",
+    "p6/house": "652ecc25d072c22ae939b214266171194efaaa737f1b67adb4b425aa79aef1a9",
+    "p6/imp": "2492d1a21ea3b15214b43184e233916dc443aaabe5e4f4d8facf9b2a8dd0d694",
+    "p6/isohero-toon": "c75888af0284c4207ad38a2c5a52f51ab0cc23833229ee1d0322ce36320f50c2",
+    "p6/isospider-toon": "44831ef579c1b52c8f5b54ac986a228b1526c1a825e24cc5935b1c6f256fd2a9",
+    "p6/skeleton": "bf6cd087eb65ef5d1ce6b381c8561a2ea78f4fed9a48fd904004761d82a6899d",
+    "pipeline/isochest": "0cc88886240549fbe789e8d3af6d847412ebe70db091bf08cbd4dfda7e858d74",
+    "r7/rigged-hero": "dfe61a6cef465434922e4bc0a4b6e0c88812e38f961db6494855d77149858dc9"
+  },
+  "rig": {
+    "r7/rigged-hero": "416cffadb9ee79e399905f0969bb04fa44ce9f21f4681df1a064de61f2bb1101"
+  }
+}

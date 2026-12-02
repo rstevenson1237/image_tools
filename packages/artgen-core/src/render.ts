@@ -289,6 +289,11 @@ export interface RenderOptions {
   stages?: Map<string, Grid>;
   /** Called with every T2+ scene a cell's render built (2D and 3D), keyed `state/facing/frame` — voxel exports use it. */
   onScene?: (cell: string, scene: unknown) => void;
+  /**
+   * Only these cells (`state/facing/frame`), the rest left out of the result: the generation library draws just the cell
+   * a model is built from (docs/GENERATE.md §4.6). Each cell is drawn exactly as in a full render.
+   */
+  cells?: string[];
 }
 
 export interface RenderResult {
@@ -305,7 +310,7 @@ export interface RenderResult {
 }
 
 /** Render one asset over every state × facing × frame of its brief. West-side facings mirror east ones (2D). */
-export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene }: RenderOptions): RenderResult {
+export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only }: RenderOptions): RenderResult {
   const dc = dirContext(dir), size = resolveSize(dir, brief.size, brief.kind);
   const states = brief.states?.length ? brief.states : ['idle'];
   const facings = FACINGS[brief.directions ?? 1];
@@ -367,7 +372,9 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
     };
   };
 
+  const wanted = only && new Set(only);
   for (const state of states) for (const facing of facings) for (let frame = 0; frame < frames[state]; frame++) {
+    if (wanted && !wanted.has(`${state}/${facing}/${frame}`)) continue;
     if (from && facing !== from) {
       const key = `${state}/${from}/${frame}`;
       let e = cache.get(key);

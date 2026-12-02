@@ -1,0 +1,126 @@
+/**
+ * artgen-generate (docs/GENERATE.md in the artgen repo): artgen's recipes generated in a game while a level loads.
+ * `generateModel` returns the bytes of the `.glb` that `artgen mesh` or `artgen rig` writes; `generateSprites` a pack of
+ * one asset; `requestKey` the cache key of a request. Plain functions that return when done: run them in a worker. The
+ * module has no imports and does no file or network access; the caller loads each recipe module with `import()`.
+ *
+ * These declarations are written by hand, because the module is a bundle: the types of the art direction, the brief and
+ * the recipe module are kept loose here (artgen's own packages hold their full form). The sprite types come from
+ * `artgen-runtime`, which loads what `generateSprites` returns.
+ */
+import type { AtlasImage, PackManifest } from 'artgen-runtime';
+
+/** The artgen release this file belongs to. */
+export declare const VERSION: string;
+/** Rises when, and only when, the bytes produced for an unchanged request can change. */
+export declare const GENERATION: number;
+
+/** The locked art direction (`art/direction.json`), as the recipe bundle carries it in full. */
+export interface Direction { id: string; version: number; [field: string]: unknown }
+
+/** An asset's brief, as the recipe bundle carries it. */
+export interface BriefEntry { id: string; kind: string; states?: string[]; height?: number; [field: string]: unknown }
+
+/** A recipe module (`base.vN.js`): it draws with `ctx.lib` and imports nothing. */
+export interface AssetModule {
+  meta?: Record<string, unknown>;
+  params?: Record<string, unknown>;
+  render(ctx: any): unknown;
+  anchors?(ctx: any): unknown;
+}
+
+/** A finish module: changes a sprite's pixels after the base draws it. */
+export interface FinishModule { base?: string; finish(grid: any, ctx: any): unknown; [field: string]: unknown }
+
+export type ModelForm = 'static' | 'rigged';
+export type MeshMode = 'auto' | 'smooth' | 'faceted';
+export type MeshLook = 'pbr' | 'baked';
+
+/** A check on a generated model. */
+export interface Check { id: string; status: 'pass' | 'fail' | 'flag' | 'skip'; detail: string }
+
+/** The approval of a counted set of variants. Absent until A3 writes it. */
+export interface VariantApproval {
+  variants: number;
+  open: Record<string, { min: number; max: number } | unknown[]>;
+  sourceHash: string;
+  direction: number;
+  swept: number;
+}
+
+/** One recipe as the bundle lists it. */
+export interface RecipeEntry {
+  id: string;
+  kind: string;
+  brief: BriefEntry;
+  module: string;
+  finish?: string;
+  version: string;
+  sourceHash: string;
+  status: 'approved' | 'final' | 'draft';
+  can: ('model' | 'rigged' | 'sprites')[];
+  params: Record<string, unknown>;
+  vary?: VariantApproval;
+  model?: {
+    height: number; bounds: [number, number, number, number, number, number];
+    clips: Record<string, { duration: number; loop: boolean }>; lods: number[];
+  };
+}
+
+/** One recipe as the bundle lists it, with its module loaded by the caller. */
+export interface LoadedRecipe { entry: RecipeEntry; module: AssetModule; finish?: FinishModule }
+
+/** What to generate. Every field is optional. */
+export interface GenerateRequest {
+  /** 0 is the recipe's defaults. A number above 0 samples every declared parameter from that number. */
+  variant?: number;
+  /** Fixed values for named parameters. These win over the variant's sampled values. */
+  params?: Record<string, unknown>;
+  /** Seed for noise the recipe draws from `ctx.rng`, and for texture grain. Default 1. */
+  seed?: number;
+}
+
+/** Mesh settings. Each defaults to the brief's `mesh` block, then to artgen's default for the asset kind. */
+export interface ModelOptions {
+  budget?: number;
+  mode?: MeshMode;
+  texels?: number;
+  look?: MeshLook;
+  lods?: number;
+  keys?: number;
+  form?: ModelForm;
+  cell?: string;
+  scale?: number;
+}
+
+export interface ModelResult {
+  /** The bytes `artgen mesh` or `artgen rig` would write for the same request. */
+  glb: Uint8Array;
+  rigged: boolean;
+  /** The same data the file carries. Bounds are metres in glTF's frame (y up). */
+  info: {
+    metresPerUnit: number; height: number; bounds: [number, number, number, number, number, number];
+    lods: { triangles: number; budget: number; distance: number }[];
+    clips: Record<string, { duration: number; loop: boolean }>;
+  };
+  checks: Check[];
+  key: string;
+  ms: { scene: number; build: number; encode: number };
+}
+
+export interface SpritesOptions { normals?: boolean }
+
+export interface SpritesResult {
+  /** A pack holding this one asset, as `createPack` in `artgen-runtime` takes it. */
+  manifest: PackManifest;
+  atlases: AtlasImage[];
+  normals?: AtlasImage[];
+  key: string;
+}
+
+export declare function generateModel(recipe: LoadedRecipe, direction: Direction, request?: GenerateRequest, options?: ModelOptions): ModelResult;
+export declare function generateSprites(recipe: LoadedRecipe, direction: Direction, request?: GenerateRequest, options?: SpritesOptions): SpritesResult;
+/** The cache key for a request. Needs only the bundle's data, not the loaded module. */
+export declare function requestKey(entry: RecipeEntry, directionHash: string, what: 'model' | 'sprites', request?: GenerateRequest, options?: object): string;
+/** The hash of an art direction, as a recipe bundle records it. */
+export declare function directionHash(direction: Direction): string;
