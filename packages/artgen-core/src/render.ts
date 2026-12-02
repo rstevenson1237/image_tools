@@ -27,9 +27,11 @@ import { sky, type SkyOptions } from 'artgen-scene/views/fp.ts';
 import { blend, cellTiming, ease, pingpong, rig, solveTwoBone, spring, sweep, track } from 'artgen-scene/anim/anim.ts';
 import { BODY_PLAN, bodyRig, PROPORTIONS, RIG_PLANS, type BodyRigOptions, type RigPlan } from 'artgen-scene/anim/rigs.ts';
 import { bodyRig3d, type BodyRig3DOptions } from 'artgen-scene/anim/rig3d.ts';
+import { parts3d, type JointClip, type JointDef, type Rigid } from 'artgen-scene/anim/parts3d.ts';
+import { rigidSpec } from 'artgen-scene/t2/rigid.ts';
 import { colorRun, flame, paletteCycle, particles, preset, PRESET_NAMES, simulate, drawParticles, type Emitter, type FlameOptions, type PresetOptions } from 'artgen-scene/fx/particles.ts';
 import { Scene2D, type Scene2DOptions } from 'artgen-scene/t2/scene.ts';
-import { Scene3D, type Scene3DOptions } from 'artgen-scene/t2/scene3d.ts';
+import { Scene3D, type Scene3DOptions, type Spec3 } from 'artgen-scene/t2/scene3d.ts';
 import { decodeVox } from 'artgen-scene/voxel/vox.ts';
 
 export interface Brief {
@@ -172,6 +174,11 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
         onScene?.(s);
         return s;
       },
+      /**
+       * A spec moved by any rigid transform (A4a): an equivalent `sdf` spec (a group keeps its children's materials; a slab
+       * stays a slab). `m` is `pose.matrix(joint)` of a `rigs.parts3d` pose; `k` is the scene's, for imported cells.
+       */
+      rigidSpec: (spec: Spec3, m: Rigid, k?: number) => rigidSpec(spec, m, k),
       /** A MagicaVoxel `.vox` held as base64 in the asset's source (`artgen convert` and `extrude` write these): add it with `addVox`. */
       vox: (base64: string) => decodeVox(Uint8Array.from(atob(base64), c => c.charCodeAt(0))),
     },
@@ -215,6 +222,13 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
         onRig?.({ plan: r.plan, set: r.set, lengths: r.lengths });
         return r;
       },
+      /**
+       * Rigid parts on pivots (A4a): `parts3d(joints, { clips })` for a tank's turret and wheels, a chest's lid, a door. Build
+       * the parts in the bind pose with `bone` naming each one's joint, move them with `pose.move(spec)` for the state, and
+       * pass the pose to `t2.scene3d({ k, parts: pose })`: `artgen mesh` meshes each part of the bind pose on its own and
+       * exports a node per joint, with a clip per state that has one.
+       */
+      parts3d: (joints: JointDef[], o: { clips?: Record<string, JointClip> } = {}) => parts3d(joints, o),
     },
     /**
      * Effects (P6c): particle emitters and presets drawn on the direction's effect colours (outer line from the

@@ -39,7 +39,7 @@ export interface RecipeEntry {
   /** Over the module and the finish. */
   sourceHash: string;
   status: 'approved' | 'final' | 'draft';
-  can: ('model' | 'rigged' | 'sprites')[];
+  can: ('model' | 'rigged' | 'articulated' | 'sprites')[];
   /** The declared parameters and their ranges. */
   params: Record<string, ParamSpec>;
   vary?: VariantApproval;
@@ -47,6 +47,8 @@ export interface RecipeEntry {
   model?: {
     height: number; bounds: [number, number, number, number, number, number];
     clips: Record<string, { duration: number; loop: boolean }>; lods: number[];
+    /** Articulated models: each joint, as `ModelResult.info.parts`. */
+    parts?: ModelPart[];
   };
 }
 
@@ -71,11 +73,11 @@ export interface ModelOptions {
   /** Texels per model unit. */
   texels?: number;
   look?: MeshLook;
-  /** Rigged models: levels of detail (default 3). */
+  /** Rigged and articulated models: levels of detail (default 3). */
   lods?: number;
-  /** Rigged models: samples per clip (default 16). */
+  /** Rigged and articulated models: samples per clip (default 16). */
   keys?: number;
-  /** `static` or `rigged`. Default: rigged when the recipe's bind cell builds its scene along a body rig's pose. */
+  /** `static`, `rigged` or `articulated`. Default: rigged when the recipe's bind cell builds its scene along a body rig's pose, articulated when it builds it in a joint pose. */
   form?: ModelForm;
   /** Static models: the cell whose scene is meshed (`state/facing/frame`, default the brief's first cell). */
   cell?: string;
@@ -85,15 +87,33 @@ export interface ModelOptions {
   unreviewed?: boolean;
 }
 
+/** A joint of an articulated model, as its `.glb` lists it in `extras.artgen.parts`. */
+export interface ModelPart {
+  name: string; parent: string | null; kind: 'fixed' | 'yaw' | 'pitch' | 'roll' | 'spin' | 'hinge' | 'slide';
+  /** The axis a positive value turns about (right-handed) or slides along, in glTF's frame. */
+  axis: [number, number, number];
+  /** Degrees (metres for `slide`); null when unlimited. */
+  limits: [number, number] | null;
+  /** spin: the wheel's radius in metres. */
+  radius: number | null;
+  /** Metres, from the model's origin. */
+  pivot: [number, number, number];
+}
+
 export interface ModelResult {
   /** The bytes `artgen mesh` or `artgen rig` would write for the same request. */
   glb: Uint8Array;
+  /** `static`, `rigged` (a skinned mesh) or `articulated` (rigid parts on pivots, A4a). */
+  form: ModelForm;
+  /** The same as `form === 'rigged'`. */
   rigged: boolean;
   /** The same data the file carries, so the caller need not parse the file to read it. Bounds are metres in glTF's frame (y up). */
   info: {
     metresPerUnit: number; height: number; bounds: [number, number, number, number, number, number];
     lods: { triangles: number; budget: number; distance: number }[];
     clips: Record<string, { duration: number; loop: boolean }>;
+    /** Articulated models: each joint, in glTF's frame (pivot and radius in metres), parents first. */
+    parts?: ModelPart[];
   };
   checks: Check[];
   key: string;

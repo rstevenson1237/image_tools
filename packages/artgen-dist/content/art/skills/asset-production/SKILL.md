@@ -267,9 +267,10 @@ and `w.update(dtMs, camera)` every frame (clips by state, one-shots hold with `w
 Reference: `tools/artgen/runtime/` (the README-level docs are the comments at the top of each file).
 
 **Models and recipes for a 3D game.** `{{ARTGEN}} export --models` writes every asset whose latest base builds a 3D scene
-as `<id>.rigged.glb` or `<id>.mesh.glb` in `export.modelDir` (default `public/assets/models`; the bytes `rig` or `mesh`
-writes, variant 0) and lists them in `assets.ts` as `Models` (address, rigged, clips with lengths, height, bounds, level
-distances); later exports keep that list. `{{ARTGEN}} export --recipes` writes the recipe bundle a game generates from while
+as `<id>.rigged.glb`, `<id>.parts.glb` (articulated: rigid parts on pivots, built with `ctx.lib.rigs.parts3d`) or
+`<id>.mesh.glb` in `export.modelDir` (default `public/assets/models`; the bytes `rig` or `mesh` writes, variant 0) and
+lists them in `assets.ts` as `Models` (address, rigged, clips with lengths, height, bounds, level distances; an
+articulated model adds `form` and its `parts`); later exports keep that list. `{{ARTGEN}} export --recipes` writes the recipe bundle a game generates from while
 a level loads, with the `artgen-generate` library: `export.recipeDir/recipes.json` (`{{ARTGEN}} schema recipes`), each
 recipe's modules under `modules/`, and the typed `src/art/recipes.ts` (`export.recipesTs`). Only approved assets go in;
 `--include-drafts` adds the rest with their status. A recipe module may not `import` (recipes draw through `ctx.lib`): the

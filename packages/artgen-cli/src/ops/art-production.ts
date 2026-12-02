@@ -311,7 +311,7 @@ export const exportOp = defineOp({
       return [
         ...r.packs.map((x: any) => `pack ${x.pack}: ${x.assets.length} assets → ${x.atlases.join(', ')} + ${x.dir}/pack.json${x.drafts.length ? ` (drafts: ${x.drafts.join(', ')})` : ''}${x.placeholders?.length ? ` (placeholders: ${x.placeholders.join(', ')})` : ''}`),
         ...(rc ? [
-          `recipes: ${rc.recipes.length} → ${rc.file} + ${rc.ts}${rc.recipes.length ? ` (${rc.recipes.map((x: any) => `${x.id} ${x.version}${x.finish ? `+${x.finish}` : ''}${x.status === 'approved' ? '' : ` ${x.status}`}${x.can.includes('rigged') ? ' rigged' : x.can.includes('model') ? ' model' : ''}`).join(', ')})` : ''}`,
+          `recipes: ${rc.recipes.length} → ${rc.file} + ${rc.ts}${rc.recipes.length ? ` (${rc.recipes.map((x: any) => `${x.id} ${x.version}${x.finish ? `+${x.finish}` : ''}${x.status === 'approved' ? '' : ` ${x.status}`}${x.can.includes('rigged') ? ' rigged' : x.can.includes('articulated') ? ' articulated' : x.can.includes('model') ? ' model' : ''}`).join(', ')})` : ''}`,
           ...(rc.skipped.length ? [`recipes not exported: ${rc.skipped.map((s: any) => `${s.id} (${s.status})`).join(', ')}`] : []),
           ...(rc.removed.length ? [`removed old modules: ${rc.removed.join(', ')}`] : []),
         ] : []),

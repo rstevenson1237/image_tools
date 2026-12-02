@@ -53,7 +53,11 @@ export function worldLight(dir: Pick<DirContext, 'camera'>): { light: V3; view: 
   return { light: rotZ(lightIn(cam, dir.camera.light), 45), view: rotZ(cam.V, 45) };
 }
 
-export interface BakeOptions { look?: MeshLook; seed?: number; gain?: number }
+export interface BakeOptions {
+  look?: MeshLook; seed?: number; gain?: number;
+  /** Articulated models (A4a): the field each triangle bakes from (its own part's), over `field`, whose `solids` must hold every part's. */
+  fieldOf?: (triangle: number) => SceneField;
+}
 
 export function bakeTextures(mesh: TriMesh, width: number, height: number, field: SceneField, dir: DirContext, o: BakeOptions = {}): BakedTextures {
   const color = new Grid(width, height), normal = new Grid(width, height), orm = new Grid(width, height), set = new Uint8Array(width * height);
@@ -62,20 +66,20 @@ export function bakeTextures(mesh: TriMesh, width: number, height: number, field
   const rgb = new Map<string, [number, number, number]>(), rgbOf = (hex: string) => { let c = rgb.get(hex); if (!c) rgb.set(hex, (c = parseColor(hex).slice(0, 3) as [number, number, number])); return c; };
   const { positions: P, normals: N, tangents: T, uvs: U, indices: I } = mesh;
   for (let t = 0; t < I.length / 3; t++) {
-    const [a, b, c] = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]], uv = (v: number): [number, number] => [U[v * 2] * width, U[v * 2 + 1] * height];
+    const [a, b, c] = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]], uv = (v: number): [number, number] => [U[v * 2] * width, U[v * 2 + 1] * height], F = o.fieldOf ? o.fieldOf(t) : field;
     texelsIn(uv(a), uv(b), uv(c), (x, y, wa, wb, wc) => {
       const at = (A: Float32Array, n: number, k: number) => A[a * n + k] * wa + A[b * n + k] * wb + A[c * n + k] * wc;
       let p: V3 = [at(P, 3, 0), at(P, 3, 1), at(P, 3, 2)];
       const vn: V3 = [at(N, 3, 0), at(N, 3, 1), at(N, 3, 2)];
       // onto the true surface (two Newton steps along the gradient)
-      let n = field.normal(p[0], p[1], p[2], vn);
+      let n = F.normal(p[0], p[1], p[2], vn);
       for (let it = 0; it < 2; it++) {
-        const d = field.sdf(p[0], p[1], p[2]);
+        const d = F.sdf(p[0], p[1], p[2]);
         if (!Number.isFinite(d) || Math.abs(d) > 2) break;
         p = [p[0] - n[0] * d, p[1] - n[1] * d, p[2] - n[2] * d];
-        n = field.normal(p[0], p[1], p[2], n);
+        n = F.normal(p[0], p[1], p[2], n);
       }
-      const s = field.paint(p, n), ramp = s.ramp, mid = ramp.length >> 1;
+      const s = F.paint(p, n), ramp = s.ramp, mid = ramp.length >> 1;
       let step = mid;
       if (look === 'baked') {
         const lv = bandIndices(ramp.length, dir.shading.bands), nl = lv.length, dl = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];

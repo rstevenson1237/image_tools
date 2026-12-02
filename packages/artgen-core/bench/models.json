@@ -12,5 +12,8 @@
   },
   "rig": {
     "r7/rigged-hero": "416cffadb9ee79e399905f0969bb04fa44ce9f21f4681df1a064de61f2bb1101"
+  },
+  "parts": {
+    "a4/tank": "03200c0eaa01ab9afe6dab2ac2be711b5f06191bac1cefc3d2a76761791323e4"
   }
 }

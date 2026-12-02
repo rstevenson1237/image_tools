@@ -32,7 +32,7 @@ export interface AssetModule {
 /** A finish module: changes a sprite's pixels after the base draws it. */
 export interface FinishModule { base?: string; finish(grid: any, ctx: any): unknown; [field: string]: unknown }
 
-export type ModelForm = 'static' | 'rigged';
+export type ModelForm = 'static' | 'rigged' | 'articulated';
 export type MeshMode = 'auto' | 'smooth' | 'faceted';
 export type MeshLook = 'pbr' | 'baked';
 
@@ -58,12 +58,14 @@ export interface RecipeEntry {
   version: string;
   sourceHash: string;
   status: 'approved' | 'final' | 'draft';
-  can: ('model' | 'rigged' | 'sprites')[];
+  can: ('model' | 'rigged' | 'articulated' | 'sprites')[];
   params: Record<string, unknown>;
   vary?: VariantApproval;
   model?: {
     height: number; bounds: [number, number, number, number, number, number];
     clips: Record<string, { duration: number; loop: boolean }>; lods: number[];
+    /** Articulated models: each joint, as `ModelResult.info.parts`. */
+    parts?: ModelPart[];
   };
 }
 
@@ -95,15 +97,33 @@ export interface ModelOptions {
   unreviewed?: boolean;
 }
 
+/** A joint of an articulated model, as its `.glb` lists it in `extras.artgen.parts`. */
+export interface ModelPart {
+  name: string; parent: string | null; kind: 'fixed' | 'yaw' | 'pitch' | 'roll' | 'spin' | 'hinge' | 'slide';
+  /** The axis a positive value turns about (right-handed) or slides along, in glTF's frame. */
+  axis: [number, number, number];
+  /** Degrees (metres for `slide`); null when unlimited. */
+  limits: [number, number] | null;
+  /** spin: the wheel's radius in metres. */
+  radius: number | null;
+  /** Metres, from the model's origin. */
+  pivot: [number, number, number];
+}
+
 export interface ModelResult {
   /** The bytes `artgen mesh` or `artgen rig` would write for the same request. */
   glb: Uint8Array;
+  /** `static`, `rigged` (a skinned mesh) or `articulated` (rigid parts on pivots, A4a). */
+  form: ModelForm;
+  /** The same as `form === 'rigged'`. */
   rigged: boolean;
   /** The same data the file carries. Bounds are metres in glTF's frame (y up). */
   info: {
     metresPerUnit: number; height: number; bounds: [number, number, number, number, number, number];
     lods: { triangles: number; budget: number; distance: number }[];
     clips: Record<string, { duration: number; loop: boolean }>;
+    /** Articulated models: each joint, in glTF's frame (pivot and radius in metres), parents first. */
+    parts?: ModelPart[];
   };
   checks: Check[];
   key: string;

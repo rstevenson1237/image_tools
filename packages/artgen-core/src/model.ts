@@ -13,8 +13,8 @@ import { FACINGS, renderAsset, type AssetModule } from './render.ts';
 import { stateDefs } from './w2/pack.ts';
 import type { BriefEntry } from './w2/briefs.ts';
 
-/** What a model is built from a recipe as: one static mesh, or a mesh skinned to the bones of a body rig. */
-export type ModelForm = 'static' | 'rigged';
+/** What a model is built from a recipe as: one static mesh, a mesh skinned to the bones of a body rig, or rigid parts on pivots (A4a). */
+export type ModelForm = 'static' | 'rigged' | 'articulated';
 
 export interface ModelSceneRequest {
   /** 0 is the recipe's defaults; above 0 samples every declared parameter from that number. */
@@ -28,8 +28,9 @@ export interface ModelSceneRequest {
 export interface ModelSceneOptions {
   /**
    * `rigged`: the bind cell (idle, one facing, frame 0) must build its scene along a body rig's pose, as `artgen rig`
-   * asks. `static`: the scene of one cell, as `artgen mesh` meshes it. Default: rigged when the bind cell's scene
-   * carries a pose, else static.
+   * asks. `articulated`: the bind cell must build its scene in a `parts3d` joint pose. `static`: the scene of one cell,
+   * as `artgen mesh` meshes it. Default: rigged when the bind cell's scene carries a pose, articulated when it carries
+   * a joint pose, else static.
    */
   form?: ModelForm;
   /** Static models: the cell whose scene is meshed (`state/facing/frame`, default the first cell of the brief). */
@@ -60,8 +61,10 @@ export function modelScene(module: AssetModule, dir: Direction, brief: BriefEntr
   if (o.form !== 'static') {
     let scene: Scene3D | undefined;
     const bind = bindBrief(brief), cell = firstCell(bind);
-    renderAsset(module, { ...draw, brief: bind, cells: [cell], onScene: (key, sc) => { if (key === cell && sc instanceof Scene3D && sc.pose && !scene) scene = sc; } });
-    if (scene) return { scene, form: 'rigged', cell };
+    renderAsset(module, { ...draw, brief: bind, cells: [cell], onScene: (key, sc) => { if (key === cell && sc instanceof Scene3D && (sc.pose || sc.parts) && !scene) scene = sc; } });
+    const found: ModelForm | undefined = scene ? (scene.pose ? 'rigged' : 'articulated') : undefined;
+    if (scene && found && (!o.form || o.form === found)) return { scene, form: found, cell };
+    if (o.form === 'articulated') throw new Error(`${label}: not an articulated model — build the 3D-mode scene in a joint pose (ctx.lib.t2.scene3d({ k, parts }) with ctx.lib.rigs.parts3d)`);
     if (o.form === 'rigged') throw new Error(`${label}: not a rigged model — build the 3D-mode scene along a body rig's pose (ctx.lib.t2.scene3d({ k, pose }) with ctx.lib.rigs.body3d; template fp/character-rigged)`);
   }
   const cell = o.cell ?? firstCell(brief), scenes = new Map<string, Scene3D>();

@@ -9,7 +9,7 @@ export { generateSprites } from './sprites.ts';
 export { requestKey, directionHash } from './key.ts';
 export { VERSION, GENERATION } from './version.ts';
 export type {
-  Check, GenerateRequest, LoadedRecipe, ModelOptions, ModelResult, RecipeEntry, SpritesOptions, SpritesResult, VariantApproval,
+  Check, GenerateRequest, LoadedRecipe, ModelOptions, ModelPart, ModelResult, RecipeEntry, SpritesOptions, SpritesResult, VariantApproval,
   AssetModule, BriefEntry, FinishModule, ModelForm, MeshLook, MeshMode, ParamSpec, AtlasImage, PackManifest,
 } from './types.ts';
 export type { Direction } from 'artgen-core/generate';
