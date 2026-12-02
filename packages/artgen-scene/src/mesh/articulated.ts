@@ -178,8 +178,9 @@ export function buildArticulated(scene: Scene3D, o: ArticulatedOptions): Articul
     if (i && b >= lods[i - 1].budget) break;
     const budgets = partBudgets(surface, b);
     const { result, joint } = meshParts(scene, joints, geometry, budgets, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i) });
-    // a coarser level the parts cannot fit (a part's coarsest contour is over its share) is not made
-    if (i && result.mesh.indices.length / 3 > b) break;
+    // a coarser level is not made when the parts cannot fit it (a part's coarsest contour is over its share), or when a
+    // part with geometry would vanish from it (a thin part the coarse grid misses)
+    if (i && (result.mesh.indices.length / 3 > b || [...geometry.keys()].some(n => !joint.includes(joints.indexOf(n))))) break;
     lods.push({ result, joint, budget: b, budgets });
   }
   const keys = Math.max(2, o.keys ?? 16);

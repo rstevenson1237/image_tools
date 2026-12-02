@@ -150,6 +150,8 @@ describe('the bench tank', () => {
       expect(n, name).toBeLessThanOrEqual(l0.budgets[name]);
     }
     expect(Math.min(...Object.values(model.lods[model.lods.length - 1].budgets))).toBeGreaterThanOrEqual(60);
+    // every part with geometry is in every level
+    for (const l of model.lods) for (const j of model.joints.keys()) expect(partMesh(l, j).indices.length, `${model.joints[j]} in a level`).toBeGreaterThan(0);
     expect(partBudgets({ a: 1, b: 3 }, 1000)).toEqual({ a: 60 + 220, b: 60 + 660 });
     // the hull's decal is the hull's: no turret triangle is painted by it
     const m = l0.result.mesh, labels = new Set([...m.part].map((p, t) => `${model.joints[l0.joint[t]]}|${m.parts[p]}`));
