@@ -95,6 +95,8 @@ export function templateFor(b: BriefEntry, dir: Direction): TemplateRef {
   const view = b.view ?? dir.camera.view, figure = ['character', 'creature'].includes(b.kind);
   if (figure && b.rigged) { const t = findTemplate(view, 'character-rigged'); return t.kind === 'character-rigged' ? t : { ...findTemplate('fp', 'character-rigged'), fallback: view !== 'fp' }; }
   if (figure && b.body && b.body !== 'humanoid') return findTemplate(view, `creature-${b.body}`);
+  // a kit (A4d) is built in 3D mode and draws in the brief's view: its template lives under fp/
+  if (b.kind === 'kit') return findTemplate('fp', 'kit');
   const walker = figure && ((b.directions ?? 1) > 1 || !!b.anims?.walk);
   return walker ? findTemplate(view, 'character-walk') : findTemplate(view, b.kind);
 }

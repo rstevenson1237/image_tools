@@ -39,7 +39,7 @@ export interface RecipeEntry {
   /** Over the module and the finish. */
   sourceHash: string;
   status: 'approved' | 'final' | 'draft';
-  can: ('model' | 'rigged' | 'articulated' | 'sprites')[];
+  can: ('model' | 'rigged' | 'articulated' | 'kit' | 'sprites')[];
   /** The declared parameters and their ranges. */
   params: Record<string, ParamSpec>;
   vary?: VariantApproval;
@@ -50,6 +50,8 @@ export interface RecipeEntry {
     /** Articulated models: each joint, as `ModelResult.info.parts`. */
     parts?: ModelPart[];
   };
+  /** Kits (A4d): the dimensions and the pieces, as `ModelResult.info.kit`, so a level builder can plan a level without generating. */
+  kit?: ModelKit;
 }
 
 /** One recipe as the bundle lists it, with its module loaded by the caller. */
@@ -100,10 +102,25 @@ export interface ModelPart {
   pivot: [number, number, number];
 }
 
+/** A kit's dimensions (metres) and pieces, as its `.glb` lists them in `extras.artgen.kit` (A4d). */
+export interface ModelKit {
+  cell: number; height: number; wall: number; floor: number;
+  pieces: {
+    /** `wall`, `wall_2`, …: the piece's root node. */
+    name: string;
+    kind: 'floor' | 'ceiling' | 'wall' | 'post' | 'doorway' | 'door' | 'doorway-double' | 'door-double' | 'arch' | 'portcullis' | 'stairs-down' | 'stairs-up';
+    variant: number;
+    /** Where the piece's origin sits, in words. */
+    origin: string;
+    /** A door's leaves (a portcullis's gate): joints under the piece, pivots in metres from its origin. */
+    leaves: ModelPart[];
+  }[];
+}
+
 export interface ModelResult {
   /** The bytes `artgen mesh` or `artgen rig` would write for the same request. */
   glb: Uint8Array;
-  /** `static`, `rigged` (a skinned mesh) or `articulated` (rigid parts on pivots, A4a). */
+  /** `static`, `rigged` (a skinned mesh), `articulated` (rigid parts on pivots, A4a) or `kit` (modular pieces, A4d). */
   form: ModelForm;
   /** The same as `form === 'rigged'`. */
   rigged: boolean;
@@ -114,6 +131,8 @@ export interface ModelResult {
     clips: Record<string, { duration: number; loop: boolean }>;
     /** Articulated models: each joint, in glTF's frame (pivot and radius in metres), parents first. */
     parts?: ModelPart[];
+    /** Kits: the dimensions and the pieces. */
+    kit?: ModelKit;
   };
   checks: Check[];
   key: string;

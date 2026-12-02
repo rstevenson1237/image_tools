@@ -27,6 +27,8 @@ export { bakeTextures, surfaceOf, worldLight, type BakedTextures, type MeshLook,
 export { buildMesh, meshBudget, MESH_BUDGETS, type MeshOptions, type MeshResult, type MeshMode } from './mesh/build.ts';
 export { skeletonOf, skinWeights, jointPoses, skinPose, rotationBetween, type Skeleton, type Skin, type SkinOptions, type JointPose } from './mesh/skin.ts';
 export { buildRigged, riggedChecks, riggedGlb, posedView, clipStrip, quatOf, type RiggedModel, type RiggedLod, type RiggedClip, type RiggedOptions, type ClipSpec, type RiggedCheckOptions, type RiggedGlbOptions, type ClipStripOptions } from './mesh/rigged.ts';
+export { KIT_PIECES, KIT_ORIGINS, KIT_DEFAULT, KIT_ROOT, kitLayout, kitFromBrief, kitPieceNames, kitCellIssue, kitVoxelFix, type KitBrief, type KitLayout, type KitPiece, type KitPieceKind } from './anim/kit3d.ts';
+export { kitChecks } from './mesh/kit.ts';
 export { meshGlb, readGlb, glbTriangles, triangleColor, accessor as glbAccessor, type Glb, type GlbTriangles, type MeshGlbOptions } from './mesh/gltf.ts';
 export { meshChecks, type MeshCheck, type MeshCheckOptions } from './mesh/checks.ts';
 export { orbitCamera, projectPoint, rasterMesh, turntable, viewBounds, viewOfMesh, voxelViewMesh, type OrbitCamera, type OrbitOptions, type RasterMeshOptions, type TurntableOptions, type ViewMesh } from './mesh/view.ts';

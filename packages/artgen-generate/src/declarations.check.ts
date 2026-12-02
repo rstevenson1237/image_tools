@@ -10,6 +10,6 @@ export type Checks = [
   Fits<D.ModelOptions, S.ModelOptions>, Fits<S.ModelOptions, D.ModelOptions>,
   Fits<D.SpritesOptions, S.SpritesOptions>, Fits<S.SpritesOptions, D.SpritesOptions>,
   Fits<S.ModelResult, D.ModelResult>, Fits<S.SpritesResult, D.SpritesResult>, Fits<S.Check, D.Check>,
-  Fits<S.VariantApproval, D.VariantApproval>, Fits<S.ModelForm, D.ModelForm>, Fits<S.ModelPart, D.ModelPart>,
+  Fits<S.VariantApproval, D.VariantApproval>, Fits<S.ModelForm, D.ModelForm>, Fits<S.ModelPart, D.ModelPart>, Fits<S.ModelKit, D.ModelKit>,
 ];
 export type Calls = [Fits<keyof typeof import('./index.ts'), 'generateModel' | 'generateSprites' | 'requestKey' | 'directionHash' | 'VERSION' | 'GENERATION'>];

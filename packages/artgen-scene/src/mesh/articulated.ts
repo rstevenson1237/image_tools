@@ -11,6 +11,7 @@
  *   frame    glTF's: metres, y up, the model facing +z, the root part's footprint centre on the ground at the origin
  */
 import { encodePNG } from 'artgen-primitives/lib/png.ts';
+import { KIT_ORIGINS, KIT_ROOT, type KitLayout } from '../anim/kit3d.ts';
 import { applyRigid, axisAngle, clampJoint, DEFAULT_AXIS, invertRigid, jointMove, type Articulation, type JointDef } from '../anim/parts3d.ts';
 import type { DirContext } from '../direction.ts';
 import { Scene3D, type Spec3, type V3 } from '../t2/scene3d.ts';
@@ -309,6 +310,11 @@ export interface ArticulatedGlbOptions {
   metresPerUnit: number;
   /** Switch distances of the levels, metres (default: the model's height × 0, 4, 12, 30). */
   distances?: number[];
+  /**
+   * A kit (A4d): each piece is a root node at the origin with its meshes about its own origin (its pivot), so the level
+   * builder places it on the grid by that origin; the empty root joint is left out, and `extras.artgen.kit` lists the pieces.
+   */
+  kit?: KitLayout;
 }
 
 /** artgen's frame → glTF's, as a linear map (x, y, z → x, z, y): a mirror. */
@@ -340,18 +346,22 @@ export function glJointValue(j: JointDef, v: number, s: number): { r?: [number, 
 
 /** `.glb` bytes for an articulated model: a node per joint at its pivot, a mesh node per part and level, a clip per state. */
 export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): Uint8Array {
-  const s = o.metresPerUnit, name = o.name ?? 'articulated', [cx, cy] = m.origin, P = m.parts;
+  const s = o.metresPerUnit, name = o.name ?? 'articulated', kit = o.kit, [cx, cy] = kit ? [0, 0] : m.origin, P = m.parts;
   const G = (p: V3): V3 => [(p[0] - cx) * s, p[2] * s, (p[1] - cy) * s];
   const w = binWriter(), accessors: any[] = [], acc = (a: any) => { accessors.push(a); return accessors.length - 1; };
-  const nodes: any[] = [{ name, children: [] as number[] }], nodeOf = new Map<string, number>(), rest = new Map<string, V3>();
+  // an articulated model hangs under one root node; a kit's pieces are root nodes of their own, each at the origin
+  const nodes: any[] = kit ? [] : [{ name, children: [] as number[] }], roots: number[] = kit ? [] : [0], nodeOf = new Map<string, number>(), rest = new Map<string, V3>();
+  const piece = (j: JointDef) => !!kit && j.parent === KIT_ROOT;
   for (const j of P.joints) {
+    if (kit && j.name === KIT_ROOT) continue;
     const up = j.parent !== undefined ? P.joints.find(x => x.name === j.parent) : undefined, a = G(j.pivot), pa = up ? G(up.pivot) : [0, 0, 0];
-    const t: V3 = [a[0] - pa[0], a[1] - pa[1], a[2] - pa[2]];
+    const t: V3 = piece(j) ? [0, 0, 0] : [a[0] - pa[0], a[1] - pa[1], a[2] - pa[2]];
     rest.set(j.name, t);
     nodes.push({ name: j.name, translation: t, children: [] as number[] });
     nodeOf.set(j.name, nodes.length - 1);
+    if (piece(j)) roots.push(nodes.length - 1);
   }
-  for (const j of P.joints) (j.parent !== undefined && nodeOf.has(j.parent) ? nodes[nodeOf.get(j.parent)!] : nodes[0]).children.push(nodeOf.get(j.name)!);
+  for (const j of P.joints) if (nodeOf.has(j.name) && !piece(j)) (j.parent !== undefined && nodeOf.has(j.parent) ? nodes[nodeOf.get(j.parent)!] : nodes[0]).children.push(nodeOf.get(j.name)!);
 
   const meshes: any[] = [], materials: any[] = [], images: any[] = [], textures: any[] = [];
   const height = (m.lods[0].result.bounds[5] - Math.min(0, m.lods[0].result.bounds[2])) * s, dists = o.distances ?? [0, 4, 12, 30].map(k => Math.round(k * height * 100) / 100);
@@ -362,7 +372,7 @@ export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): U
     let triangles = 0;
     m.joints.forEach((jn, ji) => {
       const sub = partMesh(l, ji);
-      if (!sub.indices.length) return;
+      if (!sub.indices.length || !nodeOf.has(jn)) return;
       const pv = G(P.joints[ji].pivot), g = glMeshArrays({ ...r, mesh: sub }, s, [cx, cy]), n = g.n;
       for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) g.pos[v * 3 + a] -= pv[a];
       const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -409,16 +419,30 @@ export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): U
   const lod0 = m.lods[0].result, unlit = lod0.look === 'baked';
   const json = {
     asset: { version: '2.0', generator: 'artgen' }, ...(unlit && { extensionsUsed: ['KHR_materials_unlit'] }),
-    scene: 0, scenes: [{ nodes: [0] }], nodes, meshes, materials, ...(animations.length && { animations }),
+    scene: 0, scenes: [{ nodes: roots }], nodes, meshes, materials, ...(animations.length && { animations }),
     samplers: [{ magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP }], textures, images, accessors, bufferViews: w.views,
     buffers: [{ byteLength: w.length }],
     extras: {
       artgen: {
-        form: 'articulated', metresPerUnit: s, look: lod0.look, mode: lod0.mode,
-        parts: P.joints.map(j => glJoint(j, s, m.origin)), lods: lodInfo,
+        form: kit ? 'kit' : 'articulated', metresPerUnit: s, look: lod0.look, mode: lod0.mode,
+        ...(kit ? { kit: kitInfo(kit, s) } : { parts: P.joints.map(j => glJoint(j, s, m.origin)) }), lods: lodInfo,
         clips: Object.fromEntries(m.clips.map(c => [c.state, { duration: c.duration, loop: c.loop, keys: c.times.length }])),
       },
     },
   };
   return glbBytes(json, w.bin());
+}
+
+/**
+ * `extras.artgen.kit` (A4d): the dimensions in metres, and each piece with its kind, its variant, its origin rule, and its
+ * leaves as joints in glTF's frame with their pivots from the piece's origin.
+ */
+export function kitInfo(kit: KitLayout, s: number) {
+  return {
+    ...kit.dims,
+    pieces: kit.pieces.map(p => ({
+      name: p.name, kind: p.kind, variant: p.variant, origin: KIT_ORIGINS[p.kind],
+      leaves: p.leaves.map(l => glJoint({ ...l, parent: p.name, pivot: [l.pivot[0], l.pivot[1], l.pivot[2] - p.origin[2]] }, s, [p.origin[0], p.origin[1]])),
+    })),
+  };
 }

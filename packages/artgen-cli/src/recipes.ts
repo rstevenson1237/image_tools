@@ -165,6 +165,8 @@ export async function recipeEntry(p: Project, row: AssetRow): Promise<{ entry: R
     const i = model.info;
     entry.can = model.form === 'static' ? ['model', 'sprites'] : ['model', model.form, 'sprites'];
     entry.model = { height: i.height, bounds: i.bounds, clips: i.clips, lods: i.lods.map(l => l.distance), ...(i.parts && { parts: i.parts }) };
+    // a kit's dimensions and pieces, so a level builder can plan a level without generating (A4d)
+    if (i.kit) entry.kit = i.kit;
   }
   return { entry, base, finish, model, module };
 }
@@ -261,7 +263,7 @@ export async function exportModels(p: Project, rows: AssetRow[], o: { generator?
     written.push({ file, glb: m.glb });
     list.push({
       id: a.brief.id, file, version, rigged: m.rigged, clips: m.info.clips, height: m.info.height, bounds: m.info.bounds, lods: m.info.lods.map(l => l.distance),
-      ...(m.form === 'articulated' && { form: m.form, parts: m.info.parts }),
+      ...(m.form === 'articulated' && { form: m.form, parts: m.info.parts }), ...(m.form === 'kit' && { form: m.form, kit: m.info.kit }),
     });
     out.push({ id: a.brief.id, file: rel(p, join(dir, file)), version, rigged: m.rigged, form: m.form, triangles: m.info.lods[0].triangles });
   }
@@ -275,7 +277,7 @@ export async function exportModels(p: Project, rows: AssetRow[], o: { generator?
 }
 
 /** The file name each form of model is written under: `<id>.<suffix>.glb`. */
-export const MODEL_SUFFIX: Record<ModelResult['form'], string> = { static: 'mesh', rigged: 'rigged', articulated: 'parts' };
+export const MODEL_SUFFIX: Record<ModelResult['form'], string> = { static: 'mesh', rigged: 'rigged', articulated: 'parts', kit: 'kit' };
 
 /** The model folder's `models.json`, when `export --models` has written one. */
 export function readModelsManifest(p: Project): ModelsManifest | undefined {
@@ -286,7 +288,7 @@ export function readModelsManifest(p: Project): ModelsManifest | undefined {
 /** The models `assets.ts` lists, with their addresses, when `export --models` has run. */
 export function modelsTs(p: Project): ModelsTsEntry[] | undefined {
   const m = readModelsManifest(p), dir = recipePaths(p).modelDir;
-  return m?.models.map(({ file, version: _, ...x }) => ({ id: x.id, url: siteUrl(dir, file), rigged: x.rigged, clips: x.clips, height: x.height, bounds: x.bounds, lods: x.lods, ...(x.form && { form: x.form, parts: x.parts }) }));
+  return m?.models.map(({ file, version: _, ...x }) => ({ id: x.id, url: siteUrl(dir, file), rigged: x.rigged, clips: x.clips, height: x.height, bounds: x.bounds, lods: x.lods, ...(x.form && { form: x.form, ...(x.parts && { parts: x.parts }), ...(x.kit && { kit: x.kit }) }) }));
 }
 
 /** The pack manifests already on disk, for an `assets.ts` written without exporting packs (`export --models` alone). */
