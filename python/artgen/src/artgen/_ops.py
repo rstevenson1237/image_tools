@@ -38,13 +38,14 @@ _OPS: dict[str, tuple[tuple[str, ...], tuple[str, ...], dict[str, tuple[str, str
     "finish": (("finish",), ("asset",), {"base": ("--base", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "make": (("make",), ("*ids",), {"parallel": ("--parallel", "value"), "wave": ("--wave", "value")}),
     "brief.lint": (("brief", "lint"), ("*ids",), {}),
-    "brief.add": (("brief", "add"), ("id",), {"kind": ("--kind", "value"), "view": ("--view", "value"), "size": ("--size", "value"), "states": ("--states", "list"), "directions": ("--directions", "value"), "anims": ("--anims", "list"), "durations": ("--durations", "list"), "variants": ("--variants", "value"), "swaps": ("--swaps", "list"), "importance": ("--importance", "value"), "priority": ("--priority", "value"), "height": ("--height", "value"), "body": ("--body", "value"), "object": ("--object", "value"), "notes": ("--notes", "value"), "gates": ("--gates", "list"), "rotate": ("--rotate", "value"), "rotate_from": ("--rotate-from", "value"), "rigged": ("--rigged", "switch"), "break_contract": ("--break-contract", "switch")}),
+    "brief.add": (("brief", "add"), ("id",), {"kind": ("--kind", "value"), "view": ("--view", "value"), "size": ("--size", "value"), "states": ("--states", "list"), "directions": ("--directions", "value"), "anims": ("--anims", "list"), "durations": ("--durations", "list"), "variants": ("--variants", "value"), "swaps": ("--swaps", "list"), "importance": ("--importance", "value"), "priority": ("--priority", "value"), "height": ("--height", "value"), "body": ("--body", "value"), "object": ("--object", "value"), "notes": ("--notes", "value"), "gates": ("--gates", "list"), "rotate": ("--rotate", "value"), "rotate_from": ("--rotate-from", "value"), "rigged": ("--rigged", "switch"), "vary": ("--vary", "value"), "open": ("--open", "list"), "break_contract": ("--break-contract", "switch")}),
     "brief.list": (("brief", "list"), (), {}),
     "brief.rm": (("brief", "rm"), ("id",), {}),
     "status": (("status",), ("*ids",), {}),
     "gallery": (("gallery",), ("*ids",), {}),
     "sheet": (("sheet",), ("id",), {}),
     "feedback": (("feedback",), ("id",), {"route": ("--route", "value"), "note": ("--note", "value"), "by": ("--by", "value"), "region": ("--region", "list"), "cell": ("--cell", "value"), "force": ("--force", "switch"), "via": ("--via", "value")}),
+    "sweep": (("sweep",), ("asset",), {"sample": ("--sample", "value"), "sheet": ("--sheet", "value"), "all": ("--all", "switch"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "approve": (("approve",), ("id",), {"note": ("--note", "value"), "via": ("--via", "value")}),
     "placeholder": (("placeholder",), ("asset",), {"force": ("--force", "switch"), "size": ("--size", "size"), "pivot": ("--pivot", "points"), "ramp": ("--ramp", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "stages": (("stages",), ("asset",), {"version": ("--version", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
@@ -292,9 +293,9 @@ class Ops:
         """Warnings for briefs before any drawing starts: materials their kind's ramps leave out, views with no template. (artgen brief lint)"""
         return self._op("brief.lint", [*ids], {})
 
-    def brief_add(self, id: str, *, kind: Optional[str] = None, view: Optional[str] = None, size: Optional[str] = None, states: Optional[Sequence[str]] = None, directions: Optional[float] = None, anims: Optional[Sequence[str]] = None, durations: Optional[Sequence[str]] = None, variants: Optional[float] = None, swaps: Optional[Sequence[str]] = None, importance: Optional[Literal["hero", "standard", "filler"]] = None, priority: Optional[float] = None, height: Optional[float] = None, body: Optional[str] = None, object: Optional[str] = None, notes: Optional[str] = None, gates: Optional[Sequence[str]] = None, rotate: Optional[Literal["rotsprite"]] = None, rotate_from: Optional[str] = None, rigged: Optional[bool] = None, break_contract: Optional[bool] = None) -> "Result":
+    def brief_add(self, id: str, *, kind: Optional[str] = None, view: Optional[str] = None, size: Optional[str] = None, states: Optional[Sequence[str]] = None, directions: Optional[float] = None, anims: Optional[Sequence[str]] = None, durations: Optional[Sequence[str]] = None, variants: Optional[float] = None, swaps: Optional[Sequence[str]] = None, importance: Optional[Literal["hero", "standard", "filler"]] = None, priority: Optional[float] = None, height: Optional[float] = None, body: Optional[str] = None, object: Optional[str] = None, notes: Optional[str] = None, gates: Optional[Sequence[str]] = None, rotate: Optional[Literal["rotsprite"]] = None, rotate_from: Optional[str] = None, rigged: Optional[bool] = None, vary: Optional[int] = None, open: Optional[Sequence[str]] = None, break_contract: Optional[bool] = None) -> "Result":
         """Add a brief to art/briefs.yaml: the asset to make (id, kind, view, size, states, animations, …). (artgen brief add)"""
-        return self._op("brief.add", [id], {"kind": kind, "view": view, "size": size, "states": states, "directions": directions, "anims": anims, "durations": durations, "variants": variants, "swaps": swaps, "importance": importance, "priority": priority, "height": height, "body": body, "object": object, "notes": notes, "gates": gates, "rotate": rotate, "rotate_from": rotate_from, "rigged": rigged, "break_contract": break_contract})
+        return self._op("brief.add", [id], {"kind": kind, "view": view, "size": size, "states": states, "directions": directions, "anims": anims, "durations": durations, "variants": variants, "swaps": swaps, "importance": importance, "priority": priority, "height": height, "body": body, "object": object, "notes": notes, "gates": gates, "rotate": rotate, "rotate_from": rotate_from, "rigged": rigged, "vary": vary, "open": open, "break_contract": break_contract})
 
     def brief_list(self) -> "Result":
         """List the briefs in art/briefs.yaml. (artgen brief list)"""
@@ -319,6 +320,10 @@ class Ops:
     def feedback(self, id: str, *, route: Optional[str] = None, note: Optional[str] = None, by: Optional[str] = None, region: Optional[Sequence[float]] = None, cell: Optional[str] = None, force: Optional[bool] = None, via: Optional[str] = None) -> "Result":
         """Record feedback on a finished asset and open a revision. (artgen feedback)"""
         return self._op("feedback", [id], {"route": route, "note": note, "by": by, "region": region, "cell": cell, "force": force, "via": via})
+
+    def sweep(self, asset: str, *, sample: Optional[int] = None, sheet: Optional[str] = None, all: Optional[bool] = None, direction: Optional[str] = None, ledger: Optional[str] = None) -> "Result":
+        """Generate and check every variant a brief's vary block allows, with a contact sheet; exit 1 if any fails (A3). (artgen sweep)"""
+        return self._op("sweep", [asset], {"sample": sample, "sheet": sheet, "all": all, "direction": direction, "ledger": ledger})
 
     def approve(self, id: str, *, note: Optional[str] = None, via: Optional[str] = None) -> "Result":
         """Record the user's approval of a final asset (a passing gate and a review sheet are needed). (artgen approve)"""

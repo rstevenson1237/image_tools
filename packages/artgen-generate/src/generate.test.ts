@@ -59,6 +59,7 @@ describe('generateModel', () => {
 
   test('variants and overrides are other requests: other keys, and other models where the recipe declares parameters', async () => {
     const { recipe, dir } = await benchRecipe('pipeline/isochest'), hex = (r: { glb: Uint8Array }) => Buffer.from(r.glb).toString('base64');
+    recipe.entry.vary = { variants: 3, open: { width: { min: 6, max: 8 }, straps: [2, 3] }, sourceHash: recipe.entry.sourceHash, direction: dir.version, swept: 3 };
     const runs = [{}, { variant: 1 }, { variant: 2 }, { variant: 3 }, { params: { width: 8, straps: 3 } }].map(q => lib.generateModel(recipe, dir, q));
     expect(new Set(runs.map(r => r.key)).size).toBe(5);
     expect(new Set(runs.map(hex)).size).toBeGreaterThanOrEqual(3);

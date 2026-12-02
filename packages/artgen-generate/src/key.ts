@@ -41,7 +41,7 @@ export function modelDefaults(brief: BriefEntry, o: ModelOptions = {}): Required
 }
 
 /** Sprite options with the defaults filled in. */
-export const spriteDefaults = (o: SpritesOptions = {}): Required<SpritesOptions> => ({ normals: o.normals ?? true });
+export const spriteDefaults = (o: SpritesOptions = {}): Required<Pick<SpritesOptions, 'normals'>> => ({ normals: o.normals ?? true });
 
 /** The cache key for a request. Needs only the bundle's data, not the loaded module. */
 export function requestKey(entry: RecipeEntry, dirHash: string, what: 'model' | 'sprites', request: GenerateRequest = {}, options: object = {}): string {

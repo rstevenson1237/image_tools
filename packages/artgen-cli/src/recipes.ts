@@ -22,8 +22,8 @@ import {
 import { generateModel } from 'artgen-generate/model.ts';
 import { directionHash, sortedJson } from 'artgen-generate/key.ts';
 import { GENERATION } from 'artgen-generate/version.ts';
-import type { ModelResult, RecipeEntry } from 'artgen-generate';
-import { loadBase, openAsset, sourceOf, versionsIn, type AssetDir } from './asset.ts';
+import type { ModelResult, RecipeEntry, VariantApproval } from 'artgen-generate';
+import { ledgerFor, loadBase, openAsset, sourceOf, versionsIn, type AssetDir } from './asset.ts';
 import { initNodeSvg } from './node.ts';
 import { projectConfig, readJson, writeJson, type Project } from './project.ts';
 import type { AssetRow } from './w2.ts';
@@ -113,7 +113,7 @@ export function foldFinish(p: Project, a: AssetDir, version: string, seen: strin
 // ---- recipes
 
 /** What a recipe's latest base or approved final is: the base module, and the finish when the final is one. */
-function recipeVersion(a: AssetDir, row: AssetRow): { base: string; finish?: string } {
+export function recipeVersion(a: AssetDir, row: Pick<AssetRow, 'final'>): { base: string; finish?: string } {
   const latest = () => { const v = versionsIn(a).filter(x => x.startsWith('base.')).pop(); if (!v) throw new Error(`${a.brief.id}: no base version`); return v; };
   if (!row.final) return { base: latest() };
   const v = parseVersion(row.final)!;
@@ -124,7 +124,7 @@ function recipeVersion(a: AssetDir, row: AssetRow): { base: string; finish?: str
 }
 
 /** Whether a recipe's first cell builds a 3D-mode scene (so the library can make a model of it). */
-function buildsScene(module: AssetModule, dir: Direction, brief: AssetDir['brief']): boolean {
+export function buildsScene(module: AssetModule, dir: Direction, brief: AssetDir['brief']): boolean {
   let found = false;
   renderAsset(module, { dir, brief, cells: [firstCell(brief)], onScene: (_, sc) => { if (sc instanceof Scene3D) found = true; } });
   return found;
@@ -132,16 +132,32 @@ function buildsScene(module: AssetModule, dir: Direction, brief: AssetDir['brief
 
 const statusOf = (s: AssetRow['status']): RecipeEntry['status'] => (s === 'approved' || s === 'exported' ? 'approved' : s === 'final' ? 'final' : 'draft');
 
+/**
+ * A recipe's sources as the bundle writes them (the base module, the folded finish) and their `sourceHash`: over both and
+ * the brief's JSON with keys sorted. `artgen sweep` and `artgen approve` hash a recipe the same way, so a variant approval
+ * names the hash the bundle entry carries.
+ */
+export function recipeSources(p: Project, a: AssetDir, v: { base: string; finish?: string }): { base: string; finish?: string; hash: string } {
+  const base = baseSource(p, a, v.base), finish = v.finish ? foldFinish(p, a, v.finish) : undefined;
+  return { base, finish, hash: sourceHash([base, finish ?? '', sortedJson(a.brief)].join('\n\0\n')) };
+}
+
+/** The variant approval (§6.3) that holds for a recipe: the latest `vary` entry in its ledger for this source hash and direction version. */
+export function varyApproval(a: AssetDir, hash: string): VariantApproval | undefined {
+  const e = [...ledgerFor(a)].reverse().find(x => x.type === 'vary' && x.sourceHash === hash && x.direction?.version === a.dir.version && x.direction?.id === a.dir.id);
+  return e && { variants: e.variants as number, open: (e.open ?? {}) as VariantApproval['open'], sourceHash: hash, direction: a.dir.version, swept: e.swept as number };
+}
+
 /** One recipe's bundle entry, its sources as written, and variant 0's model (when it builds one). */
 export async function recipeEntry(p: Project, row: AssetRow): Promise<{ entry: RecipeEntry; base: string; finish?: string; model?: ModelResult; module: AssetModule }> {
   await initNodeSvg();
   const a = openAsset(join(p.root, row.path)), b = a.brief, v = recipeVersion(a, row);
-  const base = baseSource(p, a, v.base), finish = v.finish ? foldFinish(p, a, v.finish) : undefined;
-  const hash = sourceHash([base, finish ?? '', sortedJson(b)].join('\n\0\n')), h8 = hash.slice(0, 8);
+  const { base, finish, hash } = recipeSources(p, a, v), h8 = hash.slice(0, 8), vary = varyApproval(a, hash);
   const { module } = await loadBase(a, v.base);
   const entry: RecipeEntry = {
     id: b.id, kind: b.kind, brief: JSON.parse(JSON.stringify(b)), module: `modules/${b.id}.${h8}.js`, ...(finish && { finish: `modules/${b.id}.finish.${h8}.js` }),
     version: v.base, sourceHash: hash, status: statusOf(row.status), can: ['sprites'], params: paramSchema(module.params as Record<string, unknown> | undefined),
+    ...(vary && { vary }),
   };
   let model: ModelResult | undefined;
   if (buildsScene(module, a.dir, b)) {

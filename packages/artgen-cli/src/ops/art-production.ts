@@ -1,17 +1,30 @@
-/** The production operations (W2): briefs, `make`, `status`, `gallery`, `feedback`, `approve`, `roster`, `export`, `restyle`, `import-edit`, `analytics`. Implementations moved here from `cli.ts` and the MCP server. */
+/** The production operations (W2): briefs, `make`, `status`, `gallery`, `feedback`, `sweep` (A3), `approve`, `roster`, `export`, `restyle`, `import-edit`, `analytics`. Implementations moved here from `cli.ts` and the MCP server. */
 import { writeFileSync } from 'node:fs';
-import { IMPORTANCE, type BriefEntry, type Importance } from 'artgen-core';
+import { IMPORTANCE, type BriefEntry, type Importance, type OpenValues } from 'artgen-core';
 import { VERSION } from '../version.ts';
 import { lockedDirection } from '../w1.ts';
 import { addBrief, approve, briefWarnings, exportPacks, feedback, gallery, importEdit, make, pooledAnalytics, projectAnalytics, projectStatus, readBriefs, removeBriefFile, requireLocked, restyle, rosterRecord, rosterRun, writeAssetSheet, type WorkPacket } from '../w2.ts';
-import { idsParam, packetLine, projectPng, sizeKey, statusTable, stepName, text, type Inp } from './art-shared.ts';
+import { assetOf, assetParam, directionParam, idsParam, ledgerParam, packetLine, projectPng, sizeKey, statusTable, stepName, text, type Inp } from './art-shared.ts';
+import { sweepAsset } from '../sweep.ts';
 import { defineOp, p } from './registry.ts';
 
 const ROSTER_SKILL = 'a roster review needs a fresh reviewer subagent; the CLI drives it';
 
+/** `--open` items (`height=0.8..1.2`, `lid=true|false`) as a brief's `vary.open`: a range of numbers, or a list of values (JSON where it parses, else text). */
+export function openValues(items: string[]): Record<string, OpenValues> {
+  const out: Record<string, OpenValues> = {}, val = (x: string) => { try { return JSON.parse(x); } catch { return x; } };
+  for (const it of items) {
+    const m = it.match(/^([A-Za-z_$][\w$]*)=(.+)$/);
+    if (!m) throw new Error(`--open ${it}: give name=min..max or name=a|b`);
+    const r = m[2].match(/^(-?[\d.]+(?:e-?\d+)?)\.\.(-?[\d.]+(?:e-?\d+)?)$/);
+    out[m[1]] = r ? { min: Number(r[1]), max: Number(r[2]) } : m[2].split('|').map(val);
+  }
+  return out;
+}
+
 export const briefAdd = defineOp({
   name: 'brief.add', module: 'art', effect: 'write', summary: 'Add a brief to art/briefs.yaml: the asset to make (id, kind, view, size, states, animations, …).',
-  description: 'Add a brief to art/briefs.yaml (the asset to make: id, kind, view, size, states, directions, animations, swaps, importance, notes), as `artgen brief add` does. Returns the brief and warnings about materials its kind can\'t colour. An effect needs `object`, the drawable thing.',
+  description: 'Add a brief to art/briefs.yaml (the asset to make: id, kind, view, size, states, directions, animations, swaps, importance, notes, and vary: the variants a game may generate), as `artgen brief add` does. Returns the brief and warnings about materials its kind can\'t colour. An effect needs `object`, the drawable thing.',
   params: {
     id: p.str('the asset id', { positional: true, required: true }), kind: p.str('character, creature, prop, tile, effect, …', { required: 'brief add: --kind is required' }),
     view: p.str('topdown or iso (default: the locked direction\'s view)'), size: p.str('a size key or WxH'), states: p.list('string', 'animation states, a,b'), directions: p.num('facings (4 or 8)'),
@@ -22,6 +35,8 @@ export const briefAdd = defineOp({
     rotate: p.oneOf(['rotsprite'] as const, 'make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8', { error: 'rotsprite' }),
     rotate_from: p.str('the facing a rotated asset draws (default e)'),
     rigged: p.bool('a rigged 3D figure (a humanoid built along the 3D body rig; artgen rig exports its skinned .glb)'),
+    vary: p.int('reviewed variants: how many variant numbers (1..n) a game may generate (artgen sweep, then approve)'),
+    open: p.list('string', 'with vary: parameters a game may set, and the values allowed, as name=min..max or name=a|b, height=0.8..1.2,lid=true|false'),
     break_contract: p.bool('allow changing an exported animation\'s contract'),
   },
   run(i: Inp, ctx) {
@@ -38,7 +53,9 @@ export const briefAdd = defineOp({
       ...(i.object && { object: i.object }), ...(i.body && { body: i.body as BriefEntry['body'] }), ...(i.gates && { gates: i.gates as BriefEntry['gates'] }),
       ...(i.rotate && { rotate: i.rotate as BriefEntry['rotate'] }), ...(i.rotate_from && { rotateFrom: i.rotate_from }),
       ...(i.rigged && { rigged: true }),
+      ...(i.vary !== undefined && { vary: { variants: i.vary, ...(i.open && { open: openValues(i.open as string[]) }) } }),
     };
+    if (i.open && i.vary === undefined) throw new Error('brief add: --open needs --vary <n>');
     for (const d of (i.durations as string[] | undefined) ?? []) {
       const [s, ms] = d.split('='), a = b.anims?.[s];
       if (!a || !ms) throw new Error(`--durations ${d}: give state=ms/ms/… for a state in --anims`);
@@ -52,7 +69,7 @@ export const briefAdd = defineOp({
   },
   cli: {
     usage: [
-      '       artgen brief add <id> --kind k [--view v] [--size key|WxH] [--states a,b] [--directions n] [--anims walk:4] [--durations attack=80/80/200/80] [--variants n] [--swaps red:cloth=accent] [--importance t] [--priority n] [--height metres] [--body quadruped|serpent|flyer|large] [--object "ice lance"] [--gates shape,placeholder] [--rotate rotsprite [--rotate-from e]] [--rigged] [--notes "..."] [--break-contract]',
+      '       artgen brief add <id> --kind k [--view v] [--size key|WxH] [--states a,b] [--directions n] [--anims walk:4] [--durations attack=80/80/200/80] [--variants n] [--swaps red:cloth=accent] [--importance t] [--priority n] [--height metres] [--body quadruped|serpent|flyer|large] [--object "ice lance"] [--gates shape,placeholder] [--rotate rotsprite [--rotate-from e]] [--rigged] [--vary n [--open name=min..max,name=a|b]] [--notes "..."] [--break-contract]',
     ],
     text: r => `brief ${r.brief.id} (${r.brief.kind}) in art/briefs.yaml — ${r.count} briefs${r.warnings.map((w: string) => `\n  warning: ${w}`).join('')}\nnext: artgen make ${r.brief.id}`,
   },
@@ -194,9 +211,30 @@ export const feedbackOp = defineOp({
   mcp: {}, python: {},
 });
 
+export const sweepOp = defineOp({
+  name: 'sweep', module: 'art', effect: 'render', summary: 'Generate and check every variant a brief\'s vary block allows, with a contact sheet; exit 1 if any fails (A3).',
+  description: 'Reviewed variants (A3): generate every variant number 1..vary.variants of the asset (all up to 256, a spread sample above unless all), and each open parameter\'s lowest, middle and highest value on a few of them; run the sprite gate on each, and the mesh and skin checks when the recipe builds a model; report each failure with its variant number and parameter values; draw a contact sheet of sample variants, always with the ones nearest each parameter\'s extremes. Logged in the ledger for a project\'s asset. artgen approve then records the approval of the set, if the sweep passed.',
+  params: {
+    asset: assetParam(), sample: p.int('variants on the contact sheet (default 16)'), sheet: p.str('the contact sheet PNG (default art/sheets/sweep-<id>.png)', { mcp: false }),
+    all: p.bool('generate every variant even above 256'), direction: directionParam(), ledger: ledgerParam(),
+  },
+  run: (i: Inp, ctx) => sweepAsset(assetOf(ctx, i), { sample: i.sample, sheet: i.sheet, all: i.all === true, ...(i.ledger && { log: true }) }),
+  cli: {
+    usage: '       artgen sweep <asset> [--sample 16] [--sheet out.png] [--all]   check every variant the brief\'s vary allows (exit 1 on a failure)',
+    text: r => [
+      `${r.asset} ${r.version}: swept ${r.swept}${r.sampled ? ` of ${r.variants}` : ''} variants${Object.keys(r.open).length ? ` and open ${Object.keys(r.open).join(', ')}` : ''} (${r.runs} runs, ${r.model ? 'sprites and model' : 'sprites'}) in ${(r.ms / 1000).toFixed(1)} s: ${r.pass ? 'all pass' : `${r.failures.length} fail`}`,
+      ...r.failures.slice(0, 20).map((f: any) => `  FAIL variant ${f.variant}${f.params ? ` ${JSON.stringify(f.params)}` : ''} ${JSON.stringify(f.values)}: ${f.failures.map((x: any) => `${x.what} ${x.id}${x.detail ? ` (${x.detail})` : ''}`).join('; ')}`),
+      `  sheet: ${r.sheet} (${r.shown.join(', ')})`,
+      r.pass ? `next: show the user the sheet; on their word, artgen approve ${r.asset}` : 'next: fix the recipe or narrow vary, then sweep again',
+    ].join('\n'),
+    exit: r => (r.pass ? 0 : 1),
+  },
+  mcp: {}, python: {},
+});
+
 export const approveOp = defineOp({
   name: 'approve', module: 'art', effect: 'write', summary: 'Record the user\'s approval of a final asset (a passing gate and a review sheet are needed).',
-  description: 'Record the USER\'s approval of a final asset (approval is the user\'s call, never the agent\'s). Call only after the user said so in this conversation; user_approved must be true and note should quote them. Needs a passing gate and a review sheet of the final (R6).',
+  description: 'Record the USER\'s approval of a final asset (approval is the user\'s call, never the agent\'s). Call only after the user said so in this conversation; user_approved must be true and note should quote them. Needs a passing gate and a review sheet of the final (R6). When the brief has vary (A3), it also approves the variants, which needs a passing artgen sweep of the recipe as it is now; on an asset already approved it approves only the variants.',
   params: {
     id: p.str('the brief id', { positional: true, required: true }), note: p.str('the user\'s words'),
     user_approved: p.bool('true only when the user explicitly approved this asset', { required: true, cli: false }),
@@ -208,7 +246,12 @@ export const approveOp = defineOp({
   },
   cli: {
     usage: '       artgen approve <id> [--note "..."] [--via pr]   user approval (a passing gate and a review sheet)',
-    text: e => { const warn = (e.warnings as string[] | undefined) ?? []; return `approved ${e.asset} ${e.version} (direction v${e.direction?.version})${warn.length ? `\nnote for the user: ${warn.join('; ')}` : ''}`; },
+    text: e => {
+      const warn = (e.warnings as string[] | undefined) ?? [], v = (e.type === 'vary' ? e : e.vary) as Record<string, any> | undefined;
+      const varyLine = v ? `variants 1–${v.variants} of ${e.asset} ${v.version} approved${Object.keys(v.open ?? {}).length ? `, open: ${Object.keys(v.open).join(', ')}` : ''} (swept ${v.swept}); export --recipes writes the approval into the bundle` : '';
+      if (e.type === 'vary') return varyLine;
+      return `approved ${e.asset} ${e.version} (direction v${e.direction?.version})${v ? `\n${varyLine}` : ''}${warn.length ? `\nnote for the user: ${warn.join('; ')}` : ''}`;
+    },
   },
   mcp: {}, python: {},
 });

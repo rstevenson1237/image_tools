@@ -167,8 +167,8 @@ export interface VersionRender {
   stale?: string[];
 }
 
-/** Render one version (a finish renders its bound base first). */
-export async function renderVersion(a: AssetDir, version: string, opts: { variant?: number; stages?: Map<string, Grid>; onScene?: (cell: string, scene: unknown) => void } = {}): Promise<VersionRender> {
+/** Render one version (a finish renders its bound base first), at a variant and with parameter overrides when given. */
+export async function renderVersion(a: AssetDir, version: string, opts: { variant?: number; params?: Record<string, unknown>; stages?: Map<string, Grid>; onScene?: (cell: string, scene: unknown) => void } = {}): Promise<VersionRender> {
   await initNodeSvg();
   const v = parseVersion(version);
   if (!v) throw new Error(`bad version ${version}`);
@@ -176,16 +176,16 @@ export async function renderVersion(a: AssetDir, version: string, opts: { varian
   if (!existsSync(file)) throw new Error(`${file} does not exist`);
   const source = readFileSync(file, 'utf8');
   let render: RenderResult, base: string | undefined, patches: PatchRecord[] | undefined, stale: string[] | undefined, src = source;
-  if (v.kind === 'base') render = renderAsset(await load<AssetModule>(file), { dir: a.dir, brief: a.brief, variant: opts.variant, stages: opts.stages, onScene: opts.onScene });
+  if (v.kind === 'base') render = renderAsset(await load<AssetModule>(file), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene });
   else {
     const fin = await load<FinishModule>(file);
     base = fin.base;
     if (!parseVersion(base ?? '')) throw new Error(`${file}: export const base = 'base.vN' is required`);
-    const baseRender = renderAsset(await load<AssetModule>(join(a.path, `${base}.js`)), { dir: a.dir, brief: a.brief, variant: opts.variant, stages: opts.stages, onScene: opts.onScene });
+    const baseRender = renderAsset(await load<AssetModule>(join(a.path, `${base}.js`)), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene });
     const f = applyFinish(baseRender, fin, a.dir);
     render = f.render; patches = f.patches;
     const snap = join(a.path, `${v.name}.snapshot.json`);
-    if (existsSync(snap) && !opts.variant) stale = finishStale(JSON.parse(readFileSync(snap, 'utf8')), patches);
+    if (existsSync(snap) && !opts.variant && !opts.params) stale = finishStale(JSON.parse(readFileSync(snap, 'utf8')), patches);
     src = sourceOf(a, base) + '\n' + source;
   }
   const s = strip(render), grid = reviewGrid(render, a.dir);

@@ -29,6 +29,7 @@ import { RUNTIME_VERSION } from 'artgen-runtime';
 import { appendLedger, readGrid, writeGrid } from './node.ts';
 import { vendorRuntime, type VendorResult } from './runtime.ts';
 import { exportModels, exportRecipes, modelsTs, packsOnDisk, type ModelsExport, type RecipesExport } from './recipes.ts';
+import { approveVary, sweepHolds } from './sweep.ts';
 import { projectConfig, readJson, writeJson, type Project } from './project.ts';
 import { findTemplate, newFinish, type TemplateRef } from './templates.ts';
 import { directionVersion, lockedDirection } from './w1.ts';
@@ -432,11 +433,18 @@ export async function feedback(p: Project, id: string, o: { route: 'base' | 'fin
   return { opens, next: (await passState(openAsset(assetPathOf(p, b)))).next, iterations };
 }
 
-/** Approve a finished asset (R6: needs a passing gate on the final and a review sheet of it; D10: user only). */
+/**
+ * Approve a finished asset (R6: needs a passing gate on the final and a review sheet of it; D10: user only). When the brief
+ * has `vary` (A3) the variants are approved with it, which needs a passing sweep; an asset already approved gets only its
+ * variants approved.
+ */
 export async function approve(p: Project, id: string, note = '', via?: string): Promise<LedgerEntry> {
   const b = readBriefs(p).find(x => x.id === id);
   if (!b) throw new Error(`no brief ${id}`);
   const dir = requireLocked(p), row = await assetRow(p, b);
+  // A3: an approved asset whose brief has `vary` gets its variants approved (needs a passing sweep of the recipe as it is)
+  if (b.vary && (row.status === 'approved' || row.status === 'exported')) return approveVary(openAsset(assetPathOf(p, b)), { note, via });
+  if (b.vary) await sweepHolds(openAsset(assetPathOf(p, b)));
   if (row.status !== 'final') throw new Error(`${id} is ${row.status}: only a final asset can be approved${row.status === 'stale' ? ' (run restyle first)' : ''}`);
   const a = openAsset(assetPathOf(p, b)), r = await renderVersion(a, row.final!);
   if (!r.report.pass) throw new Error(`${id} ${row.final}: the gate fails (${r.report.checks.filter(c => c.status === 'fail').map(c => c.id).join(', ')}) — give feedback instead (R6)`);
@@ -454,7 +462,8 @@ export async function approve(p: Project, id: string, note = '', via?: string): 
   const stages = [...ledgerFor(a)].reverse().find(x => x.type === 'score' && !x.blind && x.version === row.final)?.stages;
   const e = { type: 'approve' as const, asset: id, version: row.final, sourceHash: finalHash(a, row.final!), outputHash: r.strip.hash(), ...(stages && typeof stages === 'object' ? { stages: stages as object } : {}), sheet: existsSync(kept) ? relative(p.art, kept).split('\\').join('/') : sheet, direction: { id: dir.id, version: dir.version }, note, ...(warnings.length && { warnings }), by: 'user' as const, ...(via && { via }) };
   appendLedger(ledgerFile(p), e);
-  return { ts: new Date().toISOString(), ...e };
+  const vary = b.vary ? await approveVary(openAsset(assetPathOf(p, b)), { note, via }) : undefined;
+  return { ts: new Date().toISOString(), ...e, ...(vary && { vary }) };
 }
 
 /**

@@ -11,17 +11,26 @@ import { buildRigged, riggedChecks, riggedGlb, type RiggedModel } from 'artgen-s
 import type { Scene3D } from 'artgen-scene/t2/scene3d.ts';
 import { directionHash, modelDefaults, requestKey } from './key.ts';
 import type { GenerateRequest, LoadedRecipe, ModelOptions, ModelResult } from './types.ts';
+import { enforce } from './vary.ts';
 import { now } from './version.ts';
 
 /** A model and what it was built from: the result, and for the command line the scene, the first level and the rigged model. */
 export interface ModelBuild { result: ModelResult; scene: Scene3D; cell: string; mesh: MeshResult; rigged?: RiggedModel }
 
-/** Generate a model: the `.glb` bytes, what they carry, the checks and the cache key. Takes from 40 ms to about a second. */
+/**
+ * Generate a model: the `.glb` bytes, what they carry, the checks and the cache key. Takes from 40 ms to about a second.
+ * A request beyond the entry's variant approval is refused (§6.4), unless `options.unreviewed`.
+ */
 export function generateModel(recipe: LoadedRecipe, direction: Direction, request: GenerateRequest = {}, options: ModelOptions = {}): ModelResult {
+  enforce(recipe.entry, direction, request, options.unreviewed);
   return modelBuild(recipe, direction, request, options).result;
 }
 
-/** `generateModel`, keeping what the command line also writes (the turntable, the clip strip). `label` names the recipe in errors. */
+/**
+ * `generateModel`, keeping what the command line also writes (the turntable, the clip strip). `label` names the recipe in
+ * errors. It does not enforce the variant approval: the command line's `mesh`, `rig` and `sweep` work on recipes before
+ * anyone approved them.
+ */
 export function modelBuild(recipe: LoadedRecipe, direction: Direction, request: GenerateRequest = {}, options: ModelOptions = {}, label?: string): ModelBuild {
   const brief = recipe.entry.brief, id = recipe.entry.id, t0 = now();
   const { scene, form, cell } = modelScene(recipe.module, direction, brief, request, { form: options.form, cell: options.cell, label });

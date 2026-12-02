@@ -39,7 +39,7 @@ export type MeshLook = 'pbr' | 'baked';
 /** A check on a generated model. */
 export interface Check { id: string; status: 'pass' | 'fail' | 'flag' | 'skip'; detail: string }
 
-/** The approval of a counted set of variants. Absent until A3 writes it. */
+/** The approval of a counted set of variants (`artgen sweep`, then `artgen approve`). Without it only variant 0 with no overrides may be generated. */
 export interface VariantApproval {
   variants: number;
   open: Record<string, { min: number; max: number } | unknown[]>;
@@ -91,6 +91,8 @@ export interface ModelOptions {
   form?: ModelForm;
   cell?: string;
   scale?: number;
+  /** Development only: a request beyond the variant approval warns on the console instead of throwing. A release build must not set it. */
+  unreviewed?: boolean;
 }
 
 export interface ModelResult {
@@ -108,7 +110,11 @@ export interface ModelResult {
   ms: { scene: number; build: number; encode: number };
 }
 
-export interface SpritesOptions { normals?: boolean }
+export interface SpritesOptions {
+  normals?: boolean;
+  /** Development only: a request beyond the variant approval warns on the console instead of throwing. A release build must not set it. */
+  unreviewed?: boolean;
+}
 
 export interface SpritesResult {
   /** A pack holding this one asset, as `createPack` in `artgen-runtime` takes it. */
@@ -118,7 +124,12 @@ export interface SpritesResult {
   key: string;
 }
 
+/**
+ * Generate a model. Refused (an error naming the asset, the request and the limit) unless the request is variant 0 with no
+ * overrides, or inside the entry's `vary` approval: variants 1 to `variants`, overrides of `open` parameters only.
+ */
 export declare function generateModel(recipe: LoadedRecipe, direction: Direction, request?: GenerateRequest, options?: ModelOptions): ModelResult;
+/** Generate sprites: one asset's pack. Refused as `generateModel` is beyond the variant approval. */
 export declare function generateSprites(recipe: LoadedRecipe, direction: Direction, request?: GenerateRequest, options?: SpritesOptions): SpritesResult;
 /** The cache key for a request. Needs only the bundle's data, not the loaded module. */
 export declare function requestKey(entry: RecipeEntry, directionHash: string, what: 'model' | 'sprites', request?: GenerateRequest, options?: object): string;
