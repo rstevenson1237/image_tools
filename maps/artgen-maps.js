@@ -339,8 +339,8 @@ function newMap(id2, preset = "regional", over = {}) {
 }
 var isNum = (v) => typeof v === "number" && Number.isFinite(v);
 var nums = (v) => Array.isArray(v) && v.every(isNum);
-function originError(entry, at4, e) {
-  const v = entry?.origin;
+function originError(entry2, at4, e) {
+  const v = entry2?.origin;
   if (v !== void 0 && (typeof v !== "string" || !v)) e.push(`${at4}.origin: a non-empty string`);
 }
 function shapeErrors(s, at4) {
@@ -1558,9 +1558,9 @@ function textBox(text2, cx, baseline, size2, o = {}) {
   const w = text2.length * (size2 * (o.bold ? 0.62 : 0.56) + (o.spacing ?? 0)), h = size2 * 1.15;
   return { x: cx - w / 2, y: baseline - size2 * 0.82, w, h };
 }
-function placeLabels(labels, obstacles, bounds, gap = 0) {
+function placeLabels(labels, obstacles, bounds2, gap = 0) {
   const taken = obstacles.slice(), out = [];
-  const inside = (b) => !bounds || b.x >= bounds.x - 1e-6 && b.y >= bounds.y - 1e-6 && b.x + b.w <= bounds.x + bounds.w + 1e-6 && b.y + b.h <= bounds.y + bounds.h + 1e-6;
+  const inside = (b) => !bounds2 || b.x >= bounds2.x - 1e-6 && b.y >= bounds2.y - 1e-6 && b.x + b.w <= bounds2.x + bounds2.w + 1e-6 && b.y + b.h <= bounds2.y + bounds2.h + 1e-6;
   const free = (b) => inside(b) && !taken.some((t) => overlaps(b, t, gap));
   for (const l of labels) {
     const at4 = (dx, dy) => ({ ...l.box, x: l.box.x + dx, y: l.box.y + dy });
@@ -1858,8 +1858,8 @@ function feetIn(unit) {
 function ground(spec, f) {
   const { res, w, h } = f, top = spec.topo.maxElevation, step = spec.topo.interval, per = spec.scale.perCell;
   const rnd = (v) => roundTo(v, RULES.position);
-  const length = (map) => {
-    const m = rnd(map);
+  const length = (map2) => {
+    const m = rnd(map2);
     return { map: m, scale: rnd(m * per) };
   };
   const pt3 = (x, y) => [rnd(x), rnd(y)];
@@ -2495,8 +2495,8 @@ function hrefError(v) {
   if (v.startsWith("//")) return "a full http(s):// address, not one starting //";
   return null;
 }
-function originError2(entry, at4, e) {
-  const v = entry?.origin;
+function originError2(entry2, at4, e) {
+  const v = entry2?.origin;
   if (v !== void 0 && (typeof v !== "string" || !v)) e.push(`${at4}.origin: a non-empty string`);
 }
 function enclosureErrors(m, ids) {
@@ -3819,17 +3819,17 @@ var Router = class {
       const parts = s.split(","), c = [+parts[0], +parts[1]], d = parts[2], run2 = +parts[3];
       if (goals.has(key(c))) {
         const cells = [];
-        let entry = null;
+        let entry2 = null;
         for (let x = s; x; ) {
           const q = x.split(",");
           cells.push([+q[0], +q[1]]);
           const j = jumps.get(x);
           if (j) cells.push(j[1], j[0]);
           const link2 = back.get(x);
-          if (link2[0] === null) entry = link2[1];
+          if (link2[0] === null) entry2 = link2[1];
           x = link2[0];
         }
-        return [cells.reverse(), entry, goals.get(key(c))];
+        return [cells.reverse(), entry2, goals.get(key(c))];
       }
       for (const [nd, [dx, dy]] of Object.entries(STEPS)) {
         const n = [c[0] + dx, c[1] + dy];
@@ -3875,12 +3875,12 @@ function detours(routes, rooms, limit) {
   }).filter(([, x]) => x > limit);
 }
 function plan(rooms, ways, o = {}) {
-  const walls = o.walls ?? /* @__PURE__ */ new Map(), num5 = (c) => {
+  const walls = o.walls ?? /* @__PURE__ */ new Map(), num6 = (c) => {
     const m = c.match(/(\d+)\D*$/);
     return m ? +m[1] : 0;
   };
   const pairs2 = [...new Map(ways.map((w) => {
-    const p2 = [...w].sort((x, y) => num5(x) - num5(y) || (x < y ? -1 : 1));
+    const p2 = [...w].sort((x, y) => num6(x) - num6(y) || (x < y ? -1 : 1));
     return [p2.join("|"), p2];
   })).values()];
   const dist = (p2) => Math.round(Math.hypot(rooms.get(p2[0]).x - rooms.get(p2[1]).x, rooms.get(p2[0]).y - rooms.get(p2[1]).y));
@@ -4604,13 +4604,13 @@ function generateDungeon(spec) {
   if (spec.gen.layout === "dense") return generateDense(spec);
   if (spec.gen.layout === "blocks") return generateBlocks(spec);
   const g = spec.gen, r = rng(spec.seed * 7919 + 13), out = structuredClone(spec);
-  const int2 = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+  const int3 = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
   const placed = [];
   const free = (x, y, w, h) => placed.every((p2) => x >= p2.x + p2.w + g.spacing || p2.x >= x + w + g.spacing || y >= p2.y + p2.h + g.spacing || p2.y >= y + h + g.spacing);
   for (let n = 0; n < g.rooms; n++) {
     const roll = r(), shape2 = roll < g.caves ? "cave" : roll < g.caves + g.round ? r() < 0.5 ? "circle" : "octagon" : "rect";
     for (let tries = 0; tries < 400; tries++) {
-      let w = int2(g.minSize, g.maxSize), h = int2(g.minSize, g.maxSize);
+      let w = int3(g.minSize, g.maxSize), h = int3(g.minSize, g.maxSize);
       if (shape2 === "circle" || shape2 === "octagon") {
         w = h = Math.max(w, 4);
         if (w % 2 === 0) {
@@ -4623,7 +4623,7 @@ function generateDungeon(spec) {
         h = Math.max(h + 1, 4);
       }
       if (w > spec.cols - 2 || h > spec.rows - 2) continue;
-      const x = int2(1, spec.cols - w - 1), y = int2(1, spec.rows - h - 1);
+      const x = int3(1, spec.cols - w - 1), y = int3(1, spec.rows - h - 1);
       if (!free(x, y, w, h)) continue;
       placed.push({ id: "", shape: shape2, x, y, w, h });
       break;
@@ -4710,22 +4710,22 @@ function joinTouching(rooms, r, loops, doors) {
   });
 }
 function generateDense(spec) {
-  const g = spec.gen, r = rng(spec.seed * 7919 + 17), out = structuredClone(spec), int2 = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+  const g = spec.gen, r = rng(spec.seed * 7919 + 17), out = structuredClone(spec), int3 = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
   const placed = [], target = (g.density ?? 0.5) * spec.cols * spec.rows;
   const fits = (x, y, w, h) => x >= 1 && y >= 1 && x + w <= spec.cols - 1 && y + h <= spec.rows - 1 && placed.every((p2) => x >= p2.x + p2.w || p2.x >= x + w || y >= p2.y + p2.h || p2.y >= y + h);
   const touch = (x, y, w, h) => placed.reduce((n, p2) => {
     const vx = Math.min(x + w, p2.x + p2.w) - Math.max(x, p2.x), vy = Math.min(y + h, p2.y + p2.h) - Math.max(y, p2.y);
     return n + ((x === p2.x + p2.w || p2.x === x + w) && vy > 0 ? vy : 0) + ((y === p2.y + p2.h || p2.y === y + h) && vx > 0 ? vx : 0);
   }, 0);
-  const w0 = int2(g.minSize, g.maxSize), h0 = int2(g.minSize, g.maxSize);
+  const w0 = int3(g.minSize, g.maxSize), h0 = int3(g.minSize, g.maxSize);
   if (w0 <= spec.cols - 2 && h0 <= spec.rows - 2) placed.push({ id: "", shape: "rect", x: Math.floor((spec.cols - w0) / 2), y: Math.floor((spec.rows - h0) / 2), w: w0, h: h0 });
   for (let tries = 0; placed.length && placed.length < g.rooms && tries < g.rooms * 60; tries++) {
     if (placed.reduce((n, p2) => n + p2.w * p2.h, 0) >= target) break;
     let best = null, bestScore = -1;
     for (let k = 0; k < 8; k++) {
-      const p2 = placed[Math.floor(r() * placed.length)], w = int2(g.minSize, g.maxSize), h = int2(g.minSize, g.maxSize), side2 = Math.floor(r() * 4);
-      const x = side2 === 1 ? p2.x + p2.w : side2 === 3 ? p2.x - w : int2(p2.x - w + 2, p2.x + p2.w - 2);
-      const y = side2 === 2 ? p2.y + p2.h : side2 === 0 ? p2.y - h : int2(p2.y - h + 2, p2.y + p2.h - 2);
+      const p2 = placed[Math.floor(r() * placed.length)], w = int3(g.minSize, g.maxSize), h = int3(g.minSize, g.maxSize), side2 = Math.floor(r() * 4);
+      const x = side2 === 1 ? p2.x + p2.w : side2 === 3 ? p2.x - w : int3(p2.x - w + 2, p2.x + p2.w - 2);
+      const y = side2 === 2 ? p2.y + p2.h : side2 === 0 ? p2.y - h : int3(p2.y - h + 2, p2.y + p2.h - 2);
       if (!fits(x, y, w, h)) continue;
       const score = touch(x, y, w, h) + r() * 0.5;
       if (score > bestScore) {
@@ -4748,13 +4748,13 @@ function edgeRoom(spec, rooms) {
   return rooms.reduce((m, p2) => gap(p2) < gap(m) ? p2 : m);
 }
 function generateBlocks(spec) {
-  const g = spec.gen, r = rng(spec.seed * 7919 + 19), int2 = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+  const g = spec.gen, r = rng(spec.seed * 7919 + 19), int3 = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
   const n = Math.max(1, Math.min(6, Math.round(g.rooms / 5))), side2 = Math.round(Math.sqrt(Math.max(1, g.rooms / n)) * (g.minSize + g.maxSize) / 2);
   const gap = Math.max(2, g.spacing + g.corridorWidth + 1), boxes = [];
   for (let k = 0; k < n; k++) for (let tries = 0; tries < 300; tries++) {
-    const w = Math.min(spec.cols - 4, int2(Math.round(side2 * 0.75), Math.round(side2 * 1.3))), h = Math.min(spec.rows - 4, int2(Math.round(side2 * 0.6), Math.round(side2 * 1.1)));
+    const w = Math.min(spec.cols - 4, int3(Math.round(side2 * 0.75), Math.round(side2 * 1.3))), h = Math.min(spec.rows - 4, int3(Math.round(side2 * 0.6), Math.round(side2 * 1.1)));
     if (w < g.minSize * 2 || h < g.minSize) break;
-    const x = int2(2, spec.cols - w - 2), y = int2(2, spec.rows - h - 2);
+    const x = int3(2, spec.cols - w - 2), y = int3(2, spec.rows - h - 2);
     if (boxes.some((b) => !(x >= b[0] + b[2] + gap || b[0] >= x + w + gap || y >= b[1] + b[3] + gap || b[1] >= y + h + gap))) continue;
     boxes.push([x, y, w, h]);
     break;
@@ -4763,7 +4763,7 @@ function generateBlocks(spec) {
   delete out.connections;
   boxes.sort((a, b) => Math.floor(a[1] / 6) - Math.floor(b[1] / 6) || a[0] - b[0]);
   boxes.forEach(([x, y, w, h], k) => {
-    const id2 = `b${k + 1}`, split = { mode: "bsp", min: g.minSize, seed: int2(1, 1e6) }, roll = r();
+    const id2 = `b${k + 1}`, split = { mode: "bsp", min: g.minSize, seed: int3(1, 1e6) }, roll = r();
     out.blocks.push(roll < g.round / 2 ? { id: id2, shape: "poly", points: hexPoints(x, y, w, h), x, y, w, h, split, doors: g.loops } : roll < g.round ? { id: id2, shape: "octagon", x, y, w, h, split, doors: g.loops } : { id: id2, shape: "rect", x, y, w, h, split, doors: g.loops });
   });
   for (const b of out.blocks) out = applyBlock(out, b.id).spec;
@@ -5026,22 +5026,22 @@ function placeFurniture(items, fr, place2, side2, pad, covers) {
 }
 
 // ../artgen-mapgen/src/dungeon/underlay.ts
-function underlayWindow(spec, map) {
+function underlayWindow(spec, map2) {
   const u = spec.underlay;
   if (!u) return null;
   const x0 = Math.max(0, u.origin[0]), y0 = Math.max(0, u.origin[1]);
-  const x1 = Math.min(map.cols, u.origin[0] + spec.cols * u.scale), y1 = Math.min(map.rows, u.origin[1] + spec.rows * u.scale);
+  const x1 = Math.min(map2.cols, u.origin[0] + spec.cols * u.scale), y1 = Math.min(map2.rows, u.origin[1] + spec.rows * u.scale);
   return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
-function underlaySvg(spec, map, k, field, theme) {
-  const u = spec.underlay, win = underlayWindow(spec, map);
+function underlaySvg(spec, map2, k, field, theme) {
+  const u = spec.underlay, win = underlayWindow(spec, map2);
   if (!u || !win) return "";
   const ppu = k / u.scale;
-  const svg = renderMapSvg(map, {
+  const svg = renderMapSvg(map2, {
     theme: theme ?? u.theme ?? "color",
     ppu,
     crop: win,
-    field: field ?? generateMap(map),
+    field: field ?? generateMap(map2),
     layers: { legend: false, scale: false, compass: false, title: false, grid: false, labels: false, symbols: false }
   });
   const x = (win[0] - u.origin[0]) / u.scale * k, y = (win[1] - u.origin[1]) / u.scale * k;
@@ -9933,7 +9933,7 @@ function generateInterior(spec, b, o = {}) {
   const W3 = b.w * f, H = b.h * f, outline2 = planOutline(spec, b), stories = Math.max(1, o.stories ?? b.stories ?? R2.stories);
   const roundish = b.shape === "circle" || b.shape === "octagon";
   const levels = [...R2.cellar && W3 * H >= 30 ? [-1] : [], ...Array.from({ length: stories }, (_, i) => i)];
-  const front = frontSide(spec, b), entry = doorOn(outline2, front, W3, H);
+  const front = frontSide(spec, b), entry2 = doorOn(outline2, front, W3, H);
   const back = W3 * H > 60 && rand() < 0.5 ? doorOn(outline2, { n: "s", s: "n", e: "w", w: "e" }[front], W3, H) : null;
   const spiral = roundish || b.kind === "tower" || b.kind === "keep" || b.kind === "gatehouse";
   const sw = spiral ? FIXTURES["spiral-stairs"].ft[0] / per : FIXTURES.stairs.ft[0] / per, sd = spiral ? sw : FIXTURES.stairs.ft[1] / per;
@@ -9944,7 +9944,7 @@ function generateInterior(spec, b, o = {}) {
       const x = spiral ? W3 * cx : cx < 0.5 ? 0.15 + sw / 2 : W3 - 0.15 - sw / 2, y = spiral ? H * cy : cy < 0.5 ? 0.15 + sd / 2 : H - 0.15 - sd / 2;
       cands.push({ x: r2(x), y: r2(y), angle: 0 });
     }
-    cands.sort((p2, q) => Math.hypot(q.x - entry[0], q.y - entry[1]) - Math.hypot(p2.x - entry[0], p2.y - entry[1]));
+    cands.sort((p2, q) => Math.hypot(q.x - entry2[0], q.y - entry2[1]) - Math.hypot(p2.x - entry2[0], p2.y - entry2[1]));
     stair = cands.find((c) => {
       const bx = boxOf(c, sw, sd, 0);
       return [[bx.x, bx.y], [bx.x + bx.w, bx.y], [bx.x, bx.y + bx.h], [bx.x + bx.w, bx.y + bx.h]].every(([px, py]) => inPolygon(outline2, px, py));
@@ -9956,8 +9956,8 @@ function generateInterior(spec, b, o = {}) {
     const single = !!R2.single || roles.length === 1 || level2 < 0;
     const { rooms, connections } = splitFloor(spec, b, level2, Math.max(2, R2.min - (level2 > 0 ? 0.5 : 0)), single, rand);
     const fl2 = { level: level2, rooms, connections, origin: ORIGIN };
-    if (level2 === 0) fl2.doors = [{ at: entry }, ...back ? [{ at: back }] : []];
-    fl2.windows = level2 < 0 ? [] : windowsFor(outline2, level2 === 0 ? [{ x: entry[0], y: entry[1] }, ...back ? [{ x: back[0], y: back[1] }] : []] : [], b.kind);
+    if (level2 === 0) fl2.doors = [{ at: entry2 }, ...back ? [{ at: back }] : []];
+    fl2.windows = level2 < 0 ? [] : windowsFor(outline2, level2 === 0 ? [{ x: entry2[0], y: entry2[1] }, ...back ? [{ x: back[0], y: back[1] }] : []] : [], b.kind);
     if (!fl2.windows.length) delete fl2.windows;
     const lay = layoutFloor(spec, b, fl2);
     const pl = { fixtures: [], boxes: [], keepOut: [...lay.inner, ...lay.doors].map((d) => ({ x: d.x, y: d.y })) };
@@ -10537,10 +10537,10 @@ function generateSettlement(spec, ctx = {}) {
   return parseSettlement(s);
 }
 var feetIn2 = (unit) => ({ ft: 1, yd: 3, m: 3.28084, mi: 5280, km: 3280.84 })[unit] ?? 1;
-function settlementFromMap(spec, mapPath, map, field, origin2) {
-  const scale = Math.round(spec.scale.perCell * feetIn2(spec.scale.unit) / (map.scale.perCell * feetIn2(map.scale.unit)) * 1e4) / 1e4;
+function settlementFromMap(spec, mapPath, map2, field, origin2) {
+  const scale = Math.round(spec.scale.perCell * feetIn2(spec.scale.unit) / (map2.scale.perCell * feetIn2(map2.scale.unit)) * 1e4) / 1e4;
   const s = { ...spec, underlay: { map: mapPath, origin: origin2, scale } };
-  return generateSettlement(s, { map, field });
+  return generateSettlement(s, { map: map2, field });
 }
 
 // ../artgen-mapgen/src/settlement/lint.ts
@@ -12934,12 +12934,12 @@ var wasm;
 var heap = new Array(128).fill(void 0);
 heap.push(void 0, null, true, false);
 var heap_next = heap.length;
-function addHeapObject(obj2) {
+function addHeapObject(obj3) {
   if (heap_next === heap.length)
     heap.push(heap.length + 1);
   const idx = heap_next;
   heap_next = heap[idx];
-  heap[idx] = obj2;
+  heap[idx] = obj3;
   return idx;
 }
 function getObject(idx) {
@@ -13047,10 +13047,10 @@ var BBoxFinalization = typeof FinalizationRegistry === "undefined" ? { register:
 var BBox = class _BBox {
   static __wrap(ptr) {
     ptr = ptr >>> 0;
-    const obj2 = Object.create(_BBox.prototype);
-    obj2.__wbg_ptr = ptr;
-    BBoxFinalization.register(obj2, obj2.__wbg_ptr, obj2);
-    return obj2;
+    const obj3 = Object.create(_BBox.prototype);
+    obj3.__wbg_ptr = ptr;
+    BBoxFinalization.register(obj3, obj3.__wbg_ptr, obj3);
+    return obj3;
   }
   __destroy_into_raw() {
     const ptr = this.__wbg_ptr;
@@ -13121,10 +13121,10 @@ var RenderedImageFinalization = typeof FinalizationRegistry === "undefined" ? { 
 var RenderedImage = class _RenderedImage {
   static __wrap(ptr) {
     ptr = ptr >>> 0;
-    const obj2 = Object.create(_RenderedImage.prototype);
-    obj2.__wbg_ptr = ptr;
-    RenderedImageFinalization.register(obj2, obj2.__wbg_ptr, obj2);
-    return obj2;
+    const obj3 = Object.create(_RenderedImage.prototype);
+    obj3.__wbg_ptr = ptr;
+    RenderedImageFinalization.register(obj3, obj3.__wbg_ptr, obj3);
+    return obj3;
   }
   __destroy_into_raw() {
     const ptr = this.__wbg_ptr;
@@ -13418,8 +13418,8 @@ function __wbg_get_imports() {
     return ret;
   };
   imports.wbg.__wbindgen_string_get = function(arg0, arg1) {
-    const obj2 = getObject(arg1);
-    const ret = typeof obj2 === "string" ? obj2 : void 0;
+    const obj3 = getObject(arg1);
+    const ret = typeof obj3 === "string" ? obj3 : void 0;
     var ptr1 = isLikeNone(ret) ? 0 : passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     var len1 = WASM_VECTOR_LEN;
     getInt32Memory0()[arg0 / 4 + 1] = len1;
@@ -14177,29 +14177,29 @@ ${p2.map((x) => `${pad} <property${attrs({ name: x.name, type: x.type === "strin
 ${pad}</properties>
 `;
 }
-function tmx(map) {
+function tmx(map2) {
   const head = attrs({
-    version: map.version,
-    tiledversion: map.tiledversion,
-    orientation: map.orientation,
-    renderorder: map.renderorder,
-    width: map.width,
-    height: map.height,
-    tilewidth: map.tilewidth,
-    tileheight: map.tileheight,
+    version: map2.version,
+    tiledversion: map2.tiledversion,
+    orientation: map2.orientation,
+    renderorder: map2.renderorder,
+    width: map2.width,
+    height: map2.height,
+    tilewidth: map2.tilewidth,
+    tileheight: map2.tileheight,
     infinite: 0,
-    hexsidelength: map.hexsidelength,
-    staggeraxis: map.staggeraxis,
-    staggerindex: map.staggerindex,
-    nextlayerid: map.nextlayerid,
-    nextobjectid: map.nextobjectid
+    hexsidelength: map2.hexsidelength,
+    staggeraxis: map2.staggeraxis,
+    staggerindex: map2.staggerindex,
+    nextlayerid: map2.nextlayerid,
+    nextobjectid: map2.nextobjectid
   });
   let s = `<?xml version="1.0" encoding="UTF-8"?>
 <map${head}>
-${propsXml(map.properties, " ")}`;
-  for (const t of map.tilesets) s += ` <tileset firstgid="${t.firstgid}" source="${esc2(t.source)}"/>
+${propsXml(map2.properties, " ")}`;
+  for (const t of map2.tilesets) s += ` <tileset firstgid="${t.firstgid}" source="${esc2(t.source)}"/>
 `;
-  for (const l of map.layers) {
+  for (const l of map2.layers) {
     if (l.type === "tilelayer") {
       const rows2 = [];
       for (let y = 0; y < l.height; y++) rows2.push(l.data.slice(y * l.width, (y + 1) * l.width).join(","));
@@ -14640,9 +14640,9 @@ function exportTilemap(g, o = {}) {
   const files = [{ name: image, data: encodePNG(sheet.image) }, { name: `${stem}-preview.png`, data: encodePNG(previewTiles(g, sheet, tiles, "#1e1e24")) }];
   if (to.includes("tiled")) {
     const tsFile = `${stem}.${o.xml ? "tsx" : "tsj"}`;
-    const map = tiledMap(g, sheet, { orientation, tilesetFile: tsFile, image, tiles, properties: { generator: "artgen", view, ...o.properties } });
+    const map2 = tiledMap(g, sheet, { orientation, tilesetFile: tsFile, image, tiles, properties: { generator: "artgen", view, ...o.properties } });
     const ts = tiledTileset(g, sheet, { image });
-    files.push({ name: `${stem}.${o.xml ? "tmx" : "tmj"}`, data: o.xml ? tmx(map) : json(map) }, { name: tsFile, data: o.xml ? tsx(ts) : json(ts) });
+    files.push({ name: `${stem}.${o.xml ? "tmx" : "tmj"}`, data: o.xml ? tmx(map2) : json(map2) }, { name: tsFile, data: o.xml ? tsx(ts) : json(ts) });
   }
   if (to.includes("ldtk")) files.push({ name: `${stem}.ldtk`, data: json(ldtkProject(g, sheet, { image, tiles })) });
   return { files, sheet, tiles, orientation, view, checks, counts: classCounts(g) };
@@ -15962,6 +15962,64 @@ function poolMarkdown(r, title = "artgen pooled metrics") {
   ].join("\n");
 }
 
+// ../artgen-workflow/src/recipes.ts
+var RECIPE_BUNDLE_FORMAT = 1;
+var num4 = (description, o = {}) => ({ type: "number", description, ...o });
+var int2 = (description, o = {}) => ({ type: "integer", description, ...o });
+var str3 = (description, o = {}) => ({ type: "string", description, ...o });
+var arr2 = (description, items, o = {}) => ({ type: "array", description, items, ...o });
+var obj2 = (description, properties, required = [], o = {}) => ({ type: "object", description, properties, ...required.length && { required }, additionalProperties: false, ...o });
+var map = (description, values) => ({ type: "object", description, additionalProperties: values });
+var hex16 = (description) => str3(description, { pattern: "^[0-9a-f]{16}$" });
+var bounds = arr2("min x, y, z, then max x, y, z, in metres in glTF's frame (y up)", { type: "number" }, { minItems: 6, maxItems: 6 });
+var clips = map("a clip per state of the brief: its length in seconds and whether it loops", obj2("a clip", { duration: num4("seconds", { minimum: 0 }), loop: { type: "boolean", description: "whether it loops" } }, ["duration", "loop"]));
+var paramSpec = {
+  description: "a declared parameter (artgen-scene t2/params): a range, a toggle, a choice or a ramp swap",
+  anyOf: [
+    obj2("a number from min to max", { type: { const: "range", description: "" }, min: num4("the least value"), max: num4("the greatest value"), step: num4("values are min plus a whole number of steps"), default: num4("variant 0's value (default the middle)") }, ["type", "min", "max"]),
+    obj2("true or false", { type: { const: "toggle", description: "" }, default: { type: "boolean", description: "variant 0's value (default false)" }, p: num4("the chance of true when sampled (default 0.5)", { minimum: 0, maximum: 1 }) }, ["type"]),
+    obj2("one of a list", { type: { const: "choice", description: "" }, options: arr2("the values", {}, { minItems: 1 }), default: { description: "variant 0's value (default the first option)" } }, ["type", "options"]),
+    obj2("a ramp name from a list: a palette swap", { type: { const: "swap", description: "" }, options: arr2("ramp names", { type: "string" }, { minItems: 1 }), default: str3("variant 0's ramp (default the first)") }, ["type", "options"])
+  ]
+};
+var entry = obj2("one recipe: an asset's module, its brief and what a game can know without generating it", {
+  id: str3("the brief id", { pattern: "^[a-z][a-z0-9_-]*$" }),
+  kind: str3("the asset kind (character, creature, prop, tile, \u2026)"),
+  brief: { type: "object", description: "the brief as artgen read it (art/briefs.yaml over the asset's brief.json)", required: ["id", "kind"] },
+  module: str3("the base module's path, relative to recipes.json (modules/<id>.<hash8>.js)"),
+  finish: str3("the finish module's path, relative to recipes.json, when the approved final is a finish (modules/<id>.finish.<hash8>.js)"),
+  version: str3("the base version the module is (base.vN)", { pattern: "^base\\.v[0-9]+$" }),
+  sourceHash: hex16("over the base module, the finish module and the brief, as written: a changed recipe gets a new hash, file names and keys"),
+  status: { enum: ["approved", "final", "draft"], description: "approved (the user approved the final); final and draft only with --include-drafts" },
+  can: arr2("what the library can make of it", { enum: ["model", "rigged", "articulated", "kit", "sprites"] }, { uniqueItems: true }),
+  params: map("the declared parameters a variant number samples", paramSpec),
+  vary: obj2("the approval of a counted set of variants (A3)", {
+    variants: int2("variant numbers 1..variants may be used", { minimum: 0 }),
+    open: map("parameters a game may set itself, and the values allowed", { description: "a range or a list of values", anyOf: [obj2("a range", { min: num4("the least value"), max: num4("the greatest value") }, ["min", "max"]), arr2("the values allowed", {})] }),
+    sourceHash: hex16("the approval lapses when the recipe changes"),
+    direction: int2("and when the direction version changes", { minimum: 1 }),
+    swept: int2("how many variants the sweep generated", { minimum: 0 })
+  }, ["variants", "open", "sourceHash", "direction", "swept"]),
+  model: obj2("variant 0's model, so a game knows its size and clip lengths without generating (present when can has model)", {
+    height: num4("metres from the ground", { minimum: 0 }),
+    bounds,
+    clips,
+    lods: arr2("each level of detail's switch distance in metres (one level, at 0, for a static model)", { type: "number", minimum: 0 }, { minItems: 1 })
+  }, ["height", "bounds", "clips", "lods"])
+}, ["id", "kind", "brief", "module", "version", "sourceHash", "status", "can", "params"]);
+var RECIPES_SCHEMA = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  title: "artgen recipe bundle",
+  ...obj2(`a recipe bundle, format ${RECIPE_BUNDLE_FORMAT} (artgen export --recipes): the recipes a game generates from with artgen-generate, and the art direction they draw under`, {
+    format: { const: RECIPE_BUNDLE_FORMAT, description: `the bundle format (${RECIPE_BUNDLE_FORMAT})` },
+    generator: str3("the artgen release that wrote it (artgen <version>)"),
+    generation: int2("GENERATION of that release: it rises only when the bytes for an unchanged request can change", { minimum: 1 }),
+    direction: { type: "object", description: "the locked art direction, in full", required: ["id", "version", "palette"] },
+    directionHash: hex16("FNV-1a 64 of the direction's JSON with keys sorted (artgen-generate directionHash): part of every request key"),
+    recipes: map("the recipes by id", entry)
+  }, ["format", "generator", "generation", "direction", "directionHash", "recipes"])
+};
+
 // ../artgen-cli/src/map.ts
 import { existsSync as existsSync3, mkdirSync as mkdirSync2, readdirSync, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname as dirname2, join as join3, relative, resolve as resolve2 } from "node:path";
@@ -16077,14 +16135,14 @@ function numbers2(v, what, pairs2 = true) {
   return xs;
 }
 function shapeFrom(o) {
-  const arr2 = (v, what, pairs2 = true) => Array.isArray(v) ? v.map(Number) : numbers2(v, what, pairs2);
+  const arr3 = (v, what, pairs2 = true) => Array.isArray(v) ? v.map(Number) : numbers2(v, what, pairs2);
   if (o.circle !== void 0) {
-    const c = arr2(o.circle, "--circle x,y,r", false);
+    const c = arr3(o.circle, "--circle x,y,r", false);
     if (c.length !== 3) throw new Error("--circle: x,y,r");
     return { circle: [c[0], c[1], c[2]] };
   }
-  if (o.poly !== void 0) return { poly: arr2(o.poly, "--poly") };
-  if (o.stroke !== void 0) return { stroke: arr2(o.stroke, "--stroke"), width: Number(o.width ?? 1) };
+  if (o.poly !== void 0) return { poly: arr3(o.poly, "--poly") };
+  if (o.stroke !== void 0) return { stroke: arr3(o.stroke, "--stroke"), width: Number(o.width ?? 1) };
   throw new Error("a shape is required: --circle x,y,r | --poly x,y,x,y,\u2026 | --stroke x,y,\u2026 --width w");
 }
 var onOff2 = (v) => v === void 0 ? void 0 : /^(on|true|yes|1)$/i.test(v);
@@ -16461,7 +16519,7 @@ function describeSettlementFacts(f) {
 
 // ../artgen-cli/src/version.ts
 var VERSION = true ? "0.14.0" : "dev";
-var BUILD_SHA = true ? "ab45e94" : void 0;
+var BUILD_SHA = true ? "99f0071" : void 0;
 var VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
@@ -16716,9 +16774,9 @@ var ledgerPath = (p2) => join7(p2.art, "ledger.jsonl");
 var directionPath = (p2) => join7(p2.art, direction_exports.DIRECTION_FILE);
 var relArt = (p2, f) => relative5(p2.art, f).split("\\").join("/");
 var relRoot = (p2, f) => relative5(p2.root, f).split("\\").join("/");
-function appendLedger(path, entry) {
+function appendLedger(path, entry2) {
   mkdirSync6(dirname6(path), { recursive: true });
-  appendFileSync(path, formatLedgerLine({ ts: (/* @__PURE__ */ new Date()).toISOString(), ...entry }) + "\n");
+  appendFileSync(path, formatLedgerLine({ ts: (/* @__PURE__ */ new Date()).toISOString(), ...entry2 }) + "\n");
 }
 function subjectPaths(p2, kind, id2) {
   if (!ID.test(id2 ?? "")) throw new Error(`${kind} id ${JSON.stringify(id2)}: letters, digits, - and _ only`);
@@ -16859,17 +16917,17 @@ function writeSheet(p2, kind, id2) {
   return { png: relRoot(p2, png), pngFile: png, json: relRoot(p2, json2), sheet, markdown: dataSheetMarkdown(sheet), warnings };
 }
 function feedbackSubject(p2, kind, id2, o) {
-  const st = subjectState(p2, kind, id2), entry = feedbackEntry({ kind, id: id2, key: st.paths.key, latest: st.versions[st.versions.length - 1] }, o);
-  appendLedger(ledgerPath(p2), entry);
+  const st = subjectState(p2, kind, id2), entry2 = feedbackEntry({ kind, id: id2, key: st.paths.key, latest: st.versions[st.versions.length - 1] }, o);
+  appendLedger(ledgerPath(p2), entry2);
   const after = subjectState(p2, kind, id2).status;
-  return { on: entry.on, status: after.status, why: after.why };
+  return { on: entry2.on, status: after.status, why: after.why };
 }
 function approveSubject(p2, kind, id2, o = {}) {
   const st = subjectState(p2, kind, id2), version = st.status.version;
   const checks = version && isApprovable(st.status, sourceHash(st.text)) ? checksOf(p2, kind, id2, readFileSync7(st.paths.version(version), "utf8")) : [];
-  const entry = approvalEntry({ kind, id: id2, key: st.paths.key, status: st.status, checks, workingHash: sourceHash(st.text), direction: direction_exports.directionRef(st.direction) }, o);
-  appendLedger(ledgerPath(p2), entry);
-  return { ts: (/* @__PURE__ */ new Date()).toISOString(), ...entry };
+  const entry2 = approvalEntry({ kind, id: id2, key: st.paths.key, status: st.status, checks, workingHash: sourceHash(st.text), direction: direction_exports.directionRef(st.direction) }, o);
+  appendLedger(ledgerPath(p2), entry2);
+  return { ts: (/* @__PURE__ */ new Date()).toISOString(), ...entry2 };
 }
 function statusRows(p2, kind, ids) {
   return (ids?.length ? ids : listSubjectIds(p2, kind)).map((id2) => {
@@ -17845,15 +17903,15 @@ function crop(img, box2) {
 
 // ../artgen-imagekit/src/svg.ts
 var HEX = /^#[0-9a-fA-F]{6}$/;
-var num4 = (v, precision) => String(Number(v.toFixed(precision)));
+var num5 = (v, precision) => String(Number(v.toFixed(precision)));
 var PIXEL_CENTRES = { sx: 1, sy: 1, ox: 0.5, oy: 0.5 };
-function ringToD(r, precision = 2, map = PIXEL_CENTRES) {
+function ringToD(r, precision = 2, map2 = PIXEL_CENTRES) {
   const p2 = r.points, parts = [];
-  for (let i = 0; i < p2.length; i += 2) parts.push(`${i === 0 ? "M" : "L"}${num4(p2[i] * map.sx + map.ox, precision)} ${num4(p2[i + 1] * map.sy + map.oy, precision)}`);
+  for (let i = 0; i < p2.length; i += 2) parts.push(`${i === 0 ? "M" : "L"}${num5(p2[i] * map2.sx + map2.ox, precision)} ${num5(p2[i + 1] * map2.sy + map2.oy, precision)}`);
   return parts.join(" ") + " Z";
 }
-function shapeDs(t, precision = 2, map) {
-  return t.shapes.map((s) => [s.outer, ...s.holes].map((r) => ringToD(r, precision, map)).join(" "));
+function shapeDs(t, precision = 2, map2) {
+  return t.shapes.map((s) => [s.outer, ...s.holes].map((r) => ringToD(r, precision, map2)).join(" "));
 }
 function traceToSvg(t, o = {}) {
   const fill = o.fill && HEX.test(o.fill) ? o.fill.toLowerCase() : "#000000", precision = o.precision ?? 2;
@@ -21374,6 +21432,7 @@ var tileset = defineOp({
 var TILEMAP_OPS = [dungeonExport, mapExport, settlementExport, tileset];
 
 // ../artgen-cli/src/ops/maps.ts
+var ALL_SCHEMAS = { ...SCHEMAS, recipes: RECIPES_SCHEMA };
 var formats = defineOp({
   name: "formats",
   module: "maps",
@@ -21390,16 +21449,16 @@ var schema = defineOp({
   name: "schema",
   module: "maps",
   effect: "read",
-  summary: "The JSON Schema of a dungeon, map or settlement file, or of a layout or settlement graph; --keys lists every key with its line, --checks the dungeon check ids.",
-  description: "The JSON Schema (draft 2020-12) of a file the map engines read: dungeon, map, settlement, graph (the input of dungeon layout), layout, design, or settlement-graph (the input of settlement layout). keys: every key path with what it means instead; checks: the ids of dungeon check's findings with what each means.",
+  summary: "The JSON Schema of a dungeon, map or settlement file, of a layout or settlement graph, or of a recipe bundle; --keys lists every key with its line, --checks the dungeon check ids.",
+  description: "The JSON Schema (draft 2020-12) of a file artgen reads or writes: dungeon, map, settlement, graph (the input of dungeon layout), layout, design, settlement-graph (the input of settlement layout), or recipes (the recipes.json bundle export --recipes writes). keys: every key path with what it means instead; checks: the ids of dungeon check's findings with what each means.",
   params: {
-    kind: p.oneOf(["dungeon", "map", "settlement", "graph", "layout", "design", "settlement-graph"], "dungeon | map | settlement | graph | layout | design | settlement-graph", { positional: true, required: "schema <dungeon|map|settlement|graph|layout|design|settlement-graph>" }),
+    kind: p.oneOf(["dungeon", "map", "settlement", "graph", "layout", "design", "settlement-graph", "recipes"], "dungeon | map | settlement | graph | layout | design | settlement-graph | recipes", { positional: true, required: "schema <dungeon|map|settlement|graph|layout|design|settlement-graph|recipes>" }),
     keys: p.bool("list every key path with its line instead of the schema"),
     checks: p.bool("list the dungeon check ids instead")
   },
-  run: (i) => i.checks ? { checks: DUNGEON_CHECKS } : i.keys ? { keys: schemaKeys(SCHEMAS[i.kind]).map(([key2, line3]) => ({ key: key2, line: line3 })) } : SCHEMAS[i.kind],
+  run: (i) => i.checks ? { checks: DUNGEON_CHECKS } : i.keys ? { keys: schemaKeys(ALL_SCHEMAS[i.kind]).map(([key2, line3]) => ({ key: key2, line: line3 })) } : ALL_SCHEMAS[i.kind],
   cli: {
-    usage: "       artgen schema dungeon|map|settlement|graph|layout|design|settlement-graph [--keys] [--checks]   the file's JSON Schema; --keys every key with its line; --checks the ids dungeon check gives",
+    usage: "       artgen schema dungeon|map|settlement|graph|layout|design|settlement-graph|recipes [--keys] [--checks]   the file's JSON Schema; --keys every key with its line; --checks the ids dungeon check gives",
     text: (r) => r.checks ? Object.entries(r.checks).map(([k, v]) => `${k.padEnd(22)} ${v}`).join("\n") : r.keys ? r.keys.map((k) => `${k.key.padEnd(34)} ${k.line}`).join("\n") : JSON.stringify(r, null, 2)
   },
   mcp: {},
@@ -21445,7 +21504,7 @@ ${MAPS_BUNDLE_USAGE}
   if (cmd === "formats" || cmd === "schema" || cmd === "map" || cmd === "dungeon" || cmd === "settlement" || core2.includes(cmd)) return dispatch([cmd, ...args]);
   throw new Error(`artgen-maps: ${cmd}: not a command here; this bundle has map, dungeon, settlement, formats, schema, ${core2.join(", ")} (--help)`);
 }
-var MAPS_VERSION = `${true ? "0.14.0" : "dev"} (${true ? "ab45e94" : "unknown"})`;
+var MAPS_VERSION = `${true ? "0.14.0" : "dev"} (${true ? "99f0071" : "unknown"})`;
 
 // ../artgen-cli/src/maps-bin.ts
 mapsMain(process.argv.slice(2)).then((code) => process.exit(code), (e) => {
