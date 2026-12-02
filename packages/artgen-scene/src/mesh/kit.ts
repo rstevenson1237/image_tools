@@ -9,7 +9,9 @@
  *               voxel, a flag when the material along the seam differs on more than 10 % of it
  */
 import type { KitLayout, KitPiece, KitPieceKind } from '../anim/kit3d.ts';
-import { kitPieceNames } from '../anim/kit3d.ts';
+import { kitCellIssue, kitPieceNames } from '../anim/kit3d.ts';
+
+export { kitCellIssue, kitVoxelFix } from '../anim/kit3d.ts';
 import type { V3 } from '../t2/scene3d.ts';
 import type { ArticulatedModel } from './articulated.ts';
 import type { MeshCheck } from './checks.ts';
@@ -21,21 +23,6 @@ const JOINS: [KitPieceKind, KitPieceKind[], 'x' | 'y'][] = [
   ['floor', ['floor'], 'x'],
   ['floor', ['floor', 'stairs-down', 'stairs-up'], 'y'],
 ];
-
-/** The smallest whole number of voxels per model unit at or above `k` that makes `cellUnits × k` whole (up to 64). */
-export function kitVoxelFix(cellUnits: number, k: number): { k?: number; cell?: number } {
-  for (let kk = Math.max(1, Math.ceil(k)); kk <= 64; kk++) if (Math.abs(cellUnits * kk - Math.round(cellUnits * kk)) < 1e-6) return { k: kk };
-  return { cell: Math.round(cellUnits * k) / k };
-}
-
-/** Whether a kit's cell is a whole number of voxels; the error names a `k` or a `cell` that would be. */
-export function kitCellIssue(cell: number, unit: number, k: number): string | undefined {
-  const units = cell / unit, voxels = units * k;
-  if (Math.abs(voxels - Math.round(voxels)) < 1e-6) return undefined;
-  const fix = kitVoxelFix(units, k);
-  return `kit: a cell of ${cell} m is ${Math.round(voxels * 1000) / 1000} voxels at k = ${k} (${unit} m a model unit), not a whole number: ` +
-    (fix.k ? `use k = ${fix.k}` : `use a cell of ${Math.round((fix.cell ?? 0) * unit * 1000) / 1000} m`);
-}
 
 const pct = (n: number) => `${Math.round(n * 100)} %`;
 

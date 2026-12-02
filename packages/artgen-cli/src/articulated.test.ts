@@ -5,14 +5,15 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AnimationClip, Group, Object3D, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
+import { AnimationClip, Vector3 } from 'three';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
-  articulatedChecks, buildArticulated, dirContext, generateCandidates, glbAccessor, parts3d, readGlb, Scene3D, type JointDef, type Spec3,
+  articulatedChecks, buildArticulated, dirContext, generateCandidates, glbAccessor, parts3d, Scene3D, type JointDef, type Spec3,
 } from 'artgen-core';
 import { directionHash, generateModel, requestKey } from 'artgen-generate';
 import { articulatedModel } from 'artgen-runtime/three';
 import { openAsset, versionsIn } from './asset.ts';
+import { loadNodes } from './glb.testkit.ts';
 import { BENCH_ROOT } from './bench.ts';
 import { main } from './cli.ts';
 import { meshExport, recipeOf } from './mesh.ts';
@@ -24,26 +25,6 @@ const run = async (...args: string[]) => {
 };
 afterEach(() => vi.restoreAllMocks());
 const TANK = join(BENCH_ROOT, 'a4', 'tank');
-
-/** What GLTFLoader gives for a `.glb`, without textures: the node tree (names, TRS), the clips, and the file's extras as userData. */
-export function loadNodes(bytes: Uint8Array) {
-  const g = readGlb(bytes), j = g.json, objs: Object3D[] = j.nodes.map((n: any) => {
-    const o = new Object3D();
-    o.name = n.name ?? '';
-    if (n.translation) o.position.fromArray(n.translation);
-    if (n.rotation) o.quaternion.fromArray(n.rotation);
-    if (n.mesh !== undefined) o.userData.mesh = n.mesh;
-    return o;
-  });
-  j.nodes.forEach((n: any, i: number) => (n.children ?? []).forEach((c: number) => objs[i].add(objs[c])));
-  const scene = new Group();
-  for (const r of j.scenes[0].nodes) scene.add(objs[r]);
-  const animations = (j.animations ?? []).map((a: any) => new AnimationClip(a.name, -1, a.channels.map((c: any) => {
-    const s = a.samplers[c.sampler], times = Array.from(glbAccessor(g, s.input).data), values = Array.from(glbAccessor(g, s.output).data), name = objs[c.target.node].name;
-    return c.target.path === 'rotation' ? new QuaternionKeyframeTrack(`${name}.quaternion`, times, values) : new VectorKeyframeTrack(`${name}.position`, times, values);
-  })));
-  return { g, scene, animations, userData: { artgen: j.extras.artgen }, objs };
-}
 
 describe('the bench tank', () => {
   test('artgen mesh writes tank.parts.glb: hull, turret, gun, barrel and road wheels as nodes on their pivots, every check passing', async () => {

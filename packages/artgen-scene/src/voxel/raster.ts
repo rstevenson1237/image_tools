@@ -75,7 +75,8 @@ export class VoxelGrid {
   constructor(set: VoxelSet) {
     this.set = set;
     const xs = set.cells.map(c => c.v[0]), ys = set.cells.map(c => c.v[1]), zs = set.cells.map(c => c.v[2]);
-    const lo = (a: number[]) => (a.length ? Math.min(...a) : 0), hi = (a: number[]) => (a.length ? Math.max(...a) : 0);
+    // a loop, not Math.min(...a): a large scene has more voxels than a call takes arguments
+    const lo = (a: number[]) => (a.length ? a.reduce((m, v) => (v < m ? v : m)) : 0), hi = (a: number[]) => (a.length ? a.reduce((m, v) => (v > m ? v : m)) : 0);
     this.x0 = lo(xs); this.y0 = lo(ys); this.z0 = lo(zs);
     this.nx = hi(xs) - this.x0 + 1; this.ny = hi(ys) - this.y0 + 1; this.nz = hi(zs) - this.z0 + 1;
     this.occ = new Int32Array(this.nx * this.ny * this.nz);

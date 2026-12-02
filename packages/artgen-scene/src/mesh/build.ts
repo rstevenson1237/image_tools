@@ -44,7 +44,7 @@ export interface MeshResult {
 
 /** Triangle budgets by kind (docs/MESHES.md §4.1). */
 export const MESH_BUDGETS: Record<string, number> = {
-  character: 4000, creature: 4000, vehicle: 3000, building: 3000, prop: 1500, item: 1500, weapon: 1500, tile: 500, tileset: 500, texture: 500, plant: 1500, kit: 4000,
+  character: 4000, creature: 4000, vehicle: 3000, building: 3000, prop: 1500, item: 1500, weapon: 1500, tile: 500, tileset: 500, texture: 500, plant: 1500, kit: 8000,
 };
 export const meshBudget = (kind?: string): number => (kind && MESH_BUDGETS[kind]) || 2000;
 

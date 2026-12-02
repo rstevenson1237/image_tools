@@ -6,8 +6,9 @@
  *
  *   dims      metres, from the brief's `kit` block: cell (a grid cell), height (a wall), wall (its thickness), floor (the slab)
  *   origins   by piece kind (the level builder places each piece by them): a floor at its cell's centre with its top at
- *             y = 0; a wall, doorway or arch at its edge's midpoint on the ground, spanning x across the cell, its room side
- *             toward +z; a post at its grid corner; stairs as a floor, going one storey down (or up) toward −z
+ *             y = 0 (a ceiling at the same point, hung at the wall's height); a wall, doorway or arch at its edge's
+ *             midpoint on the ground, spanning x across the cell, its room side toward +z; a post at its grid corner;
+ *             stairs as a floor, going one storey down (or up) toward −z
  */
 import { parts3d, type Articulation, type JointClip, type JointDef, type PartsPose } from './parts3d.ts';
 import type { V3 } from '../t2/scene3d.ts';
@@ -19,7 +20,7 @@ export type KitPieceKind = (typeof KIT_PIECES)[number];
 /** How each kind's origin sits (written into the file for the level builder). */
 export const KIT_ORIGINS: Record<KitPieceKind, string> = {
   floor: 'cell centre, top of the floor at y = 0',
-  ceiling: 'cell centre at y = height, facing down',
+  ceiling: 'cell centre at y = 0 (as floor); the slab hangs with its underside at y = height, facing down',
   wall: 'edge midpoint at y = 0, spanning x across the cell, thickness centred on z = 0, room side +z',
   post: 'grid corner at y = 0',
   doorway: 'as wall, with an opening',
@@ -96,4 +97,34 @@ export function kitLayout(dims: KitLayout['dims'], unit: number, pieces: KitPiec
   }
   const articulation = parts3d(joints, o);
   return { dims, unit, pieces, articulation, pose: articulation.bind() };
+}
+
+/**
+ * `ctx.lib.kit.layout`: a kit's layout from its brief block (or `KIT_DEFAULT`), at `unit` metres a model unit and `k`
+ * voxels a unit. `origin(piece, i)` places each piece in the model (side by side), `leaves(piece)` gives its moving leaves.
+ * A cell that is not a whole number of voxels is refused, naming a `k` or a `cell` that would be.
+ */
+export function kitFromBrief(b: KitBrief | undefined, o: { unit: number; k: number; origin: (p: { name: string; kind: KitPieceKind; variant: number }, i: number) => V3; leaves?: (p: { name: string; kind: KitPieceKind; variant: number }) => JointDef[]; clips?: Record<string, JointClip> }): KitLayout {
+  const kb = b ?? KIT_DEFAULT, issue = kitCellIssue(kb.cell, o.unit, o.k);
+  if (issue) throw new Error(issue);
+  const pieces = kitPieceNames(kb).map((p, i) => ({ ...p, origin: o.origin(p, i), leaves: o.leaves?.(p) ?? [] }));
+  return kitLayout({ cell: kb.cell, height: kb.height, wall: kb.wall, floor: kb.floor }, o.unit, pieces, { clips: o.clips });
+}
+
+/** The smallest whole number of voxels per model unit at or above `k` that makes `cellUnits × k` whole (up to 64). */
+export function kitVoxelFix(cellUnits: number, k: number): number | undefined {
+  for (let kk = Math.max(1, Math.ceil(k)); kk <= 64; kk++) if (Math.abs(cellUnits * kk - Math.round(cellUnits * kk)) < 1e-6) return kk;
+  return undefined;
+}
+
+/**
+ * Whether a kit's cell is a whole number of voxels (docs/BREADTH3D.md §4.7.5 rule 2); the error names the nearest cells
+ * that would be, and a `k` that would be.
+ */
+export function kitCellIssue(cell: number, unit: number, k: number): string | undefined {
+  const units = cell / unit, voxels = units * k;
+  if (Math.abs(voxels - Math.round(voxels)) < 1e-6) return undefined;
+  const m = (v: number) => Math.round((v / k) * unit * 1e4) / 1e4, cells = [...new Set([m(Math.floor(voxels)), m(Math.ceil(voxels))])], kk = kitVoxelFix(units, k);
+  return `kit: a cell of ${cell} m is ${Math.round(voxels * 1000) / 1000} voxels at k = ${k} (${unit} m a model unit), not a whole number: ` +
+    `use a cell of ${cells.join(' m or ')} m${kk ? `, or k = ${kk}` : ''}`;
 }

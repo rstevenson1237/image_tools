@@ -91,10 +91,15 @@ export function resolveAssetArg(p: Project | null, arg: string): string {
  * brief's); a non-humanoid `body` its rig (`creature-quadruped`, `-serpent`, `-flyer`, `-large`); figures that turn or
  * walk the walker (facings + walk cycle, `character-walk`); else the kind's template.
  */
+/** Kinds whose template is a 3D-mode model (A4, docs/BREADTH3D.md §4). */
+export const THREE_D_KINDS = ['vehicle', 'building', 'plant', 'kit'];
+
 export function templateFor(b: BriefEntry, dir: Direction): TemplateRef {
   const view = b.view ?? dir.camera.view, figure = ['character', 'creature'].includes(b.kind);
   if (figure && b.rigged) { const t = findTemplate(view, 'character-rigged'); return t.kind === 'character-rigged' ? t : { ...findTemplate('fp', 'character-rigged'), fallback: view !== 'fp' }; }
   if (figure && b.body && b.body !== 'humanoid') return findTemplate(view, `creature-${b.body}`);
+  // the 3D kinds (A4) are built in 3D mode and draw in the brief's view: their templates live under fp/
+  if (THREE_D_KINDS.includes(b.kind)) { const t = findTemplate('fp', b.kind); return t; }
   const walker = figure && ((b.directions ?? 1) > 1 || !!b.anims?.walk);
   return walker ? findTemplate(view, 'character-walk') : findTemplate(view, b.kind);
 }

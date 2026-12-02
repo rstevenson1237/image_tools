@@ -275,7 +275,8 @@ export class Scene3D {
     if (!cs.length) return m;
     // rotate about the footprint centre so the model stays in place
     const xs = cs.map(c => c.v[0]), ys = cs.map(c => c.v[1]);
-    const cx = (Math.min(...xs) + Math.max(...xs) + 1) / 2, cy = (Math.min(...ys) + Math.max(...ys) + 1) / 2;
+    const mn = (a: number[]) => a.reduce((m, v) => (v < m ? v : m)), mx = (a: number[]) => a.reduce((m, v) => (v > m ? v : m));
+    const cx = (mn(xs) + mx(xs) + 1) / 2, cy = (mn(ys) + mx(ys) + 1) / 2;
     for (const { v: [x, y, z], ramp } of cs) {
       let [px, py] = [x + 0.5 - cx, y + 0.5 - cy];
       for (let r = 0; r < rot; r += 90) [px, py] = [-py, px];
