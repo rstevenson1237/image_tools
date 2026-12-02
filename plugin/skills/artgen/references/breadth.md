@@ -56,7 +56,9 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
 - For the game's build, `artgen export --models` writes every 3D asset's model at once (rigged or static, the same bytes as
   `rig` and `mesh`) and lists them in `assets.ts` as `Models`; `artgen export --recipes` bundles the recipes for generating
   variants while a level loads (the asset-production skill, *Export*). Keep base and finish modules free of `import`:
-  everything comes through `ctx.lib`.
+  everything comes through `ctx.lib`. Only variant 0 may be generated in a game until a brief's `vary` block is swept and
+  approved (`artgen sweep <id>`, then `artgen approve <id>`: the asset-production skill, *Variants a game generates*), so
+  declare the parameters a variant should change in `export const params`, as ranges, toggles, choices and swaps.
 
 ## Textures and tiles
 - `ctx.lib.tex.material(name, { size: ctx.size, scale, seed, ramps, range, params })` — `artgen texture --list`:

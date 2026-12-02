@@ -276,6 +276,22 @@ recipe's modules under `modules/`, and the typed `src/art/recipes.ts` (`export.r
 export names the line; a finish replaying the finish before it is folded in for you. Given `--recipes` or `--models`,
 `export` writes only those, unless `--pack` names packs too.
 
+**Variants a game generates (reviewed variants).** A game may generate only what the user approved: without more, that is
+variant 0 of each recipe. To let it use many variants of one recipe (every barrel different), give the brief a `vary`
+block, `node tools/artgen/artgen.js brief add <id> … --vary 64 [--open height=0.8..1.2,lid=true|false]` (or edit `art/briefs.yaml`:
+`vary: { variants: 64, open: { height: { min: 0.8, max: 1.2 } } }`). `variants` is how many variant numbers (1 to n) the
+game may use; `open` lists the parameters the game may set itself, with the values allowed (use it for a value the game's
+rules decide, such as a character's height). Then `node tools/artgen/artgen.js sweep <id> [--sample 16]` generates every variant (all up
+to 256, a spread sample above; `--all` for every one) and each open parameter's lowest, middle and highest value, runs
+the sprite gate and, for a 3D recipe, the mesh and skin checks on each, names every failure with its variant and values,
+and draws `art/sheets/sweep-<id>.png`, always with the variants nearest each parameter's extremes. It exits 1 on a
+failure: fix the recipe (or narrow `vary`) and sweep again. Show the user the sheet; approval of the set is theirs, as any
+approval is: `node tools/artgen/artgen.js approve <id>` records it (with the asset's own approval if it is still a final), and refuses
+unless the latest sweep passed for the recipe and direction as they are now. Any later change to the recipe, its brief
+or the direction lapses the approval until it is swept and approved again. `export --recipes` writes the approval into
+the bundle as the entry's `vary`, and `artgen-generate` refuses any request beyond it (`unreviewed: true` turns that
+into a warning, for development builds only).
+
 ## 6. Restyle (`/artgen-restyle`)
 After a new direction version is locked (art-direction skill → `direction new` → tile → lock):
 `node tools/artgen/artgen.js restyle` re-renders every finished asset under the old and new direction, writes
