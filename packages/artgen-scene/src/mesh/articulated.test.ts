@@ -71,6 +71,7 @@ describe('the joint set', () => {
     expect(() => parts3d([{ name: 'lid', pivot: [0, 0, 0], kind: 'hinge' }])).toThrow(/a hinge joint needs limits/);
     expect(() => parts3d([{ name: 'w', pivot: [0, 0, 0], kind: 'spin' }])).toThrow(/a spin joint needs its radius/);
     expect(() => parts3d([{ name: 'w', pivot: [0, 0, 0], kind: 'twist' as never }])).toThrow(/kind must be one of/);
+    for (const name of ['door.leaf', 'wheel fl', 'a/b', '']) expect(() => parts3d([{ name, pivot: [0, 0, 0], kind: 'fixed' }])).toThrow(/a joint name may not/);
     expect(parts3d([{ name: 'a', pivot: [0, 0, 0], kind: 'fixed' }, { name: 'b', pivot: [0, 0, 0], kind: 'fixed' }]).problems.join()).toMatch(/2 roots/);
     expect(parts3d([{ name: 'a', pivot: [0, 0, 0], kind: 'fixed' }, { name: 'b', parent: 'c', pivot: [0, 0, 0], kind: 'yaw' }, { name: 'c', parent: 'b', pivot: [0, 0, 0], kind: 'yaw' }]).problems.join()).toMatch(/a cycle: b → c, c → b/);
     expect(parts3d([{ name: 'a', pivot: [0, 0, 0], kind: 'fixed' }, { name: 'b', parent: 'x', pivot: [0, 0, 0], kind: 'yaw' }]).problems.join()).toMatch(/b names a missing parent x/);

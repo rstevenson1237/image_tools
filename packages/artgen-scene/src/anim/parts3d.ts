@@ -138,6 +138,8 @@ function treeOf(joints: JointDef[]): { order: JointDef[]; problems: string[] } {
  */
 export function parts3d(joints: JointDef[], o: { clips?: Record<string, JointClip> } = {}): Articulation {
   for (const j of joints) {
+    // three.js's GLTFLoader strips these from node names (and the animation tracks name nodes by them)
+    if (typeof j.name !== 'string' || !j.name || /[\s.:/[\]]/.test(j.name)) throw new Error(`rigs.parts3d ${JSON.stringify(j.name)}: a joint name may not be empty or hold spaces or . : / [ ] (glTF loaders rename such nodes); use - or _`);
     if (!JOINT_KINDS.includes(j.kind)) throw new Error(`rigs.parts3d ${j.name}: kind must be one of ${JOINT_KINDS.join(', ')}`);
     if (!(Array.isArray(j.pivot) && j.pivot.length === 3 && j.pivot.every(Number.isFinite))) throw new Error(`rigs.parts3d ${j.name}: pivot must be [x, y, z] in model units`);
     if (j.kind !== 'fixed' && j.kind !== 'yaw' && j.kind !== 'spin' && !j.limits) throw new Error(`rigs.parts3d ${j.name}: a ${j.kind} joint needs limits [min, max] (${j.kind === 'slide' ? 'model units' : 'degrees'}); only yaw and spin may be unlimited`);
