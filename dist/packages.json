@@ -25,6 +25,10 @@
     "artgen-mapgen": {
       "version": "0.14.0",
       "file": "artgen-mapgen-0.14.0.tgz"
+    },
+    "artgen-generate": {
+      "version": "0.14.0",
+      "file": "artgen-generate-0.14.0.tgz"
     }
   }
 }

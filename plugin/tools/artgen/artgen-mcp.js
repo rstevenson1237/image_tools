@@ -4241,6 +4241,10 @@ function pxPerMetre(dir) {
   const m = dir.scale.metre;
   return typeof m === "number" ? m : resolveSize(dir, "character", "character")[1] / 1.8;
 }
+function metresPerUnit(scene, dir) {
+  const r = scene.rendered, px = !r ? 2 : r.renderer === "raster" ? 2 * r.scale : r.renderer === "cubes" ? 2 * scene.k : r.scale * scene.k;
+  return px / pxPerMetre(dir);
+}
 function resolveSize(dir, size2, kind) {
   if (Array.isArray(size2)) return size2;
   const key3 = size2 ?? kind;
@@ -15825,10 +15829,10 @@ function syncDungeon(target, from, origin2) {
   };
   const rooms = take("rooms", target.rooms, from.rooms);
   for (const old of rooms.removed) {
-    const now = from.rooms.find((r) => r.id === old.id);
-    if (!now || !old.hand?.length) continue;
+    const now2 = from.rooms.find((r) => r.id === old.id);
+    if (!now2 || !old.hand?.length) continue;
     old.hand.forEach((field) => {
-      const hand = old[field], table = now[field];
+      const hand = old[field], table = now2[field];
       if (JSON.stringify(hand) !== JSON.stringify(table))
         conflicts.push({ kind: "overridden", list: "rooms", index: target.rooms.indexOf(old), entry: old.id, field, hand, table, message: `${old.id}.${field}: the hand value ${JSON.stringify(hand)} is replaced by the table's ${JSON.stringify(table)}` });
     });
@@ -23156,8 +23160,8 @@ function ldtkProject(g, sheet, o) {
     if (mine.some((x) => x.text !== void 0)) fields2.set("text", "String");
     if (mine.some((x) => x.angle)) fields2.set("angle", "Float");
     for (const x of mine) for (const [name, v] of Object.entries(x.props)) {
-      const was = fields2.get(name), now = kindOf(v);
-      fields2.set(name, !was || was === now ? now : was === "Int" && now === "Float" ? "Float" : was === "Float" && now === "Int" ? "Float" : "String");
+      const was = fields2.get(name), now2 = kindOf(v);
+      fields2.set(name, !was || was === now2 ? now2 : was === "Int" && now2 === "Float" ? "Float" : was === "Float" && now2 === "Int" ? "Float" : "String");
     }
     if (mine.some(outlineOf2)) {
       fields2.set("outline", "String");
@@ -24430,7 +24434,7 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
     rng
   };
 }
-function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene }) {
+function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only }) {
   const dc = dirContext(dir), size2 = resolveSize(dir, brief.size, brief.kind);
   const states2 = brief.states?.length ? brief.states : ["idle"];
   const facings = FACINGS[brief.directions ?? 1];
@@ -24505,7 +24509,7 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
     const anchors2 = e.anchors && Object.fromEntries(Object.entries(e.anchors).map(([k, p2]) => [k, rotatePoint(p2, deg, w, h)]));
     const decals = e.decals && Object.fromEntries(Object.entries(e.decals).map(([k, m]) => [k, rotateMask(m, w, h, deg)]));
     const decalStats = decals && e.decalStats && Object.fromEntries(Object.entries(e.decalStats).map(([k, st]) => {
-      const was = e.decals[k].reduce((a, v) => a + v, 0), now = decals[k].reduce((a, v) => a + v, 0), f = was ? Math.min(1, now / was) : 1;
+      const was = e.decals[k].reduce((a, v) => a + v, 0), now2 = decals[k].reduce((a, v) => a + v, 0), f = was ? Math.min(1, now2 / was) : 1;
       return [k, { inside: Math.round(st.inside * f), total: Math.round(st.total * f) }];
     }));
     return {
@@ -24521,7 +24525,9 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
       rotated: { from, deg }
     };
   };
+  const wanted = only && new Set(only);
   for (const state of states2) for (const facing of facings) for (let frame = 0; frame < frames[state]; frame++) {
+    if (wanted && !wanted.has(`${state}/${facing}/${frame}`)) continue;
     if (from && facing !== from) {
       const key3 = `${state}/${from}/${frame}`;
       let e = cache2.get(key3);
@@ -26255,10 +26261,10 @@ function planPasses(input) {
   const best = bestOf(Infinity);
   const lastFinish = finishes[finishes.length - 1], bound = lastFinish && input.finishBase?.[lastFinish.name];
   const nextBase = `base.v${(bases[bases.length - 1]?.n ?? 0) + 1}`, nextFinish = `finish.v${(lastFinish?.n ?? 0) + 1}`;
-  const baseOf2 = (v) => parseVersion(v)?.kind === "finish" ? input.finishBase?.[v] ?? best.version : v;
+  const baseOf3 = (v) => parseVersion(v)?.kind === "finish" ? input.finishBase?.[v] ?? best.version : v;
   const open = fb?.filter((f) => !vs.some((v) => v.name === f.opens)).pop();
   if (open) {
-    const shown5 = open.on && vs.some((v) => v.name === open.on) ? baseOf2(open.on) : bound ?? best.version, who = open.by === "agent" ? `${open.source ?? "agent"} note` : "user feedback";
+    const shown5 = open.on && vs.some((v) => v.name === open.on) ? baseOf3(open.on) : bound ?? best.version, who = open.by === "agent" ? `${open.source ?? "agent"} note` : "user feedback";
     if (open.route === "base") return state({ action: "write-base", version: open.opens, pass: pid(open.opens), from: shown5, why: `${who} (form, proportion, colour): new base from ${shown5}, the version ${open.by === "agent" ? "the note is about" : "the user saw"}${userWords(open)}` });
     return state({ action: "write-finish", version: open.opens, pass: pid(open.opens), base: shown5, why: `${who} (pixels): finish revision on ${shown5}${userWords(open)}` });
   }
@@ -26334,6 +26340,57 @@ var init_pipeline = __esm({
       for (let i = xs.length - 1; i >= 0; i--) if (f(xs[i])) return i;
       return -1;
     };
+  }
+});
+
+// ../artgen-core/src/model.ts
+function firstCell(brief) {
+  const states2 = brief.states?.length ? brief.states : ["idle"], facings = FACINGS[brief.directions ?? 1];
+  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 4, 8 or 16`);
+  return `${states2[0]}/${facings[0]}/0`;
+}
+function modelScene(module, dir, brief, request = {}, o = {}) {
+  const label4 = o.label ?? brief.id, draw = { dir, seed: request.seed ?? 1, variant: request.variant ?? 0, params: request.params ?? {} };
+  if (o.form !== "static") {
+    let scene2;
+    const bind2 = bindBrief(brief), cell4 = firstCell(bind2);
+    renderAsset(module, { ...draw, brief: bind2, cells: [cell4], onScene: (key3, sc) => {
+      if (key3 === cell4 && sc instanceof Scene3D && sc.pose && !scene2) scene2 = sc;
+    } });
+    if (scene2) return { scene: scene2, form: "rigged", cell: cell4 };
+    if (o.form === "rigged") throw new Error(`${label4}: not a rigged model \u2014 build the 3D-mode scene along a body rig's pose (ctx.lib.t2.scene3d({ k, pose }) with ctx.lib.rigs.body3d; template fp/character-rigged)`);
+  }
+  const cell3 = o.cell ?? firstCell(brief), scenes = /* @__PURE__ */ new Map();
+  renderAsset(module, { ...draw, brief, cells: [cell3], onScene: (key3, sc) => {
+    if (sc instanceof Scene3D && !scenes.has(key3)) scenes.set(key3, sc);
+  } });
+  const scene = scenes.get(cell3);
+  if (!scene) throw new Error(`${label4}: ${scenes.size ? `no 3D scene for cell ${cell3} (have ${[...scenes.keys()].join(", ")})` : "renders no 3D-mode scene (ctx.lib.t2.scene3d)"}`);
+  return { scene, form: "static", cell: cell3 };
+}
+function clipSpecs(brief, dir) {
+  const states2 = brief.states?.length ? brief.states : ["idle"];
+  const defs = stateDefs(brief, dir, Object.fromEntries(states2.map((s2) => [s2, brief.anims?.[s2]?.frames ?? 1])));
+  return states2.map((state) => {
+    const d = defs[state], ms = d.frames === 1 && !d.durations ? 2e3 : d.durations ? d.durations.reduce((x, y) => x + y, 0) : d.frames * 1e3 / d.fps;
+    return { state, duration: Math.round(ms) / 1e3, loop: d.loop };
+  });
+}
+var bindBrief, meshSettings;
+var init_model = __esm({
+  "../artgen-core/src/model.ts"() {
+    "use strict";
+    init_scene3d();
+    init_build();
+    init_render4();
+    init_pack();
+    bindBrief = (brief) => ({ ...brief, states: ["idle"], directions: 1, rotate: void 0, anims: brief.anims?.idle ? { idle: brief.anims.idle } : void 0 });
+    meshSettings = (brief, o = {}) => ({
+      budget: o.budget ?? brief.mesh?.budget ?? meshBudget(brief.kind),
+      mode: o.mode ?? brief.mesh?.mode ?? "auto",
+      texels: o.texels ?? brief.mesh?.texels ?? 4,
+      look: o.look ?? brief.mesh?.look ?? "pbr"
+    });
   }
 });
 
@@ -26703,9 +26760,9 @@ function finishStale(snapshot2, current, tolerance = 0.25) {
       return `${p2.cell}#${p2.anchor ?? `patch${n}`}`;
     });
   };
-  const out = [], curIds = ids(current), now = new Map(current.map((p2, i) => [curIds[i], p2]));
+  const out = [], curIds = ids(current), now2 = new Map(current.map((p2, i) => [curIds[i], p2]));
   ids(snapshot2).forEach((id2, i) => {
-    const p2 = snapshot2[i], c = now.get(id2);
+    const p2 = snapshot2[i], c = now2.get(id2);
     if (!c) {
       out.push(`${id2}: patch no longer applied`);
       return;
@@ -35251,6 +35308,7 @@ var init_src5 = __esm({
     init_anim2();
     init_stages2();
     init_pipeline();
+    init_model();
     init_finish();
     init_candidates2();
     init_sheets();
@@ -36292,6 +36350,13 @@ function ledgerFor(a) {
 }
 async function load(file) {
   return await import(`${pathToFileURL(resolve6(file)).href}?h=${sourceHash(readFileSync9(file, "utf8"))}`);
+}
+async function loadBase(a, version) {
+  const v = parseVersion(version);
+  if (!v || v.kind !== "base") throw new Error(`${a.brief.id}: ${version} is not a base version`);
+  const file = join9(a.path, `${v.name}.js`);
+  if (!existsSync9(file)) throw new Error(`${file} does not exist`);
+  return { module: await load(file), source: readFileSync9(file, "utf8") };
 }
 async function renderVersion(a, version, opts = {}) {
   await initNodeSvg();
@@ -37796,7 +37861,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "c659e8f" : void 0;
+    BUILD_SHA = true ? "ab45e94" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -37883,7 +37948,7 @@ function caseMd(o) {
   ].join("\n");
 }
 async function writeBundle(p2, target, o = {}) {
-  const now = o.now ?? /* @__PURE__ */ new Date(), note = (o.note ?? "").trim();
+  const now2 = o.now ?? /* @__PURE__ */ new Date(), note = (o.note ?? "").trim();
   let kind, input, id2;
   if (o.file) {
     input = resolve10(o.file);
@@ -37909,7 +37974,7 @@ async function writeBundle(p2, target, o = {}) {
     id2 = target;
   }
   const root = p2?.root ?? run(dirname12(input), "rev-parse", "--show-toplevel") ?? dirname12(input), consumer = consumerOf(root);
-  const dir = resolve10(o.out ?? (p2 ? freshDir(join15(p2.art, "feedback"), `${dateOf(now)}-${id2}`) : freshDir(join15(root, "artgen-feedback"), `${dateOf(now)}-${id2}`)));
+  const dir = resolve10(o.out ?? (p2 ? freshDir(join15(p2.art, "feedback"), `${dateOf(now2)}-${id2}`) : freshDir(join15(root, "artgen-feedback"), `${dateOf(now2)}-${id2}`)));
   mkdirSync11(dir, { recursive: true });
   if (!p2 && !o.out && !existsSync15(join15(root, "artgen-feedback", ".gitignore"))) writeFileSync14(join15(root, "artgen-feedback", ".gitignore"), "*\n");
   const files = [], put = (rel4, text3) => {
@@ -37996,7 +38061,7 @@ async function writeBundle(p2, target, o = {}) {
   }
   const md = caseMd({ id: id2, kind, format, note, command, madeBy: o.madeBy?.trim() || void 0, consumer, mapgen, check: check4, render: render11, asset: assetPath2 });
   put("case.md", md);
-  put("report.json", JSON.stringify({ schema: 1, id: id2, kind, ...format !== void 0 && { format }, artgen: VERSION, build: VERSION_LINE, ...mapgen && { installed: mapgen }, consumer, note, check: check4, render: render11, createdAt: now.toISOString(), command, ...o.madeBy && { madeBy: o.madeBy } }, null, 2) + "\n");
+  put("report.json", JSON.stringify({ schema: 1, id: id2, kind, ...format !== void 0 && { format }, artgen: VERSION, build: VERSION_LINE, ...mapgen && { installed: mapgen }, consumer, note, check: check4, render: render11, createdAt: now2.toISOString(), command, ...o.madeBy && { madeBy: o.madeBy } }, null, 2) + "\n");
   const title = `[artgen report] ${kind} ${id2}${note ? `: ${note.split("\n")[0].slice(0, 60)}` : ""}`;
   const inputText = kind === "asset" ? void 0 : readFileSync14(join15(dir, INPUT[kind]), "utf8");
   const inline = inputText !== void 0 && inputText.length <= INLINE_MAX;
@@ -42784,46 +42849,151 @@ ${CORE_OPS.flatMap(usageLines).join("\n")}`;
   }
 });
 
+// ../artgen-core/src/generate.ts
+var init_generate4 = __esm({
+  "../artgen-core/src/generate.ts"() {
+    "use strict";
+    init_render4();
+    init_finish();
+    init_pack();
+    init_model();
+  }
+});
+
+// ../artgen-generate/src/version.ts
+var GENERATION, now;
+var init_version2 = __esm({
+  "../artgen-generate/src/version.ts"() {
+    "use strict";
+    GENERATION = 1;
+    now = () => globalThis.performance?.now() ?? Date.now();
+  }
+});
+
+// ../artgen-generate/src/key.ts
+function fnv1a64(text3) {
+  let h = OFFSET;
+  for (const b of utf8.encode(text3)) h = (h ^ BigInt(b)) * PRIME & MASK;
+  return h.toString(16).padStart(16, "0");
+}
+function sortedJson(v) {
+  return JSON.stringify(v, (_, x) => x && typeof x === "object" && !Array.isArray(x) && !ArrayBuffer.isView(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x);
+}
+function directionHash(dir) {
+  let h = dirHashes.get(dir);
+  if (!h) dirHashes.set(dir, h = fnv1a64(sortedJson(dir)));
+  return h;
+}
+function modelDefaults(brief, o = {}) {
+  return {
+    ...meshSettings(brief, o),
+    lods: o.lods ?? brief.mesh?.lods ?? 3,
+    keys: o.keys ?? brief.mesh?.keys ?? 16,
+    ...o.form !== void 0 && { form: o.form },
+    ...o.cell !== void 0 && { cell: o.cell },
+    ...o.scale !== void 0 && { scale: o.scale }
+  };
+}
+function requestKey(entry, dirHash, what, request = {}, options = {}) {
+  const filled = what === "model" ? modelDefaults(entry.brief, options) : spriteDefaults(options);
+  return fnv1a64([
+    String(GENERATION),
+    what,
+    entry.sourceHash,
+    dirHash,
+    String(request.variant ?? 0),
+    sortedJson(request.params ?? {}),
+    String(request.seed ?? 1),
+    sortedJson(filled)
+  ].join("\0"));
+}
+var OFFSET, PRIME, MASK, utf8, dirHashes, spriteDefaults;
+var init_key = __esm({
+  "../artgen-generate/src/key.ts"() {
+    "use strict";
+    init_generate4();
+    init_version2();
+    OFFSET = 0xcbf29ce484222325n;
+    PRIME = 0x100000001b3n;
+    MASK = 0xffffffffffffffffn;
+    utf8 = new TextEncoder();
+    dirHashes = /* @__PURE__ */ new WeakMap();
+    spriteDefaults = (o = {}) => ({ normals: o.normals ?? true });
+  }
+});
+
+// ../artgen-generate/src/model.ts
+function modelBuild(recipe, direction2, request = {}, options = {}, label4) {
+  const brief = recipe.entry.brief, id2 = recipe.entry.id, t0 = now();
+  const { scene, form, cell: cell3 } = modelScene(recipe.module, direction2, brief, request, { form: options.form, cell: options.cell, label: label4 });
+  const t1 = now(), set2 = meshSettings(brief, options), mpu = options.scale ?? metresPerUnit(scene, direction2), seed = request.seed ?? 1;
+  let glb, checks, mesh3, rigged, t2;
+  if (form === "rigged") {
+    const d = modelDefaults(brief, options);
+    rigged = buildRigged(scene, { ...set2, seed, lods: d.lods, keys: d.keys, clips: clipSpecs(brief, direction2) });
+    mesh3 = rigged.lods[0].result;
+    t2 = now();
+    glb = riggedGlb(rigged, { name: id2, metresPerUnit: mpu });
+    checks = riggedChecks(rigged, { budget: set2.budget, metresPerUnit: mpu, height: brief.height });
+  } else {
+    mesh3 = buildMesh(scene, { ...set2, seed });
+    t2 = now();
+    glb = meshGlb(mesh3, { name: id2, metresPerUnit: mpu });
+    checks = meshChecks(mesh3.mesh, { budget: set2.budget, atlas: mesh3.atlas, texels: mesh3.texels, metresPerUnit: mpu, height: brief.height });
+  }
+  const t3 = now(), json2 = readGlb(glb).json, art = json2.extras.artgen, pos = json2.accessors[json2.meshes[0].primitives[0].attributes.POSITION];
+  const info = {
+    metresPerUnit: mpu,
+    height: Math.round((mesh3.bounds[5] - mesh3.bounds[2]) * mpu * 1e3) / 1e3,
+    bounds: [...pos.min, ...pos.max],
+    lods: rigged ? art.lods.map((l) => ({ triangles: l.triangles, budget: l.budget, distance: l.distance })) : [{ triangles: art.triangles, budget: art.budget, distance: 0 }],
+    clips: rigged ? Object.fromEntries(Object.entries(art.clips).map(([k, c]) => [k, { duration: c.duration, loop: c.loop }])) : {}
+  };
+  const key3 = requestKey(recipe.entry, directionHash(direction2), "model", request, options);
+  const ms = (a, b) => Math.round((b - a) * 10) / 10;
+  return { result: { glb, rigged: !!rigged, info, checks, key: key3, ms: { scene: ms(t0, t1), build: ms(t1, t2), encode: ms(t2, t3) } }, scene, cell: cell3, mesh: mesh3, rigged };
+}
+var init_model2 = __esm({
+  "../artgen-generate/src/model.ts"() {
+    "use strict";
+    init_generate4();
+    init_direction();
+    init_build();
+    init_checks();
+    init_gltf2();
+    init_rigged();
+    init_key();
+    init_version2();
+  }
+});
+
 // ../artgen-cli/src/mesh.ts
 import { createHash as createHash4 } from "node:crypto";
 import { existsSync as existsSync23, mkdirSync as mkdirSync18, readFileSync as readFileSync23, writeFileSync as writeFileSync22 } from "node:fs";
 import { basename as basename8, dirname as dirname20, join as join25, relative as relative11, resolve as resolve17 } from "node:path";
+function baseOf2(a, version) {
+  const v = version ?? versionsIn(a).filter((x) => x.startsWith("base.")).pop();
+  if (!v) throw new Error(`${a.brief.id}: no base version`);
+  return v;
+}
+async function recipeOf(a, version) {
+  await initNodeSvg();
+  const { module, source } = await loadBase(a, version), b = a.brief;
+  return { module, entry: { id: b.id, kind: b.kind, brief: b, module: `${version}.js`, version, sourceHash: sourceHash(source), status: "draft", can: [], params: {} } };
+}
 async function scene3dOf(a, o = {}) {
-  const version = o.version ?? versionsIn(a).filter((v) => v.startsWith("base.")).pop();
-  if (!version) throw new Error(`${a.brief.id}: no base version`);
-  const scenes = /* @__PURE__ */ new Map();
-  const r = await renderVersion(a, version, { onScene: (cell4, sc) => {
-    if (sc instanceof Scene3D && !scenes.has(cell4)) scenes.set(cell4, sc);
-  } });
-  const first = r.render.cells[0], cell3 = o.cell ?? `${first.state}/${first.facing}/${first.frame}`, scene = scenes.get(cell3);
-  if (!scene) throw new Error(`${a.brief.id} ${version}: ${scenes.size ? `no 3D scene for cell ${cell3} (have ${[...scenes.keys()].join(", ")})` : "renders no 3D-mode scene (ctx.lib.t2.scene3d)"}`);
+  const version = baseOf2(a, o.version), { module } = await recipeOf(a, version);
+  const { scene, cell: cell3 } = modelScene(module, a.dir, a.brief, {}, { form: "static", cell: o.cell, label: `${a.brief.id} ${version}` });
   return { scene, cell: cell3, version };
 }
-function metresPerUnit(scene, dir) {
-  const r = scene.rendered, px = !r ? 2 : r.renderer === "raster" ? 2 * r.scale : r.renderer === "cubes" ? 2 * scene.k : r.scale * scene.k;
-  return px / pxPerMetre(dir);
-}
 async function rigExport(a, o = {}) {
-  const version = o.version ?? versionsIn(a).filter((v) => v.startsWith("base.")).pop();
-  if (!version) throw new Error(`${a.brief.id}: no base version`);
-  let scene;
-  const bindBrief = { ...a.brief, states: ["idle"], directions: 1, rotate: void 0, anims: a.brief.anims?.idle ? { idle: a.brief.anims.idle } : void 0 };
-  await renderVersion({ ...a, brief: bindBrief }, version, { onScene: (cell3, sc) => {
-    if (cell3.endsWith("/0") && sc instanceof Scene3D && sc.pose && !scene) scene = sc;
-  } });
-  if (!scene) throw new Error(`${a.brief.id} ${version}: not a rigged model \u2014 build the 3D-mode scene along a body rig's pose (ctx.lib.t2.scene3d({ k, pose }) with ctx.lib.rigs.body3d; template fp/character-rigged)`);
-  const set2 = settingsOf(a, o), states2 = a.brief.states?.length ? a.brief.states : ["idle"];
-  const defs = stateDefs(a.brief, a.dir, Object.fromEntries(states2.map((s2) => [s2, a.brief.anims?.[s2]?.frames ?? 1])));
-  const clips = states2.map((state) => {
-    const d = defs[state], ms = d.frames === 1 && !d.durations ? 2e3 : d.durations ? d.durations.reduce((x, y) => x + y, 0) : d.frames * 1e3 / d.fps;
-    return { state, duration: Math.round(ms) / 1e3, loop: d.loop };
-  });
-  const m = buildRigged(scene, { ...set2, lods: o.lods ?? a.brief.mesh?.lods, keys: o.keys ?? a.brief.mesh?.keys, clips }), mpu = o.scale ?? metresPerUnit(scene, a.dir);
-  const out = o.out ?? join25(a.path, "out"), id2 = a.brief.id, glb = join25(out, `${id2}.rigged.glb`), strip2 = join25(out, `${id2}-clips.png`);
+  const version = baseOf2(a, o.version), id2 = a.brief.id;
+  const { result, rigged: m } = modelBuild(await recipeOf(a, version), a.dir, {}, { budget: o.budget, mode: o.mode, texels: o.texels, look: o.look, lods: o.lods, keys: o.keys, scale: o.scale, form: "rigged" }, `${id2} ${version}`);
+  const out = o.out ?? join25(a.path, "out"), glb = join25(out, `${id2}.rigged.glb`), strip2 = join25(out, `${id2}-clips.png`);
   mkdirSync18(out, { recursive: true });
-  writeFileSync22(glb, riggedGlb(m, { name: id2, metresPerUnit: mpu }));
+  writeFileSync22(glb, result.glb);
   writeGrid(strip2, clipStrip(m, { light: worldLight(a.dir).light, background: background(a) }));
-  const r0 = m.lods[0].result, checks = riggedChecks(m, { budget: set2.budget, metresPerUnit: mpu, height: a.brief.height });
+  const r0 = m.lods[0].result;
   return {
     asset: id2,
     version,
@@ -42831,24 +43001,24 @@ async function rigExport(a, o = {}) {
     clips: relative11(process.cwd(), strip2),
     plan: m.rig.set,
     bones: m.skeleton.bones,
-    states: clips,
+    states: m.clips.map((c) => ({ state: c.state, duration: c.duration, loop: c.loop })),
     lods: m.lods.map((l) => ({ triangles: l.result.mesh.indices.length / 3, budget: l.budget, texels: l.result.texels })),
     vertices: r0.mesh.positions.length / 3,
     mode: r0.mode,
     look: r0.look,
     atlas: r0.atlas,
-    metresPerUnit: mpu,
-    height: Math.round((r0.bounds[5] - r0.bounds[2]) * mpu * 1e3) / 1e3,
-    checks
+    metresPerUnit: result.info.metresPerUnit,
+    height: result.info.height,
+    checks: result.checks
   };
 }
 async function meshExport(a, o = {}) {
-  const { scene, cell: cell3, version } = await scene3dOf(a, o), set2 = settingsOf(a, o), r = buildMesh(scene, set2), mpu = o.scale ?? metresPerUnit(scene, a.dir);
-  const out = o.out ?? join25(a.path, "out"), id2 = a.brief.id, glb = join25(out, `${id2}.mesh.glb`), tt = join25(out, `${id2}-turntable.png`);
+  const version = baseOf2(a, o.version), id2 = a.brief.id, set2 = settingsOf(a, o);
+  const { result, mesh: r, cell: cell3 } = modelBuild(await recipeOf(a, version), a.dir, {}, { ...set2, cell: o.cell, scale: o.scale, form: "static" }, `${id2} ${version}`);
+  const out = o.out ?? join25(a.path, "out"), glb = join25(out, `${id2}.mesh.glb`), tt = join25(out, `${id2}-turntable.png`);
   mkdirSync18(out, { recursive: true });
-  writeFileSync22(glb, meshGlb(r, { name: id2, metresPerUnit: mpu }));
+  writeFileSync22(glb, result.glb);
   writeGrid(tt, turntable(viewOfMesh(r), { light: worldLight(a.dir).light, background: background(a) }));
-  const checks = meshChecks(r.mesh, { budget: set2.budget, atlas: r.atlas, texels: r.texels, metresPerUnit: mpu, height: a.brief.height });
   return {
     asset: id2,
     version,
@@ -42863,9 +43033,9 @@ async function meshExport(a, o = {}) {
     atlas: r.atlas,
     texels: r.texels,
     charts: r.charts,
-    metresPerUnit: mpu,
-    height: Math.round((r.bounds[5] - r.bounds[2]) * mpu * 1e3) / 1e3,
-    checks,
+    metresPerUnit: result.info.metresPerUnit,
+    height: result.info.height,
+    checks: result.checks,
     result: r
   };
 }
@@ -43016,15 +43186,11 @@ var init_mesh = __esm({
   "../artgen-cli/src/mesh.ts"() {
     "use strict";
     init_src5();
+    init_model2();
     init_asset();
     init_node();
     init_workflow2();
-    settingsOf = (a, o) => ({
-      budget: o.budget ?? a.brief.mesh?.budget ?? meshBudget(a.brief.kind),
-      mode: o.mode ?? a.brief.mesh?.mode ?? "auto",
-      texels: o.texels ?? a.brief.mesh?.texels ?? 4,
-      look: o.look ?? a.brief.mesh?.look ?? "pbr"
-    });
+    settingsOf = (a, o) => meshSettings(a.brief, o);
     background = (a) => a.brief.review?.bg ?? a.dir.background ?? "#202028";
     rolesOf = (dir, kind) => (kind && dir.palette.perKind[kind] || Object.keys(dir.palette.ramps)).filter((r) => dir.palette.ramps[r]);
     voxToCells = (m) => ({ size: m.size, cells: m.voxels.map(([x, y, z, c]) => ({ v: [x, y, z], rgb: parseColor(m.palette[c - 1]).slice(0, 3) })) });
