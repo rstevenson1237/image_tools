@@ -19,6 +19,8 @@ export { resolveParams, paramSchema, paramDefault, type ParamSpec } from './t2/p
 export { ease, track, blend, pingpong, rig, solveTwoBone, spring, sweep, cellTiming, type Ease, type BoneDef, type RigDef, type Rig, type Pose, type Bone, type SpringOptions, type SpringChain, type RootAt, type CellTiming } from './anim/anim.ts';
 export { RIG_PLANS, BODY_PLAN, PROPORTIONS, bodyRig, facingYaw, type RigPlan, type Proportions, type BodyRig, type BodyRigOptions, type BodyPose, type Skel3 } from './anim/rigs.ts';
 export { bodyRig3d, bodyToModel, type BodyRig3D, type BodyRig3DOptions, type Pose3D } from './anim/rig3d.ts';
+export { parts3d, partsTreeIssues, jointMatrices, jointMove, jointAxis, JOINT_KINDS, JOINT_AXES, type JointDef, type JointKind, type JointClip, type Articulation, type PartsPose } from './anim/parts3d.ts';
+export { rigidSpec, specBounds, axisRotation, compose as composeRigid, applyRigid, invertRigid, type Rigid } from './t2/rigid.ts';
 export { flame, particles, simulate, drawParticles, colorRun, preset, PRESETS, PRESET_NAMES, paletteCycle, type Emitter, type Particle, type ParticleOptions, type PresetOptions, type FlameOptions } from './fx/particles.ts';
 export { sceneField, type SceneField, type Solid, type Sdf } from './mesh/field.ts';
 export { contourField, contourBudget, type Contour } from './mesh/contour.ts';
@@ -27,6 +29,7 @@ export { bakeTextures, surfaceOf, worldLight, type BakedTextures, type MeshLook,
 export { buildMesh, meshBudget, MESH_BUDGETS, type MeshOptions, type MeshResult, type MeshMode } from './mesh/build.ts';
 export { skeletonOf, skinWeights, jointPoses, skinPose, rotationBetween, type Skeleton, type Skin, type SkinOptions, type JointPose } from './mesh/skin.ts';
 export { buildRigged, riggedChecks, riggedGlb, posedView, clipStrip, quatOf, type RiggedModel, type RiggedLod, type RiggedClip, type RiggedOptions, type ClipSpec, type RiggedCheckOptions, type RiggedGlbOptions, type ClipStripOptions } from './mesh/rigged.ts';
+export { buildArticulated, articulatedChecks, articulatedGlb, articulatedOrigin, posedPartsView, partsStrip, partBudgets, partLost, sweepValues, MIN_PART, type ArticulatedModel, type ArticulatedLod, type ArticulatedClip, type ArticulatedOptions, type ArticulatedCheckOptions, type ArticulatedGlbOptions, type PartLevel, type PartsStripOptions } from './mesh/articulated.ts';
 export { meshGlb, readGlb, glbTriangles, triangleColor, accessor as glbAccessor, type Glb, type GlbTriangles, type MeshGlbOptions } from './mesh/gltf.ts';
 export { meshChecks, type MeshCheck, type MeshCheckOptions } from './mesh/checks.ts';
 export { orbitCamera, projectPoint, rasterMesh, turntable, viewBounds, viewOfMesh, voxelViewMesh, type OrbitCamera, type OrbitOptions, type RasterMeshOptions, type TurntableOptions, type ViewMesh } from './mesh/view.ts';

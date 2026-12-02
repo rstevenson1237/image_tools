@@ -39,7 +39,8 @@ export interface RecipeEntry {
   /** Over the module and the finish. */
   sourceHash: string;
   status: 'approved' | 'final' | 'draft';
-  can: ('model' | 'rigged' | 'sprites')[];
+  /** What the recipe makes. A game ignores values it does not know. */
+  can: ('model' | 'rigged' | 'articulated' | 'kit' | 'sprites')[];
   /** The declared parameters and their ranges. */
   params: Record<string, ParamSpec>;
   vary?: VariantApproval;
@@ -48,6 +49,28 @@ export interface RecipeEntry {
     height: number; bounds: [number, number, number, number, number, number];
     clips: Record<string, { duration: number; loop: boolean }>; lods: number[];
   };
+  /** A kit (A4d): its dimensions in metres and its pieces, so a level builder can plan a level without generating. */
+  kit?: KitEntry;
+}
+
+/** A joint of an articulated model as the file and `info.parts` list it (glTF's frame: metres, y up). */
+export interface PartInfo {
+  name: string; parent: string | null; kind: 'fixed' | 'yaw' | 'pitch' | 'roll' | 'spin' | 'hinge' | 'slide';
+  /** A unit vector: turning the joint's node by the value about it, right-handed, in degrees. */
+  axis: [number, number, number];
+  /** Metres from the model's origin. */
+  pivot: [number, number, number];
+  /** Degrees (metres for a slide). */
+  limits?: [number, number];
+  /** A wheel's radius, metres. */
+  radius?: number;
+}
+
+/** A kit's dimensions (metres) and pieces, as `extras.artgen.kit` and the bundle carry them. */
+export interface KitEntry {
+  cell: number; height: number; wall: number; floor: number;
+  /** Each piece: its kind (from the fixed list), its variant (1 for the first), how its origin sits, and its moving leaves (pivots from the piece's origin). */
+  pieces: { name: string; kind: string; variant: number; origin: string; leaves?: PartInfo[] }[];
 }
 
 /** One recipe as the bundle lists it, with its module loaded by the caller. */
@@ -75,8 +98,13 @@ export interface ModelOptions {
   lods?: number;
   /** Rigged models: samples per clip (default 16). */
   keys?: number;
-  /** `static` or `rigged`. Default: rigged when the recipe's bind cell builds its scene along a body rig's pose. */
+  /**
+   * `static`, `rigged`, `articulated` or `kit`. Default: the bind cell's form when its scene is built along a body rig's
+   * pose (rigged), in a parts pose (articulated) or as a kit, else static.
+   */
   form?: ModelForm;
+  /** With no `form`: mesh a rigged recipe as one static model (as `artgen mesh` does); the other forms keep theirs. */
+  rigid?: boolean;
   /** Static models: the cell whose scene is meshed (`state/facing/frame`, default the brief's first cell). */
   cell?: string;
   /** Metres per model unit (default from the direction's scale, as the scene was drawn). */
@@ -88,12 +116,19 @@ export interface ModelOptions {
 export interface ModelResult {
   /** The bytes `artgen mesh` or `artgen rig` would write for the same request. */
   glb: Uint8Array;
+  /** What kind of model it is (A4). */
+  form: ModelForm;
+  /** `form === 'rigged'`. */
   rigged: boolean;
   /** The same data the file carries, so the caller need not parse the file to read it. Bounds are metres in glTF's frame (y up). */
   info: {
     metresPerUnit: number; height: number; bounds: [number, number, number, number, number, number];
     lods: { triangles: number; budget: number; distance: number }[];
     clips: Record<string, { duration: number; loop: boolean }>;
+    /** An articulated model's joints (A4a). */
+    parts?: PartInfo[];
+    /** A kit's dimensions and pieces (A4d). */
+    kit?: KitEntry;
   };
   checks: Check[];
   key: string;

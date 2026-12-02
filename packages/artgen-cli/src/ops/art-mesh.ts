@@ -34,7 +34,8 @@ export const mesh = defineOp({
     usage: '       artgen mesh <asset> [--version v] [--cell s/f/n] [--budget n] [--mode auto|smooth|faceted] [--texels n] [--look pbr|baked] [--scale m] [--out dir]',
     text: r => [
       `${r.asset} ${r.version} ${r.cell}: ${r.triangles} triangles (budget ${r.budget}), ${r.vertices} vertices, ${r.mode} ${r.look}, ${r.atlas.join('x')} atlas at ${r.texels} texels a unit, ${r.height} m tall`,
-      ...checkLines(r.checks), `  ${r.glb}`, `  ${r.turntable}`,
+      ...(r.parts ? [`  ${r.form}: ${r.parts.filter((p: any) => p.triangles).length} parts (${r.parts.filter((p: any) => p.kind !== 'fixed').map((p: any) => `${p.name} ${p.kind}`).join(', ') || 'none moving'}); ${r.lods.map((l: any, i: number) => `LOD${i} ${l.triangles}/${l.budget}`).join(', ')}`] : []),
+      ...checkLines(r.checks), `  ${r.glb}`, `  ${r.turntable}`, ...(r.strip ? [`  ${r.strip}`] : []),
     ].join('\n'),
     exit: r => (r.checks.some((c: any) => c.status === 'fail') ? 1 : 0),
   },

@@ -27,6 +27,8 @@ import { sky, type SkyOptions } from 'artgen-scene/views/fp.ts';
 import { blend, cellTiming, ease, pingpong, rig, solveTwoBone, spring, sweep, track } from 'artgen-scene/anim/anim.ts';
 import { BODY_PLAN, bodyRig, PROPORTIONS, RIG_PLANS, type BodyRigOptions, type RigPlan } from 'artgen-scene/anim/rigs.ts';
 import { bodyRig3d, type BodyRig3DOptions } from 'artgen-scene/anim/rig3d.ts';
+import { parts3d, type JointClip, type JointDef } from 'artgen-scene/anim/parts3d.ts';
+import { rigidSpec } from 'artgen-scene/t2/rigid.ts';
 import { colorRun, flame, paletteCycle, particles, preset, PRESET_NAMES, simulate, drawParticles, type Emitter, type FlameOptions, type PresetOptions } from 'artgen-scene/fx/particles.ts';
 import { Scene2D, type Scene2DOptions } from 'artgen-scene/t2/scene.ts';
 import { Scene3D, type Scene3DOptions } from 'artgen-scene/t2/scene3d.ts';
@@ -172,6 +174,11 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
         onScene?.(s);
         return s;
       },
+      /**
+       * A spec moved by a rigid transform (A4a): row-major [R | t], 12 numbers, any angle (`Spec3` turns only by quarter
+       * turns). `pose.move(joint, spec)` of a parts pose calls it with the joint's transform.
+       */
+      rigidSpec,
       /** A MagicaVoxel `.vox` held as base64 in the asset's source (`artgen convert` and `extrude` write these): add it with `addVox`. */
       vox: (base64: string) => decodeVox(Uint8Array.from(atob(base64), c => c.charCodeAt(0))),
     },
@@ -215,6 +222,13 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
         onRig?.({ plan: r.plan, set: r.set, lengths: r.lengths });
         return r;
       },
+      /**
+       * Rigid parts on pivots (A4a, docs/BREADTH3D.md §4.2): `parts3d(joints, { clips })` in model units and the model frame.
+       * Build the scene in `art.pose(ctx.state, ctx.t)` with `bone` naming each spec's joint and pass the pose to
+       * `t2.scene3d({ k, parts })`; draw moved parts with `pose.move(joint, spec)`. `artgen mesh` meshes the bind pose's
+       * parts into `<id>.parts.glb`, a node per joint the game turns.
+       */
+      parts3d: (joints: JointDef[], o?: { clips?: Record<string, JointClip> }) => parts3d(joints, o),
     },
     /**
      * Effects (P6c): particle emitters and presets drawn on the direction's effect colours (outer line from the

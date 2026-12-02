@@ -27,8 +27,10 @@ export interface Solid {
   grain?: number;
   rough?: number;
   metal?: number;
-  /** The bone the solid moves with (R7b), from the spec or its parents. */
+  /** The bone the solid moves with (R7b), or its articulated part (A4a), from the spec or its parents. */
   bone?: string;
+  /** A plant part's sway stiffness (A4), from the spec or its parents. */
+  sway?: number;
 }
 
 export interface SceneField {
@@ -49,7 +51,7 @@ export interface SceneField {
 type Xf = Pick<Spec3, 'translate' | 'rotate' | 'mirror' | 'origin'>;
 
 /** Map a point back through one node's transform (the voxel order is mirror, quarter turns, translate). */
-function invert(s: Xf, k: number, p: V3): V3 {
+export function invert(s: Xf, k: number, p: V3): V3 {
   let [x, y, z] = p;
   if (s.translate) { x -= Math.round(s.translate[0] * k) / k; y -= Math.round(s.translate[1] * k) / k; z -= Math.round(s.translate[2] * k) / k; }
   const [ox, oy] = s.origin ?? [0, 0, 0], rot = ((((s.rotate ?? 0) % 360) + 360) % 360) / 90;
@@ -98,10 +100,17 @@ const need = (s: Spec3, v: number | undefined, name: string): number => {
 };
 
 /** The distance function of one spec in its parent's coordinates (its own transform included). */
-function specSdf(s: Spec3, k: number): Sdf {
+export function specSdf(s: Spec3, k: number): Sdf {
   let local: Sdf;
   switch (s.type) {
     case 'box': case 'slab': {
+      // a slab moved by a rigid transform (A4a, `rigidSpec`) carries its shape as a distance function
+      if (s.type === 'slab' && s.fn) {
+        if (!s.bbox) throw new Error('3D slab: bbox required with fn');
+        const fn = s.fn, clip = boxSdf(...s.bbox);
+        local = (x, y, z) => Math.max(fn(x, y, z), clip(x, y, z));
+        break;
+      }
       const x = s.x ?? 0, y = s.y ?? 0, z = s.z ?? 0;
       local = boxSdf(x, y, z, x + need(s, s.w, 'w'), y + need(s, s.d, 'd'), z + need(s, s.h, 'h'));
       break;
@@ -159,15 +168,15 @@ function material(dir: DirContext, m: Spec3['mat']): { ramp: string[]; role?: st
 /** The scene's solids as distance functions, with the geometry and paint queries. */
 export function sceneField(scene: Scene3D): SceneField {
   const k = scene.k, solids: Solid[] = [];
-  type Inh = { mat?: { ramp: string[]; role?: string }; shade?: 'flat' | 'toon'; part?: string; grain?: number; rough?: number; metal?: number; bone?: string };
+  type Inh = { mat?: { ramp: string[]; role?: string }; shade?: 'flat' | 'toon'; part?: string; grain?: number; rough?: number; metal?: number; bone?: string; sway?: number };
   const walk = (s: Spec3, parents: Spec3[], inh: Inh) => {
     const mat = material(scene.dir, s.mat) ?? inh.mat, shade = s.shade ?? inh.shade, label = s.name ?? s.type;
-    const grain = s.grain ?? inh.grain, rough = s.rough ?? inh.rough, metal = s.metal ?? inh.metal, bone = s.bone ?? inh.bone;
-    if (s.type === 'group') { (s.children ?? []).forEach(c => walk(c, [s, ...parents], { mat, shade, part: s.name ?? inh.part, grain, rough, metal, bone })); return; }
+    const grain = s.grain ?? inh.grain, rough = s.rough ?? inh.rough, metal = s.metal ?? inh.metal, bone = s.bone ?? inh.bone, sway = s.sway ?? inh.sway;
+    if (s.type === 'group') { (s.children ?? []).forEach(c => walk(c, [s, ...parents], { mat, shade, part: s.name ?? inh.part, grain, rough, metal, bone, sway })); return; }
     if (!mat) throw new Error(`3D ${label}: needs mat`);
     const own = specSdf(s, k), chain = parents.filter(p => p.translate || p.rotate || p.mirror).reverse();
     const sdf: Sdf = chain.length ? (x, y, z) => { let q: V3 = [x, y, z]; for (const p of chain) q = invert(p, k, q); return own(q[0], q[1], q[2]); } : own;
-    solids.push({ name: label, sdf, geometry: s.type !== 'slab' || s.add === true, slab: s.type === 'slab', ramp: mat.ramp, role: mat.role, part: s.name ?? inh.part ?? s.type, shade, grain, rough, metal, ...(bone !== undefined && { bone }) });
+    solids.push({ name: label, sdf, geometry: s.type !== 'slab' || s.add === true, slab: s.type === 'slab', ramp: mat.ramp, role: mat.role, part: s.name ?? inh.part ?? s.type, shade, grain, rough, metal, ...(bone !== undefined && { bone }), ...(sway !== undefined && { sway }) });
   };
   for (const s of scene.specs) walk(s, [], {});
   const geo = solids.filter(s => s.geometry);

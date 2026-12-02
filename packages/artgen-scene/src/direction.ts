@@ -239,11 +239,14 @@ export function pxPerMetre(dir: Direction): number {
 }
 
 /**
- * Metres per model unit of a 3D-mode scene (docs/MESHES.md decision 9): pixels per unit as the scene was drawn (raster
+ * Metres per model unit of a 3D-mode scene (docs/MESHES.md decision 9): the scene's own `unit` when it fixes one (A4),
+ * else pixels per unit as the scene was drawn (raster
  * `2 × scale`, cubes `2k`, stack slices `scale × k`; 2 when it was not drawn), over the direction's pixels per metre.
  * Moved here from the command line for the generation library (docs/GENERATE.md §4.6).
  */
-export function metresPerUnit(scene: { k: number; rendered?: { renderer: 'cubes' | 'raster' | 'slices'; scale: number } }, dir: Direction): number {
+export function metresPerUnit(scene: { k: number; unit?: number; rendered?: { renderer: 'cubes' | 'raster' | 'slices'; scale: number } }, dir: Direction): number {
+  // a scene that fixes its own size (A4: vehicles, buildings, kits) is that size
+  if (scene.unit) return scene.unit;
   const r = scene.rendered, px = !r ? 2 : r.renderer === 'raster' ? 2 * r.scale : r.renderer === 'cubes' ? 2 * scene.k : r.scale * scene.k;
   return px / pxPerMetre(dir);
 }
@@ -254,7 +257,9 @@ export function resolveSize(dir: Direction, size: string | Size | undefined, kin
   const key = size ?? kind;
   // kinds without their own scale key borrow a related one (P3 brief kinds)
   const ALIAS: Record<string, string> = { creature: 'character', tileset: 'tile', texture: 'tile', viewmodel: 'large', 'ui-icon': 'prop' };
-  const v = key ? dir.scale[key] ?? (dir.scale[ALIAS[key]] as number | Size | undefined) : undefined;
+  // the 3D kinds (A4) borrow `large`, else `prop`
+  const MORE: Record<string, string[]> = { vehicle: ['large', 'prop'], building: ['large', 'prop'], plant: ['prop'], kit: ['large', 'prop'] };
+  const v = key ? dir.scale[key] ?? (dir.scale[ALIAS[key]] as number | Size | undefined) ?? (MORE[key] ?? []).map(k => dir.scale[k] as number | Size | undefined).find(x => x !== undefined) : undefined;
   if (typeof v === 'number') return [v, v];
   if (Array.isArray(v)) return v;
   throw new Error(`no size for ${JSON.stringify(size ?? kind)} in direction.scale`);

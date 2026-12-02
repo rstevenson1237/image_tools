@@ -1,0 +1,15 @@
+{
+  "id": "tank",
+  "kind": "vehicle",
+  "view": "fp",
+  "size": [64, 48],
+  "states": ["idle", "walk", "attack"],
+  "directions": 8,
+  "anims": { "walk": { "frames": 4 }, "attack": { "frames": 3, "loop": false } },
+  "height": 2.4,
+  "parts": true,
+  "vehicle": { "drive": "tracks", "wheels": 6, "turret": true, "barrels": 1 },
+  "notes": "A4a benchmark: the 3D vehicle template as it comes — a tracked tank as an articulated model (hull, turret, gun, barrel, road wheels)",
+  "direction": "../../p6/direction.json",
+  "review": { "scale": 4, "sym": "none", "label": "A4a: articulated tank (fp billboard + .parts.glb)" }
+}

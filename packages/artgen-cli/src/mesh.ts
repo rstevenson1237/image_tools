@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
-  buildMesh, camera, clipStrip, decodePNG, decodeVox, encodeVox, glbTriangles, meshBudget, meshGlb, meshSettings, modelScene, parseColor, parseVersion, pxPerMetre, readGlb, resolveSize, Scene3D, sourceHash, turntable, viewOfMesh,
+  buildMesh, camera, clipStrip, partsStrip, posedPartsView, type ModelForm, decodePNG, decodeVox, encodeVox, glbTriangles, meshBudget, meshGlb, meshSettings, modelScene, parseColor, parseVersion, pxPerMetre, readGlb, resolveSize, Scene3D, sourceHash, turntable, viewOfMesh,
   voxelizeTriangles, voxelViewMesh, worldLight, dirContext, type Direction, type Grid, type MeshCheck, type MeshMode, type MeshLook, type MeshResult, type V3, type VoxModel,
 } from 'artgen-core';
 import { modelBuild } from 'artgen-generate/model.ts';
@@ -87,22 +87,41 @@ const background = (a: AssetDir) => a.brief.review?.bg ?? a.dir.background ?? '#
 
 export interface MeshExport {
   asset: string; version: string; cell: string; glb: string; turntable: string;
+  /** `static`, or (A4) `articulated` or `kit` when the recipe's bind cell builds parts or a kit. */
+  form: ModelForm;
   triangles: number; vertices: number; budget: number; mode: MeshMode; look: MeshLook; atlas: [number, number]; texels: number; charts: number;
   metresPerUnit: number; height: number; checks: MeshCheck[];
+  /** Articulated and kit models: each joint (piece) with its kind and triangles in the first level, the levels, and the clip strip. */
+  parts?: { name: string; kind: string; triangles: number }[];
+  lods?: { triangles: number; budget: number }[];
+  strip?: string;
 }
 
-/** Mesh one cell's scene: the `.glb` (the generation library's `generateModel`, as a static model), its turntable and the mesh checks. */
+/** The file a model form is written to: `<id>.mesh.glb`, `<id>.parts.glb` (articulated) or `<id>.kit.glb`. */
+export const modelFile = (id: string, form: ModelForm): string => `${id}.${form === 'articulated' ? 'parts' : form === 'kit' ? 'kit' : form === 'rigged' ? 'rigged' : 'mesh'}.glb`;
+
+/**
+ * Mesh a 3D-mode asset: the `.glb` (the generation library's `generateModel`), its turntable and the checks. A recipe
+ * whose bind cell builds parts (A4a) or a kit (A4d) is written in that form; a rigged one, or a `--cell`, as one static mesh.
+ */
 export async function meshExport(a: AssetDir, o: MeshSettings & { version?: string; cell?: string; out?: string; scale?: number } = {}): Promise<MeshExport & { result: MeshResult }> {
   const version = baseOf(a, o.version), id = a.brief.id, set = settingsOf(a, o);
-  const { result, mesh: r, cell } = modelBuild(await recipeOf(a, version), a.dir, {}, { ...set, cell: o.cell, scale: o.scale, form: 'static' }, `${id} ${version}`);
-  const out = o.out ?? join(a.path, 'out'), glb = join(out, `${id}.mesh.glb`), tt = join(out, `${id}-turntable.png`);
+  const b = modelBuild(await recipeOf(a, version), a.dir, {}, { ...set, cell: o.cell, scale: o.scale, ...(o.cell ? { form: 'static' as const } : { rigid: true }) }, `${id} ${version}`);
+  const { result, mesh: r, cell, articulated: m } = b, form = result.form;
+  const out = o.out ?? join(a.path, 'out'), glb = join(out, modelFile(id, form)), tt = join(out, `${id}-turntable.png`), strip = join(out, `${id}-parts.png`);
   mkdirSync(out, { recursive: true });
   writeFileSync(glb, result.glb);
-  writeGrid(tt, turntable(viewOfMesh(r), { light: worldLight(a.dir).light, background: background(a) }));
+  const light = worldLight(a.dir).light;
+  writeGrid(tt, turntable(m ? posedPartsView(m) : viewOfMesh(r), { light, background: background(a) }));
+  if (m) writeGrid(strip, partsStrip(m, { light, background: background(a) }));
   return {
-    asset: id, version, cell, glb: relative(process.cwd(), glb), turntable: relative(process.cwd(), tt), triangles: r.mesh.indices.length / 3, vertices: r.mesh.positions.length / 3,
+    asset: id, version, cell, form, glb: relative(process.cwd(), glb), turntable: relative(process.cwd(), tt), triangles: r.mesh.indices.length / 3, vertices: r.mesh.positions.length / 3,
     budget: set.budget, mode: set.mode, look: set.look, atlas: r.atlas, texels: r.texels, charts: r.charts, metresPerUnit: result.info.metresPerUnit,
     height: result.info.height, checks: result.checks, result: r,
+    ...(m && {
+      parts: m.joints.map(j => ({ name: j.name, kind: j.kind, triangles: m.lods[0].parts.find(p => p.joint === j.name)?.triangles ?? 0 })),
+      lods: m.lods.map(l => ({ triangles: l.result.mesh.indices.length / 3, budget: l.budget })), strip: relative(process.cwd(), strip),
+    }),
   };
 }
 

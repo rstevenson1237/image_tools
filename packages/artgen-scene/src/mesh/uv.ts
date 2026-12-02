@@ -32,6 +32,8 @@ export interface UvInput {
   smooth: Uint8Array;
   /** Smooth normal at a vertex position. */
   normal(p: V3): V3;
+  /** Smooth normal of a vertex by its index, when its position alone does not say (the parts of an articulated model, A4a). */
+  vertexNormal?(vertex: number, p: V3): V3;
 }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -156,7 +158,7 @@ export function layoutUvs(m: UvInput, texels: number): UvLayout {
         const vi = corner(t, c), key = m.smooth[t] ? `${ci},${vi}` : `t${t},${c}`;
         let out = seen.get(key);
         if (out === undefined) {
-          const p = P(vi), n = m.smooth[t] ? m.normal(p) : fn[t], [u, v] = ch.uv[k][c];
+          const p = P(vi), n = m.smooth[t] ? (m.vertexNormal ? m.vertexNormal(vi, p) : m.normal(p)) : fn[t], [u, v] = ch.uv[k][c];
           // tangent: +u on the surface; w so that cross(n, t)·w runs up the image
           const tt = unit(sub(pr.du, n.map(x => x * dot(n, pr.du)) as V3)), w = dot(cross(n, tt), pr.up) >= 0 ? 1 : -1;
           out = pos.length / 3;

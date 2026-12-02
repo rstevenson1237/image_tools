@@ -1,0 +1,1 @@
+{ "kind": "vehicle", "view": "fp", "size": [64, 48], "states": ["idle", "walk", "attack"], "directions": 8, "anims": { "walk": { "frames": 4 }, "attack": { "frames": 3, "loop": false } }, "height": 2.4, "parts": true, "vehicle": { "drive": "tracks", "wheels": 6, "turret": true, "barrels": 1 }, "review": { "scale": 4, "sym": "none" } }

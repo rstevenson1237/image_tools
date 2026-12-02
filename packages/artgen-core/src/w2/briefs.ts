@@ -5,9 +5,10 @@
 import { isMap, isSeq, parseDocument, stringify, type Document, type YAMLMap, YAMLSeq } from 'yaml';
 import { VIEWS, type Direction, type Size, type View } from 'artgen-scene/direction.ts';
 import { GATEABLE, type GateStage } from 'artgen-workflow/stages.ts';
+import { KIT_PIECES, type KitBrief } from 'artgen-scene/anim/kit3d.ts';
 import { FACINGS, type Brief } from '../render.ts';
 
-export const BRIEF_KINDS = ['character', 'creature', 'prop', 'tile', 'tileset', 'texture', 'effect', 'viewmodel', 'ui-icon', 'layer'] as const;
+export const BRIEF_KINDS = ['character', 'creature', 'prop', 'tile', 'tileset', 'texture', 'effect', 'viewmodel', 'ui-icon', 'layer', 'vehicle', 'building', 'plant', 'kit'] as const;
 /** Importance tier (D19): hero assets may get more passes, filler fewer (`budget.tiers` in artgen.config.json). */
 export const IMPORTANCE = ['hero', 'standard', 'filler'] as const;
 export type Importance = (typeof IMPORTANCE)[number];
@@ -30,8 +31,9 @@ export interface BriefEntry extends Brief {
   /** True 3D output (R7a, docs/MESHES.md §4): `artgen mesh` defaults for this asset; `lods` and `keys` are `artgen rig`'s (R7b). */
   mesh?: { budget?: number; mode?: 'auto' | 'smooth' | 'faceted'; texels?: number; look?: 'pbr' | 'baked'; lods?: number; keys?: number };
   /**
-   * A rigged 3D figure (R7b, docs/RIGS3D.md): a humanoid built along the 3D body rig, starting from `character-rigged`;
-   * its sprites come from the rig's poses and `artgen rig` exports the skinned `.glb` with a clip per state.
+   * A rigged 3D figure (R7b, docs/RIGS3D.md): a figure built along the 3D body rig, starting from `character-rigged` (a
+   * humanoid) or, with a `body` (A4b), `creature-rigged-quadruped`, `-flyer` or `-serpent`; its sprites come from the
+   * rig's poses and `artgen rig` exports the skinned `.glb` with a clip per state.
    */
   rigged?: boolean;
   /**
@@ -40,6 +42,81 @@ export interface BriefEntry extends Brief {
    * records the approval. Without it a game may use variant 0 only.
    */
   vary?: BriefVary;
+  /** A kit of modular pieces (A4d, docs/BREADTH3D.md §4.7): `kind: kit` only; without it, `KIT_DEFAULT` (a stone crypt). */
+  kit?: KitBrief;
+  /** Vehicles, buildings and props (A4): true for an articulated model (parts on pivots), false for one static mesh. */
+  parts?: boolean;
+  /** A vehicle's layout (A4, §4.4). */
+  vehicle?: { drive?: 'tracks' | 'wheels' | 'hover' | 'none'; wheels?: number; turret?: boolean; barrels?: number };
+  /** A building's footprint and shape (A4, §4.5): `footprint` in grid cells of `cell` metres (default 2); without it, 2 × 2. */
+  building?: { footprint: [number, number]; cell?: number; storeys?: number; roof?: 'gable' | 'hip' | 'flat' | 'dome'; door?: 'n' | 's' | 'e' | 'w' | 'none' };
+  /** A plant's family (A4, §4.6). */
+  plant?: { form: 'tree' | 'bush' | 'grass' | 'rock' };
+}
+
+/** The 3D blocks a brief may carry (A4), each for its kind only. */
+const KIND_BLOCKS: Record<string, string> = { vehicle: 'vehicle', building: 'building', plant: 'plant', kit: 'kit' };
+
+/** The problems with a brief's A4 blocks (`parts`, `vehicle`, `building`, `plant`, `kit`); empty when they hold. */
+export function blockIssues(b: Record<string, unknown>): string[] {
+  const e: string[] = [], kind = String(b.kind);
+  for (const [block, k] of Object.entries(KIND_BLOCKS)) if (b[block] !== undefined && kind !== k) e.push(`${block} applies to kind ${k}`);
+  if (b.parts !== undefined) {
+    if (typeof b.parts !== 'boolean') e.push('parts must be true or false');
+    else if (!['vehicle', 'building', 'prop'].includes(kind)) e.push('parts applies to vehicles, buildings and props');
+  }
+  const whole = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+  const pos = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  if (kind === 'vehicle' && b.vehicle !== undefined) {
+    const v = b.vehicle as Record<string, unknown>;
+    if (!isObj(v) || Object.keys(v).some(k => !['drive', 'wheels', 'turret', 'barrels'].includes(k))) e.push('vehicle takes drive, wheels, turret and barrels');
+    else {
+      if (v.drive !== undefined && !['tracks', 'wheels', 'hover', 'none'].includes(v.drive as string)) e.push('vehicle.drive must be tracks, wheels, hover or none');
+      if (v.wheels !== undefined && !whole(v.wheels, 1, 8)) e.push('vehicle.wheels must be 1 to 8 a side');
+      if (v.turret !== undefined && typeof v.turret !== 'boolean') e.push('vehicle.turret must be true or false');
+      if (v.barrels !== undefined && !whole(v.barrels, 0, 2)) e.push('vehicle.barrels must be 0, 1 or 2');
+    }
+  }
+  if (kind === 'building' && b.building !== undefined) {
+    const v = b.building as Record<string, unknown>;
+    if (!isObj(v) || Object.keys(v).some(k => !['footprint', 'cell', 'storeys', 'roof', 'door'].includes(k))) e.push('building takes footprint, cell, storeys, roof and door');
+    else {
+      if (!(Array.isArray(v.footprint) && v.footprint.length === 2 && v.footprint.every(n => whole(n, 1, 16)))) e.push('building.footprint must be [w, d] in grid cells (1 to 16 each)');
+      if (v.cell !== undefined && !pos(v.cell)) e.push('building.cell must be metres a grid cell (> 0)');
+      if (v.storeys !== undefined && !whole(v.storeys, 1, 3)) e.push('building.storeys must be 1, 2 or 3');
+      if (v.roof !== undefined && !['gable', 'hip', 'flat', 'dome'].includes(v.roof as string)) e.push('building.roof must be gable, hip, flat or dome');
+      if (v.door !== undefined && !['n', 's', 'e', 'w', 'none'].includes(v.door as string)) e.push('building.door must be n, s, e, w or none');
+    }
+  }
+  if (kind === 'plant' && b.plant !== undefined) {
+    const v = b.plant as Record<string, unknown>;
+    if (!isObj(v) || Object.keys(v).some(k => k !== 'form') || !['tree', 'bush', 'grass', 'rock'].includes(v.form as string)) e.push('plant takes form: tree, bush, grass or rock');
+  }
+  if (kind === 'kit') {
+    const v = b.kit as Record<string, unknown> | undefined;
+    if (v === undefined) { /* the template's defaults: KIT_DEFAULT */ }
+    else if (!isObj(v) || Object.keys(v).some(k => !['cell', 'height', 'wall', 'floor', 'pieces', 'variants'].includes(k))) e.push('kit takes cell, height, wall, floor, pieces and variants');
+    else {
+      for (const k of ['cell', 'height', 'wall', 'floor']) if (!pos(v[k])) e.push(`kit.${k} must be metres (> 0)`);
+      if (pos(v.cell) && pos(v.wall) && (v.wall as number) >= (v.cell as number)) e.push('kit.wall must be thinner than a cell');
+      const pieces = v.pieces;
+      if (!(Array.isArray(pieces) && pieces.length)) e.push(`kit.pieces must list pieces from: ${KIT_PIECES.join(', ')}`);
+      else {
+        const bad = pieces.filter(p => !(KIT_PIECES as readonly unknown[]).includes(p));
+        if (bad.length) e.push(`kit.pieces: ${bad.map(x => JSON.stringify(x)).join(', ')} not in the fixed list (${KIT_PIECES.join(', ')})`);
+        if (new Set(pieces).size !== pieces.length) e.push('kit.pieces lists a piece twice');
+      }
+      if (v.variants !== undefined) {
+        if (!isObj(v.variants)) e.push('kit.variants must map a piece to its number of versions');
+        else for (const [k, n] of Object.entries(v.variants)) {
+          if (!Array.isArray(pieces) || !pieces.includes(k)) e.push(`kit.variants.${k}: not a listed piece`);
+          else if (!whole(n, 1, 16)) e.push(`kit.variants.${k} must be 1 to 16 versions`);
+        }
+      }
+    }
+    if (isObj(b.mesh) && b.mesh.look === 'baked') e.push('a kit must use the pbr look (mesh.look baked would keep the light of the side a piece was built facing)');
+  }
+  return e;
 }
 
 /** An `open` parameter's allowed values: a range of numbers, or a list of values. */
@@ -158,8 +235,8 @@ export function validateBrief(b: unknown, where = 'brief'): string[] {
   if (b.rigged !== undefined) {
     if (typeof b.rigged !== 'boolean') e.push(`${at}: rigged must be true or false`);
     else if (b.rigged && b.kind !== 'character' && b.kind !== 'creature') e.push(`${at}: rigged applies to characters and creatures`);
-    else if (b.rigged && b.body !== undefined && b.body !== 'humanoid') e.push(`${at}: rigged figures are humanoid for now (the rigged template is the biped; other bodies: ctx.lib.rigs.body3d by hand)`);
   }
+  for (const m of blockIssues(b)) e.push(`${at}: ${m}`);
   if (b.autotile !== undefined && !['wang16', 'blob47'].includes(b.autotile as string)) e.push(`${at}: autotile must be wang16 or blob47`);
   if (b.surface !== undefined && !['wall', 'floor', 'ceiling', 'sky'].includes(b.surface as string)) e.push(`${at}: surface must be wall, floor, ceiling or sky`);
   if (b.blend !== undefined && !['normal', 'add'].includes(b.blend as string)) e.push(`${at}: blend must be normal or add`);

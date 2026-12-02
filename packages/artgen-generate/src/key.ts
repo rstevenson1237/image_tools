@@ -36,7 +36,7 @@ export function directionHash(dir: Direction): string {
 export function modelDefaults(brief: BriefEntry, o: ModelOptions = {}): Required<Pick<ModelOptions, 'budget' | 'mode' | 'texels' | 'look' | 'lods' | 'keys'>> & ModelOptions {
   return {
     ...meshSettings(brief, o), lods: o.lods ?? brief.mesh?.lods ?? 3, keys: o.keys ?? brief.mesh?.keys ?? 16,
-    ...(o.form !== undefined && { form: o.form }), ...(o.cell !== undefined && { cell: o.cell }), ...(o.scale !== undefined && { scale: o.scale }),
+    ...(o.form !== undefined && { form: o.form }), ...(o.rigid && { rigid: true }), ...(o.cell !== undefined && { cell: o.cell }), ...(o.scale !== undefined && { scale: o.scale }),
   };
 }
 

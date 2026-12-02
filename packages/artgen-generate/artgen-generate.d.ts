@@ -32,7 +32,8 @@ export interface AssetModule {
 /** A finish module: changes a sprite's pixels after the base draws it. */
 export interface FinishModule { base?: string; finish(grid: any, ctx: any): unknown; [field: string]: unknown }
 
-export type ModelForm = 'static' | 'rigged';
+/** A static mesh, a skinned mesh on a body rig, rigid parts on pivots, or a kit of modular pieces. */
+export type ModelForm = 'static' | 'rigged' | 'articulated' | 'kit';
 export type MeshMode = 'auto' | 'smooth' | 'faceted';
 export type MeshLook = 'pbr' | 'baked';
 
@@ -58,13 +59,34 @@ export interface RecipeEntry {
   version: string;
   sourceHash: string;
   status: 'approved' | 'final' | 'draft';
-  can: ('model' | 'rigged' | 'sprites')[];
+  /** What the recipe makes. Ignore values you do not know. */
+  can: ('model' | 'rigged' | 'articulated' | 'kit' | 'sprites')[];
   params: Record<string, unknown>;
   vary?: VariantApproval;
   model?: {
     height: number; bounds: [number, number, number, number, number, number];
     clips: Record<string, { duration: number; loop: boolean }>; lods: number[];
   };
+  /** A kit: its dimensions in metres and its pieces, so a level can be planned without generating. */
+  kit?: KitEntry;
+}
+
+/** A joint of an articulated model (glTF's frame: metres, y up). Turning its node by the value about `axis` (right-handed, degrees) is the recipe's turn. */
+export interface PartInfo {
+  name: string; parent: string | null; kind: 'fixed' | 'yaw' | 'pitch' | 'roll' | 'spin' | 'hinge' | 'slide';
+  axis: [number, number, number];
+  /** Metres from the model's origin. */
+  pivot: [number, number, number];
+  /** Degrees (metres for a slide). */
+  limits?: [number, number];
+  /** A wheel's radius, metres. */
+  radius?: number;
+}
+
+/** A kit's dimensions (metres) and pieces. */
+export interface KitEntry {
+  cell: number; height: number; wall: number; floor: number;
+  pieces: { name: string; kind: string; variant: number; origin: string; leaves?: PartInfo[] }[];
 }
 
 /** One recipe as the bundle lists it, with its module loaded by the caller. */
@@ -89,6 +111,8 @@ export interface ModelOptions {
   lods?: number;
   keys?: number;
   form?: ModelForm;
+  /** With no `form`: mesh a rigged recipe as one static model; the other forms keep theirs. */
+  rigid?: boolean;
   cell?: string;
   scale?: number;
   /** Development only: a request beyond the variant approval warns on the console instead of throwing. A release build must not set it. */
@@ -98,12 +122,18 @@ export interface ModelOptions {
 export interface ModelResult {
   /** The bytes `artgen mesh` or `artgen rig` would write for the same request. */
   glb: Uint8Array;
+  form: ModelForm;
+  /** `form === 'rigged'`. */
   rigged: boolean;
   /** The same data the file carries. Bounds are metres in glTF's frame (y up). */
   info: {
     metresPerUnit: number; height: number; bounds: [number, number, number, number, number, number];
     lods: { triangles: number; budget: number; distance: number }[];
     clips: Record<string, { duration: number; loop: boolean }>;
+    /** An articulated model's joints. */
+    parts?: PartInfo[];
+    /** A kit's dimensions and pieces. */
+    kit?: KitEntry;
   };
   checks: Check[];
   key: string;

@@ -53,15 +53,20 @@ export function worldLight(dir: Pick<DirContext, 'camera'>): { light: V3; view: 
   return { light: rotZ(lightIn(cam, dir.camera.light), 45), view: rotZ(cam.V, 45) };
 }
 
-export interface BakeOptions { look?: MeshLook; seed?: number; gain?: number }
+export interface BakeOptions {
+  look?: MeshLook; seed?: number; gain?: number;
+  /** The field each triangle bakes from, when it is not `field` (an articulated model's parts, A4a: paint stays in its part). */
+  fieldOf?: (triangle: number) => SceneField;
+}
 
-export function bakeTextures(mesh: TriMesh, width: number, height: number, field: SceneField, dir: DirContext, o: BakeOptions = {}): BakedTextures {
+export function bakeTextures(mesh: TriMesh, width: number, height: number, whole: SceneField, dir: DirContext, o: BakeOptions = {}): BakedTextures {
   const color = new Grid(width, height), normal = new Grid(width, height), orm = new Grid(width, height), set = new Uint8Array(width * height);
   const look = o.look ?? 'pbr', seed = o.seed ?? 1, gain = o.gain ?? 1.4, { light, view } = worldLight(dir), ref = light[0] * view[0] + light[1] * view[1] + light[2] * view[2];
-  const salt = new Map(field.solids.map((s, i) => [s, i + 1]));
+  const salt = new Map(whole.solids.map((s, i) => [s, i + 1]));
   const rgb = new Map<string, [number, number, number]>(), rgbOf = (hex: string) => { let c = rgb.get(hex); if (!c) rgb.set(hex, (c = parseColor(hex).slice(0, 3) as [number, number, number])); return c; };
   const { positions: P, normals: N, tangents: T, uvs: U, indices: I } = mesh;
   for (let t = 0; t < I.length / 3; t++) {
+    const field = o.fieldOf ? o.fieldOf(t) : whole;
     const [a, b, c] = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]], uv = (v: number): [number, number] => [U[v * 2] * width, U[v * 2 + 1] * height];
     texelsIn(uv(a), uv(b), uv(c), (x, y, wa, wb, wc) => {
       const at = (A: Float32Array, n: number, k: number) => A[a * n + k] * wa + A[b * n + k] * wb + A[c * n + k] * wc;
@@ -81,7 +86,7 @@ export function bakeTextures(mesh: TriMesh, width: number, height: number, field
         const lv = bandIndices(ramp.length, dir.shading.bands), nl = lv.length, dl = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];
         step = lv[Math.max(0, Math.min(nl - 1, Math.round(((nl - 1) >> 1) - (dl - ref) * gain * (nl - 1))))];
       } else if (s.grain) {
-        const k = field.k, r = cellNoise(seed, Math.floor(p[0] * k), Math.floor(p[1] * k), Math.floor(p[2] * k), salt.get(s)!);
+        const k = field.k, r = cellNoise(seed, Math.floor(p[0] * k), Math.floor(p[1] * k), Math.floor(p[2] * k), salt.get(s) ?? field.solids.indexOf(s) + 1);
         if (r < s.grain / 2) step = Math.max(0, mid - 1);
         else if (r > 1 - s.grain / 2) step = Math.min(ramp.length - 1, mid + 1);
       }

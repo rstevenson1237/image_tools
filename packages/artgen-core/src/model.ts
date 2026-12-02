@@ -13,8 +13,11 @@ import { FACINGS, renderAsset, type AssetModule } from './render.ts';
 import { stateDefs } from './w2/pack.ts';
 import type { BriefEntry } from './w2/briefs.ts';
 
-/** What a model is built from a recipe as: one static mesh, or a mesh skinned to the bones of a body rig. */
-export type ModelForm = 'static' | 'rigged';
+/**
+ * What a model is built from a recipe as: one static mesh, a mesh skinned to the bones of a body rig, rigid parts on
+ * pivots (A4a), or a kit of modular pieces (A4d).
+ */
+export type ModelForm = 'static' | 'rigged' | 'articulated' | 'kit';
 
 export interface ModelSceneRequest {
   /** 0 is the recipe's defaults; above 0 samples every declared parameter from that number. */
@@ -28,10 +31,13 @@ export interface ModelSceneRequest {
 export interface ModelSceneOptions {
   /**
    * `rigged`: the bind cell (idle, one facing, frame 0) must build its scene along a body rig's pose, as `artgen rig`
-   * asks. `static`: the scene of one cell, as `artgen mesh` meshes it. Default: rigged when the bind cell's scene
-   * carries a pose, else static.
+   * asks. `articulated` and `kit`: the bind cell's scene must carry a parts pose (A4a) or a kit (A4d). `static`: the
+   * scene of one cell, as `artgen mesh` meshes it. Default: the bind cell's form when its scene carries a pose, parts
+   * or a kit, else static.
    */
   form?: ModelForm;
+  /** With no `form`: a rigged recipe is meshed as one static model (what `artgen mesh` does), the other forms as theirs. */
+  rigid?: boolean;
   /** Static models: the cell whose scene is meshed (`state/facing/frame`, default the first cell of the brief). */
   cell?: string;
   /** How errors name the recipe (default the brief's id; the command line adds the version). */
@@ -59,10 +65,15 @@ export function modelScene(module: AssetModule, dir: Direction, brief: BriefEntr
   const label = o.label ?? brief.id, draw = { dir, seed: request.seed ?? 1, variant: request.variant ?? 0, params: request.params ?? {} };
   if (o.form !== 'static') {
     let scene: Scene3D | undefined;
-    const bind = bindBrief(brief), cell = firstCell(bind);
-    renderAsset(module, { ...draw, brief: bind, cells: [cell], onScene: (key, sc) => { if (key === cell && sc instanceof Scene3D && sc.pose && !scene) scene = sc; } });
-    if (scene) return { scene, form: 'rigged', cell };
+    const bind = bindBrief(brief), cell = firstCell(bind), formOf = (sc: Scene3D): ModelForm | undefined => (sc.kit ? 'kit' : sc.parts ? 'articulated' : sc.pose ? 'rigged' : undefined);
+    const draw1 = () => renderAsset(module, { ...draw, brief: bind, cells: [cell], onScene: (key, sc) => { if (key === cell && sc instanceof Scene3D && formOf(sc) && !scene) scene = sc; } });
+    // `artgen mesh` asks without a form: a recipe that cannot draw the bind cell is meshed from its first cell, as before
+    if (o.rigid && !o.form) { try { draw1(); } catch { scene = undefined; } } else draw1();
+    const found = scene && formOf(scene);
+    if (scene && found && (!o.form || o.form === found) && !(o.rigid && found === 'rigged')) return { scene, form: found, cell };
     if (o.form === 'rigged') throw new Error(`${label}: not a rigged model — build the 3D-mode scene along a body rig's pose (ctx.lib.t2.scene3d({ k, pose }) with ctx.lib.rigs.body3d; template fp/character-rigged)`);
+    if (o.form === 'articulated') throw new Error(`${label}: not an articulated model — build the 3D-mode scene in a parts pose (ctx.lib.t2.scene3d({ k, parts }) with ctx.lib.rigs.parts3d; template fp/prop or fp/vehicle)`);
+    if (o.form === 'kit') throw new Error(`${label}: not a kit — build the pieces with ctx.lib.kit (template fp/kit)`);
   }
   const cell = o.cell ?? firstCell(brief), scenes = new Map<string, Scene3D>();
   renderAsset(module, { ...draw, brief, cells: [cell], onScene: (key, sc) => { if (sc instanceof Scene3D && !scenes.has(key)) scenes.set(key, sc); } });
