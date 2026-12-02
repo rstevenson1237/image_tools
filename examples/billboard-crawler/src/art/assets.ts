@@ -24,3 +24,11 @@ export type AssetId = keyof typeof Assets;
 export type StateOf<K extends AssetId> = (typeof Assets)[K]['states'][number];
 export type VariantOf<K extends AssetId> = (typeof Assets)[K]['variants'][number];
 export type AnchorOf<K extends AssetId> = (typeof Assets)[K]['anchors'][number];
+
+// The models `artgen export --models` wrote (docs/GENERATE.md §5.3): variant 0 of each recipe that builds a 3D scene.
+export const Models = {
+  warden: { id: "warden", url: `${base}assets/models/warden.rigged.glb`, rigged: true, clips: {"idle":{"duration":2,"loop":true},"walk":{"duration":0.5,"loop":true},"attack":{"duration":0.5,"loop":false},"hurt":{"duration":0.25,"loop":false}}, height: 1.686, bounds: [-0.37597798347473144,-0.06509166598320007,-0.20412526845932005,0.37597798347473144,1.621032371520996,0.18535070657730102], lods: [0,6.74,20.23] },
+} as const;
+
+export type ModelId = keyof typeof Models;
+export type ClipOf<K extends ModelId> = keyof (typeof Models)[K]['clips'];

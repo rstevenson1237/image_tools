@@ -553,3 +553,90 @@ boundary lint's `generate` layer); artgen-dist stays at 77 with its library test
 - The model path still draws the bind cell's picture and throws it away (§3.2 item 3; settled for A6 by the `scene(ctx)`
   export).
 - Why the rigged hero's bytes differ between Node and Chromium was not looked into (§8). The prop matched.
+
+## 10. Built: A2 (2026-12-02)
+
+- **The command.** `artgen export --recipes` and `artgen export --models` are two new flags of the `export` operation
+  (`recipes` and `models` in MCP and the Python client). Given either, `export` writes only that, unless `--pack` names
+  packs too, so `art:sync` can run `export --models` without touching the packs. `packages/artgen-cli/src/recipes.ts`
+  holds both: `exportRecipes`, `recipeEntry`, `foldFinish`, `importLines`, `recipesTs`, `exportModels`, `modelsTs`.
+- **Paths** (§5.1): `export.recipeDir` (default `public/assets/recipes`), `export.recipesTs` (default
+  `src/art/recipes.ts`) and `export.modelDir` (default `public/assets/models`) in `art/artgen.config.json`. They are
+  optional in `ProjectConfig` and left out of `DEFAULT_CONFIG`, so `artgen init` and existing config files are unchanged.
+- **The bundle** (§5.2) is `recipes.json` with `format: 1`, `generator` (`artgen <version>`), `generation`
+  (`GENERATION`), the locked `direction` in full and its `directionHash` (artgen-generate's `directionHash`, so a game's
+  `requestKey(entry, bundle.directionHash, …)` equals the key `generateModel` returns). Each entry is the `RecipeEntry`
+  of §5.2, the type A1 declared. Modules are written as `modules/<id>.<hash8>.js` and `modules/<id>.finish.<hash8>.js`;
+  module files an earlier export wrote and this one does not list are removed.
+- **`recipes.ts`** exports `RecipeBundle` (the bundle's address, behind Vite's `BASE_URL` like `Packs`), `RecipeFormat`
+  (format, generation, direction hash), `Recipes` (each recipe's id, kind, status, `can` and parameter names), and the
+  types `RecipeId` and `ParamOf<K>`.
+- **Models** (§5.3): `--models` writes `<id>.rigged.glb` or `<id>.mesh.glb` for every asset whose latest base builds a
+  3D scene, by calling `generateModel` with variant 0 and no options, and `models.json` beside them. `assets.ts` gains
+  `Models` (id, `url`, `rigged`, clips, height, bounds, level distances) and the types `ModelId` and `ClipOf<K>`.
+  `assetsTs(packs, models?)` in artgen-core writes it; without models its output is unchanged.
+- **`artgen schema recipes`** prints the bundle's JSON Schema (`RECIPES_SCHEMA` in `artgen-workflow/src/recipes.ts`, which
+  the maps-only bundle may carry), and `--keys` lists its keys. `validateJson` there checks a value against the part of
+  JSON Schema artgen's schemas use; the repo has no JSON Schema validator to depend on.
+- **The examples** export their bundles: `public/assets/recipes/` and `src/art/recipes.ts` in all three (10 approved
+  recipes each). iso-dungeon's chest, barrel, pillar, brazier and rubble are 3D-mode props, so their entries carry
+  `model`. billboard-crawler also exports `--models`: its `main.ts` loads the warden through `Models.warden.url`, and
+  `warden.rigged.glb` is rewritten with today's `artgen rig` bytes (the committed file was from R7b, before later changes
+  to the rig output). The exports were run with the built distribution (`npm run fixtures:install`, which also carried
+  the updated skills into the examples).
+- **Registered:** the two flags in the operation registry, so `docs/OPERATIONS.md`, the Python client and the web forms
+  are regenerated (`npm run gen:ops`); `recipes` as a kind of `schema`; the asset-production skill (*Export*: models and
+  recipes for a 3D game) and the artgen skill's `references/breadth.md`. No brief field is new.
+
+**Accept (§5.4):**
+
+1. All three example games export recipes, and each bundle validates against `artgen schema recipes`
+   (`recipes.test.ts`, which also requires the committed bundle to be exactly what the export writes now).
+2. For every recipe with a model, `generateModel` on the module loaded from the bundle, with the bundle's direction,
+   gives the bytes `artgen mesh` (iso-dungeon's five props) or `artgen rig` writes for that version. The warden is not
+   approved, so the test exports billboard-crawler with `--include-drafts` and checks it against `artgen rig`; it also
+   checks each entry's `model` against the result and the key against `requestKey` on the bundle's data alone.
+3. A base module with an `import` is refused with its file and line (`…/warden/base.v3.js:74: a recipe module may not
+   import …`), and nothing is written.
+4. `--models` in billboard-crawler writes `warden.rigged.glb` with the bytes of `artgen rig warden`, leaves the pack
+   alone, and writes the committed `assets.ts`; `main.ts` loads `Models.warden.url`, and `npm run accept:rig` passes on it.
+   A later `export` of the packs alone keeps `Models` listed.
+5. Exporting recipes and models twice writes identical files.
+6. The `export` operation's new flags are in the registry, `OPERATIONS.md` and the Python client.
+
+**Where the build differs from the design:**
+
+- **Finishes that replay an earlier finish.** artgen writes a finish made from feedback or `import-edit` as
+  `import * as prev from './finish.vN.js'`, and seven approved finishes in the examples are written that way, so refusing
+  every import would have failed accept 1. The export folds such an import in: the earlier finish's source goes into a
+  function in place of the import line, its `export` keywords dropped, returning its exports as `prev`. Every bundled
+  module still has no import. Any other import, in a base or a finish, is refused with its line, and so is a replayed
+  finish that exports anything but declarations. The folded finish gives the final's pixels exactly (tested on
+  billboard-crawler's linoleum).
+- **`sourceHash` covers the brief** (A1's open point): it is the hash of the base module, the folded finish and the
+  brief's JSON with keys sorted. A changed brief (states, frame counts, height) gets a new hash, so new file names and
+  new keys, without changing the key algorithm.
+- **Which version.** An approved asset's entry is its approved final: the base it binds to as `module` and `version`,
+  and the finish as `finish`. A draft (`--include-drafts`) with no final is its latest base. `--models` uses the latest
+  base, as §5.3 and `artgen rig` do; for an approved asset whose final binds an older base the two can differ.
+- **`status`:** `approved` for approved and exported assets, `final` for finished ones awaiting approval, `draft` for
+  the rest (in the pipeline, in revision, stale). Briefs with no base are never written.
+- **`can`** always has `sprites`; a recipe whose first cell builds a 3D-mode scene adds `model`, and `rigged` when its
+  model comes out rigged. `model.lods` is each level's switch distance in metres (one level, at 0, for a static model).
+- **`--models` writes every 3D asset, approved or not,** as §5.3 says and as the billboard-crawler's README already
+  noted for the warden.
+- **`models.json`** in the model folder is new: it records what `--models` wrote, so that a plain `export` later still
+  lists `Models` in `assets.ts`, and so that models a later run no longer writes are removed.
+- Neither flag writes ledger entries, so they never move an asset's status.
+
+**Tests** (before → after): artgen-cli 385 → 396 (`recipes.test.ts`); the repo's own and the other packages unchanged in
+count; artgen-dist's fixture test now checks that the warden is loaded through `Models.warden.url` and listed in
+`assets.ts`.
+
+**Not done, and open points:**
+
+- **The engine's `art:sync`** can now be `artgen export --models` plus `--recipes`; that change is the engine's.
+- `export --recipes` loads and draws each recipe's first cell to learn whether it builds a 3D scene, and generates
+  variant 0's model for those that do: about a second for a rigged figure. Recipes with `ctx.lib.svg` work here (the
+  command line starts the rasteriser), though the library itself does not start it (A1's open point).
+- A recipe whose first cell builds no 3D scene while other cells do is listed as sprites only.

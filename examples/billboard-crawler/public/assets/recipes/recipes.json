@@ -1,0 +1,555 @@
+{
+  "format": 1,
+  "generator": "artgen 0.14.0",
+  "generation": 1,
+  "direction": {
+    "theme": {
+      "pitch": "Hollow Ward - a retro first-person crawler through a haunted asylum ward at night. Ghouls and sleepwalking orderlies are 8-direction billboard sprites; rooms are lit by cold moonlight through barred windows and the player's flickering lamp.",
+      "mood": [
+        "night",
+        "haunted",
+        "cold",
+        "clinical"
+      ],
+      "era": "1920s",
+      "notes": "mix mix1: B as the base, palette from C. user choice (simulated for the fixture): B's chunky selout style with C's darker palette | v2 (simulated user): colder moonlit cloth, warmer lamp. simulated user: colder moonlight, warmer lamp"
+    },
+    "camera": {
+      "light": [
+        -1,
+        -1,
+        1
+      ],
+      "directions": 8,
+      "pixelScale": 3,
+      "view": "fp"
+    },
+    "scale": {
+      "character": [
+        32,
+        32
+      ],
+      "prop": [
+        32,
+        32
+      ],
+      "tile": 32,
+      "effect": [
+        32,
+        32
+      ],
+      "large": [
+        64,
+        64
+      ],
+      "proportions": {
+        "headRatio": 0.5
+      }
+    },
+    "palette": {
+      "shadow": {
+        "color": "#09150f",
+        "alpha": 0.35
+      },
+      "materials": {
+        "cloth": "cloth",
+        "skin": "skin",
+        "hair": "hair",
+        "leather": "leather",
+        "metal": "metal",
+        "steel": "metal",
+        "wood": "wood",
+        "stone": "stone",
+        "dirt": "dirt",
+        "ground": "dirt",
+        "grass": "grass",
+        "foliage": "grass",
+        "accent": "accent",
+        "gold": "accent",
+        "glow": "glow",
+        "fx": "glow"
+      },
+      "perKindMax": {
+        "character": 19,
+        "creature": 19,
+        "prop": 16,
+        "tile": 10,
+        "effect": 6
+      },
+      "perKind": {
+        "character": [
+          "skin",
+          "hair",
+          "cloth",
+          "leather",
+          "metal",
+          "accent"
+        ],
+        "creature": [
+          "skin",
+          "hair",
+          "cloth",
+          "leather",
+          "grass",
+          "accent"
+        ],
+        "prop": [
+          "wood",
+          "metal",
+          "stone",
+          "leather",
+          "accent"
+        ],
+        "tile": [
+          "dirt",
+          "grass",
+          "stone"
+        ],
+        "effect": [
+          "accent",
+          "glow"
+        ]
+      },
+      "source": "generated",
+      "maxColors": 32,
+      "ramps": {
+        "skin": [
+          "#dcded6",
+          "#9fa88c",
+          "#5c684c"
+        ],
+        "hair": [
+          "#767c5a",
+          "#434a30",
+          "#10130c"
+        ],
+        "cloth": [
+          "#7f9ea6",
+          "#4c6b75",
+          "#22323a"
+        ],
+        "leather": [
+          "#868c63",
+          "#525a39",
+          "#1e2215"
+        ],
+        "metal": [
+          "#a8afb1",
+          "#758288",
+          "#4a5257"
+        ],
+        "wood": [
+          "#919b6c",
+          "#5e6b40",
+          "#2a331d"
+        ],
+        "stone": [
+          "#8e9799",
+          "#5f696d",
+          "#34393c"
+        ],
+        "dirt": [
+          "#5c626a",
+          "#30333a",
+          "#090a0b"
+        ],
+        "grass": [
+          "#5f7266",
+          "#34443b",
+          "#0e130f"
+        ],
+        "accent": [
+          "#ead2a0",
+          "#e28e30",
+          "#8a4410"
+        ],
+        "glow": [
+          "#efe6bd",
+          "#f5ab37"
+        ]
+      },
+      "outline": "#111814"
+    },
+    "line": {
+      "outer": "selout",
+      "inner": "selective",
+      "weight": 1
+    },
+    "shading": {
+      "bands": 3,
+      "hueShift": 22,
+      "dither": "none",
+      "highlight": "rich",
+      "aa": false
+    },
+    "detail": {
+      "density": "high",
+      "minFeaturePx": 2
+    },
+    "pipeline": {
+      "revisionPasses": 3,
+      "finishPass": true,
+      "raster": {
+        "directMaxPx": 32,
+        "ss": 8
+      },
+      "procedural": [
+        "rimLight"
+      ],
+      "finish": {
+        "allow": [
+          "patch",
+          "fix",
+          "fx",
+          "light",
+          "outline"
+        ]
+      }
+    },
+    "effects": {
+      "fps": 12,
+      "maxFrames": 8,
+      "palette": [
+        "glow",
+        "accent"
+      ]
+    },
+    "anchors": [
+      "anchors/character.png",
+      "anchors/prop.png",
+      "anchors/tile.png",
+      "anchors/effect.png"
+    ],
+    "rules": {
+      "do": [
+        "billboards read against dark corridors",
+        "big readable shapes at 32px"
+      ],
+      "dont": [
+        "bright saturated colours outside the lamp"
+      ]
+    },
+    "id": "hollow-ward",
+    "version": 2,
+    "status": "locked",
+    "background": "#1d1e21"
+  },
+  "directionHash": "856b27f69efbd4d8",
+  "recipes": {
+    "ghoul": {
+      "id": "ghoul",
+      "kind": "creature",
+      "brief": {
+        "id": "ghoul",
+        "template": "topdown/character-walk",
+        "review": {
+          "scale": 5,
+          "sym": "none"
+        },
+        "kind": "creature",
+        "directions": 8,
+        "anims": {
+          "walk": {
+            "frames": 4
+          }
+        },
+        "priority": 1,
+        "notes": "hunched asylum ghoul in a torn hospital gown, long clawed arms, glowing eye-points (8-direction billboard)",
+        "states": [
+          "idle",
+          "walk"
+        ]
+      },
+      "module": "modules/ghoul.c9fff3fb.js",
+      "finish": "modules/ghoul.finish.c9fff3fb.js",
+      "version": "base.v4",
+      "sourceHash": "c9fff3fba71d2773",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {
+        "cloth": {
+          "type": "swap",
+          "options": [
+            "cloth",
+            "leather"
+          ],
+          "default": "cloth"
+        },
+        "item": {
+          "type": "choice",
+          "options": [
+            "none"
+          ],
+          "default": "none"
+        },
+        "hood": {
+          "type": "toggle",
+          "default": false,
+          "p": 0
+        }
+      }
+    },
+    "orderly": {
+      "id": "orderly",
+      "kind": "character",
+      "brief": {
+        "id": "orderly",
+        "template": "topdown/character",
+        "review": {
+          "scale": 6,
+          "sym": "x"
+        },
+        "kind": "character",
+        "priority": 2,
+        "notes": "sleepwalking orderly: white coat, arms out, head lolling, eyes closed"
+      },
+      "module": "modules/orderly.da26ae80.js",
+      "finish": "modules/orderly.finish.da26ae80.js",
+      "version": "base.v3",
+      "sourceHash": "da26ae80fd177040",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {
+        "tilt": {
+          "type": "range",
+          "min": -2,
+          "max": 2,
+          "default": 1.5
+        }
+      }
+    },
+    "rat": {
+      "id": "rat",
+      "kind": "creature",
+      "brief": {
+        "id": "rat",
+        "template": "topdown/character",
+        "review": {
+          "scale": 6,
+          "sym": "x"
+        },
+        "kind": "creature",
+        "anims": {
+          "idle": {
+            "frames": 2
+          }
+        },
+        "priority": 3,
+        "notes": "ward rat, side-on, tail flick",
+        "states": [
+          "idle"
+        ]
+      },
+      "module": "modules/rat.0730a1a9.js",
+      "finish": "modules/rat.finish.0730a1a9.js",
+      "version": "base.v3",
+      "sourceHash": "0730a1a97a475562",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {}
+    },
+    "lamp-flicker": {
+      "id": "lamp-flicker",
+      "kind": "effect",
+      "brief": {
+        "id": "lamp-flicker",
+        "template": "topdown/effect",
+        "review": {
+          "scale": 6,
+          "sym": "none"
+        },
+        "kind": "effect",
+        "anims": {
+          "idle": {
+            "frames": 4
+          }
+        },
+        "priority": 4,
+        "notes": "the player's oil lamp flame flickering, warm amber halo",
+        "states": [
+          "idle"
+        ],
+        "object": "oil-lamp flame with a halo"
+      },
+      "module": "modules/lamp-flicker.7d758627.js",
+      "finish": "modules/lamp-flicker.finish.7d758627.js",
+      "version": "base.v3",
+      "sourceHash": "7d758627b00f05fa",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {}
+    },
+    "iron-bed": {
+      "id": "iron-bed",
+      "kind": "prop",
+      "brief": {
+        "id": "iron-bed",
+        "template": "topdown/prop",
+        "review": {
+          "scale": 6,
+          "sym": "x"
+        },
+        "kind": "prop",
+        "priority": 5,
+        "notes": "iron asylum bed with restraint straps (from the W1 probe)"
+      },
+      "module": "modules/iron-bed.835cb039.js",
+      "finish": "modules/iron-bed.finish.835cb039.js",
+      "version": "base.v4",
+      "sourceHash": "835cb039b35d6781",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {
+        "straps": {
+          "type": "range",
+          "min": 1,
+          "max": 2,
+          "step": 1,
+          "default": 2
+        }
+      }
+    },
+    "iv-stand": {
+      "id": "iv-stand",
+      "kind": "prop",
+      "brief": {
+        "id": "iv-stand",
+        "template": "topdown/prop",
+        "review": {
+          "scale": 6,
+          "sym": "x"
+        },
+        "kind": "prop",
+        "priority": 6,
+        "notes": "rusty IV drip stand with an empty bag"
+      },
+      "module": "modules/iv-stand.d9b8ce78.js",
+      "finish": "modules/iv-stand.finish.d9b8ce78.js",
+      "version": "base.v3",
+      "sourceHash": "d9b8ce781a266f84",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {}
+    },
+    "wheelchair": {
+      "id": "wheelchair",
+      "kind": "prop",
+      "brief": {
+        "id": "wheelchair",
+        "template": "topdown/prop",
+        "review": {
+          "scale": 6,
+          "sym": "x"
+        },
+        "kind": "prop",
+        "priority": 7,
+        "notes": "old wheelchair, wicker seat, big spoked wheels"
+      },
+      "module": "modules/wheelchair.02139ada.js",
+      "finish": "modules/wheelchair.finish.02139ada.js",
+      "version": "base.v3",
+      "sourceHash": "02139ada74120883",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {}
+    },
+    "linoleum": {
+      "id": "linoleum",
+      "kind": "tile",
+      "brief": {
+        "id": "linoleum",
+        "template": "topdown/tile",
+        "review": {
+          "scale": 6,
+          "sym": "none"
+        },
+        "kind": "tile",
+        "priority": 8,
+        "notes": "worn asylum linoleum floor (from the W1 probe)"
+      },
+      "module": "modules/linoleum.16ef8f7e.js",
+      "finish": "modules/linoleum.finish.16ef8f7e.js",
+      "version": "base.v3",
+      "sourceHash": "16ef8f7e9c279ed1",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {
+        "scuffs": {
+          "type": "range",
+          "min": 2,
+          "max": 5,
+          "step": 1,
+          "default": 3
+        }
+      }
+    },
+    "ward-wall": {
+      "id": "ward-wall",
+      "kind": "texture",
+      "brief": {
+        "id": "ward-wall",
+        "template": "topdown/tile",
+        "review": {
+          "scale": 6,
+          "sym": "none"
+        },
+        "kind": "texture",
+        "priority": 9,
+        "notes": "tiled ward wall, grimy, grout lines, a stain"
+      },
+      "module": "modules/ward-wall.644c0ff6.js",
+      "finish": "modules/ward-wall.finish.644c0ff6.js",
+      "version": "base.v3",
+      "sourceHash": "644c0ff6d71e7c0b",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {}
+    },
+    "pill-bottle": {
+      "id": "pill-bottle",
+      "kind": "ui-icon",
+      "brief": {
+        "id": "pill-bottle",
+        "template": "topdown/prop",
+        "review": {
+          "scale": 6,
+          "sym": "x"
+        },
+        "kind": "ui-icon",
+        "size": [
+          16,
+          16
+        ],
+        "priority": 10,
+        "notes": "pickup icon: amber pill bottle with a white label"
+      },
+      "module": "modules/pill-bottle.8d6ad1d5.js",
+      "finish": "modules/pill-bottle.finish.8d6ad1d5.js",
+      "version": "base.v3",
+      "sourceHash": "8d6ad1d5d3be2f03",
+      "status": "approved",
+      "can": [
+        "sprites"
+      ],
+      "params": {}
+    }
+  }
+}

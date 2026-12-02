@@ -39,7 +39,12 @@ export interface ReviewPolicy {
 
 export interface ProjectConfig {
   version: number;
-  export: { packDir: string; runtimeDir: string; assetsTs: string; maxAtlas?: number; padding?: number };
+  /**
+   * Export paths. `recipeDir` (default `public/assets/recipes`) and `recipesTs` (default `src/art/recipes.ts`) take the recipe
+   * bundle of `export --recipes`, `modelDir` (default `public/assets/models`) the `.glb` files of `export --models`
+   * (docs/GENERATE.md §5). They are left out of the defaults so that existing config files keep their meaning.
+   */
+  export: { packDir: string; runtimeDir: string; assetsTs: string; maxAtlas?: number; padding?: number; recipeDir?: string; recipesTs?: string; modelDir?: string };
   runtime: { adapters: string[] };
   /** Packs by name: `include` patterns over brief ids (`*`, `goblin*`) or kinds (`kind:tile`). */
   packs: Record<string, { include: string[] }>;

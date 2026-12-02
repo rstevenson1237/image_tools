@@ -20,9 +20,10 @@ lamp (a flickering point light at the camera) shades it.
 
 A night warden walks a wider circle the other way as a **rigged 3D model** (R7b): `art/assets/character/warden` is a
 3D-mode figure built along the shared biped rig (brief `rigged: true`, template `fp/character-rigged`), and
-`node tools/artgen/artgen.js rig warden --out public/assets/models` writes `warden.rigged.glb`: the mesh skinned to the rig's
-12 bones, a clip per state (idle, walk, attack, hurt) and three levels of detail. The game loads it with three's `GLTFLoader`
-through the runtime's `riggedModel`, plays its walk, turns it along its path and stops it to strike when the ghoul comes near.
+`node tools/artgen/artgen.js export --models` writes `public/assets/models/warden.rigged.glb` (the bytes `artgen rig warden`
+writes): the mesh skinned to the rig's 12 bones, a clip per state (idle, walk, attack, hurt) and three levels of detail, and
+lists it in `src/art/assets.ts` as `Models.warden` with its clips, height and bounds. The game loads `Models.warden.url` with
+three's `GLTFLoader` through the runtime's `riggedModel`, plays its walk, turns it along its path and stops it to strike when the ghoul comes near.
 `npm run accept:rig` (in the image_tools checkout) builds this game and checks all of that in headless Chromium.
 The warden itself is still in the pipeline: its finish waits for a blind review by a fresh reviewer, which the
 authoring agent may not give itself, so its sprites are not in the pack yet; the model needs no approval to export.

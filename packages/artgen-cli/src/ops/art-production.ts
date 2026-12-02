@@ -246,25 +246,37 @@ export const rosterRecordOp = defineOp({
 });
 
 export const exportOp = defineOp({
-  name: 'export', module: 'art', effect: 'write', summary: 'Export approved assets into the configured packs: atlases, pack.json, Aseprite JSON, typed assets.ts.',
-  description: 'Export approved assets into the configured packs (atlases, pack.json, Aseprite JSON, typed assets.ts); include_drafts adds finals; runtime vendors the artgen runtime + adapters. placeholders adds every asset that is not approved, exported from its placeholder (marked placeholder in the manifest; its status does not move). Animation contracts are enforced unless break_contract names the asset (or *).',
+  name: 'export', module: 'art', effect: 'write', summary: 'Export approved assets into the configured packs: atlases, pack.json, Aseprite JSON, typed assets.ts; or the recipe bundle and the 3D models for a game.',
+  description: 'Export approved assets into the configured packs (atlases, pack.json, Aseprite JSON, typed assets.ts); include_drafts adds finals; runtime vendors the artgen runtime + adapters. recipes writes the recipe bundle the artgen-generate library reads (recipes.json, each recipe\'s modules, typed recipes.ts; artgen schema recipes), models each 3D asset\'s .glb (variant 0) listed as Models in assets.ts; given either, only those are written unless packs are named. placeholders adds every asset that is not approved, exported from its placeholder (marked placeholder in the manifest; its status does not move). Animation contracts are enforced unless break_contract names the asset (or *).',
   params: {
     packs: p.list('string', 'pack names; default all', { flag: '--pack' }), include_drafts: p.bool('export finals that are not approved yet'), runtime: p.bool('vendor the artgen runtime and the adapters into the runtime folder'),
     force: p.bool('overwrite locally edited runtime files'), break_contract: p.list('string', 'asset ids (or *) whose animation contract may change'),
     placeholders: p.bool('also export every asset that is not approved from its placeholder (marked placeholder in the manifest), so the game runs with it from day one'),
+    recipes: p.bool('write the recipe bundle for the generation library: recipes.json, each recipe\'s modules and the typed recipes.ts (approved assets; include_drafts adds the rest)'),
+    models: p.bool('write each 3D asset\'s model (variant 0, as artgen rig or artgen mesh writes it) to export.modelDir, listed as Models in assets.ts'),
   },
   async run(i: Inp, ctx) {
-    return exportPacks(ctx.project(), { packs: i.packs, includeDrafts: i.include_drafts === true, generator: `artgen ${VERSION}${ctx.surface === 'mcp' ? ' (mcp)' : ''}`, runtime: i.runtime === true, force: i.force === true, breakContract: i.break_contract, placeholders: i.placeholders === true });
+    return exportPacks(ctx.project(), { packs: i.packs, includeDrafts: i.include_drafts === true, generator: `artgen ${VERSION}${ctx.surface === 'mcp' ? ' (mcp)' : ''}`, runtime: i.runtime === true, force: i.force === true, breakContract: i.break_contract, placeholders: i.placeholders === true, recipes: i.recipes === true, models: i.models === true });
   },
   cli: {
     usage: [
       '       artgen export [--pack name] [--include-drafts] [--placeholders] [--runtime [--force]] [--break-contract id,…|*]',
+      '       artgen export --recipes|--models [--include-drafts] [--pack name]   the recipe bundle and the build-time models (only those, unless --pack names packs)',
     ],
     text: r => {
-      const rt = r.runtime;
+      const rt = r.runtime, rc = r.recipes, md = r.models, extras = !!(rc || md);
       return [
         ...r.packs.map((x: any) => `pack ${x.pack}: ${x.assets.length} assets → ${x.atlases.join(', ')} + ${x.dir}/pack.json${x.drafts.length ? ` (drafts: ${x.drafts.join(', ')})` : ''}${x.placeholders?.length ? ` (placeholders: ${x.placeholders.join(', ')})` : ''}`),
-        r.assetsTs ? `typed ids: ${r.assetsTs}` : 'nothing approved to export yet',
+        ...(rc ? [
+          `recipes: ${rc.recipes.length} → ${rc.file} + ${rc.ts}${rc.recipes.length ? ` (${rc.recipes.map((x: any) => `${x.id} ${x.version}${x.finish ? `+${x.finish}` : ''}${x.status === 'approved' ? '' : ` ${x.status}`}${x.can.includes('rigged') ? ' rigged' : x.can.includes('model') ? ' model' : ''}`).join(', ')})` : ''}`,
+          ...(rc.skipped.length ? [`recipes not exported: ${rc.skipped.map((s: any) => `${s.id} (${s.status})`).join(', ')}`] : []),
+          ...(rc.removed.length ? [`removed old modules: ${rc.removed.join(', ')}`] : []),
+        ] : []),
+        ...(md ? [
+          `models: ${md.models.length ? md.models.map((x: any) => `${x.file} (${x.version}, ${x.triangles} triangles)`).join(', ') : `none (no asset builds a 3D scene)`} + ${md.dir}/models.json`,
+          ...(md.removed.length ? [`removed old models: ${md.removed.join(', ')}`] : []),
+        ] : []),
+        ...(r.assetsTs ? [`typed ids: ${r.assetsTs}`] : extras ? [] : ['nothing approved to export yet']),
         ...(r.skipped.length ? [`not exported: ${r.skipped.map((s: any) => `${s.id} (${s.status})`).join(', ')}`] : []),
         ...r.contracts.map((c: any) => `contract ${c.id}: ${c.change}${c.notes.length ? ` (${c.notes.join('; ')})` : ''} → art/contracts/${c.id}.json`),
         ...(rt ? [

@@ -56,7 +56,7 @@ _OPS: dict[str, tuple[tuple[str, ...], tuple[str, ...], dict[str, tuple[str, str
     "fx": (("fx",), ("preset",), {"size": ("--size", "value"), "frames": ("--frames", "value"), "seed": ("--seed", "value"), "scale": ("--scale", "value"), "list": ("--list", "switch"), "out": ("--out", "value"), "direction": ("--direction", "value")}),
     "trace-base": (("trace-base",), ("asset", "image"), {"mat": ("--mat", "value"), "margin": ("--margin", "value"), "anchor": ("--anchor", "value"), "threshold": ("--threshold", "value"), "invert": ("--invert", "switch"), "blur": ("--blur", "value"), "smoothing": ("--smoothing", "value"), "simplify": ("--simplify", "value"), "min_area": ("--min-area", "value"), "holes": ("--holes", "onoff"), "max_paths": ("--max-paths", "value"), "alpha": ("--alpha", "onoff"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "cut": (("cut",), ("target",), {"out": ("--out", "value"), "fill": ("--fill", "value"), "color": ("--color", "value"), "padding": ("--padding", "value"), "square": ("--square", "switch"), "scale": ("--scale", "value"), "version": ("--version", "value"), "draft": ("--draft", "switch"), "state": ("--state", "value"), "facing": ("--facing", "value"), "frame": ("--frame", "value"), "threshold": ("--threshold", "value"), "invert": ("--invert", "switch"), "smoothing": ("--smoothing", "value"), "keep_all": ("--keep-all", "switch"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
-    "export": (("export",), (), {"pack": ("--pack", "list"), "include_drafts": ("--include-drafts", "switch"), "runtime": ("--runtime", "switch"), "force": ("--force", "switch"), "break_contract": ("--break-contract", "list"), "placeholders": ("--placeholders", "switch")}),
+    "export": (("export",), (), {"pack": ("--pack", "list"), "include_drafts": ("--include-drafts", "switch"), "runtime": ("--runtime", "switch"), "force": ("--force", "switch"), "break_contract": ("--break-contract", "list"), "placeholders": ("--placeholders", "switch"), "recipes": ("--recipes", "switch"), "models": ("--models", "switch")}),
     "restyle": (("restyle",), (), {"from_": ("--from", "value")}),
     "analytics": (("analytics",), (), {"across": ("--across", "list"), "apply": ("--apply", "switch"), "min_assets": ("--min-assets", "value"), "out": ("--out", "value")}),
     "pr.prepare": (("pr", "prepare"), ("*ids",), {"base": ("--base", "value")}),
@@ -364,9 +364,9 @@ class Ops:
         """Cut a token (or the flat silhouette the Shape gate reads) from an approved asset's render, or from a picture. (artgen cut)"""
         return self._op("cut", [target], {"out": out, "fill": fill, "color": color, "padding": padding, "square": square, "scale": scale, "version": version, "draft": draft, "state": state, "facing": facing, "frame": frame, "threshold": threshold, "invert": invert, "smoothing": smoothing, "keep_all": keep_all, "direction": direction, "ledger": ledger})
 
-    def export(self, *, pack: Optional[Sequence[str]] = None, include_drafts: Optional[bool] = None, runtime: Optional[bool] = None, force: Optional[bool] = None, break_contract: Optional[Sequence[str]] = None, placeholders: Optional[bool] = None) -> "Result":
-        """Export approved assets into the configured packs: atlases, pack.json, Aseprite JSON, typed assets.ts. (artgen export)"""
-        return self._op("export", [], {"pack": pack, "include_drafts": include_drafts, "runtime": runtime, "force": force, "break_contract": break_contract, "placeholders": placeholders})
+    def export(self, *, pack: Optional[Sequence[str]] = None, include_drafts: Optional[bool] = None, runtime: Optional[bool] = None, force: Optional[bool] = None, break_contract: Optional[Sequence[str]] = None, placeholders: Optional[bool] = None, recipes: Optional[bool] = None, models: Optional[bool] = None) -> "Result":
+        """Export approved assets into the configured packs: atlases, pack.json, Aseprite JSON, typed assets.ts; or the recipe bundle and the 3D models for a game. (artgen export)"""
+        return self._op("export", [], {"pack": pack, "include_drafts": include_drafts, "runtime": runtime, "force": force, "break_contract": break_contract, "placeholders": placeholders, "recipes": recipes, "models": models})
 
     def restyle(self, *, from_: Optional[float] = None) -> "Result":
         """Re-render finished assets under the newly locked direction, with a before / after / token-diff sheet. (artgen restyle)"""
@@ -752,8 +752,8 @@ class Ops:
         """The map, dungeon and settlement file format versions this artgen reads and writes. (artgen formats)"""
         return self._op("formats", [], {})
 
-    def schema(self, kind: Literal["dungeon", "map", "settlement", "graph", "layout", "design", "settlement-graph"], *, keys: Optional[bool] = None, checks: Optional[bool] = None) -> "Result":
-        """The JSON Schema of a dungeon, map or settlement file, or of a layout or settlement graph; --keys lists every key with its line, --checks the dungeon check ids. (artgen schema)"""
+    def schema(self, kind: Literal["dungeon", "map", "settlement", "graph", "layout", "design", "settlement-graph", "recipes"], *, keys: Optional[bool] = None, checks: Optional[bool] = None) -> "Result":
+        """The JSON Schema of a dungeon, map or settlement file, of a layout or settlement graph, or of a recipe bundle; --keys lists every key with its line, --checks the dungeon check ids. (artgen schema)"""
         return self._op("schema", [kind], {"keys": keys, "checks": checks})
 
     def map_brief(self, id: str, *, text: Optional[str] = None, refs: Optional[Sequence[str]] = None) -> "Result":
