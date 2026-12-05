@@ -52,7 +52,8 @@ export interface GameOverrides {
   events?: Record<string, Record<string, number>>;
 }
 
-const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+/** Rounded to a micro-unit, never -0 (JSON writes it as 0, so a value read back would differ). */
+const r6 = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
 const v6 = (p: number[]): V3 => [r6(p[0]), r6(p[1]), r6(p[2])];
 
 // ---- fitting shapes (points in glTF's frame, metres)

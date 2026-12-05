@@ -9,7 +9,7 @@
 //   - it strikes and walks on: `play('attack')` holds at the end (`done`), `play('walk')` resumes
 //   - its levels of detail follow the camera: near shows LOD0, far the last
 //   - the linen hamper, a static model with levels of detail (A5, `Models.hamper`, `hamper.mesh.glb`) loaded through
-//     `staticModel`: three levels, LOD0 near and the last far, and its `socket_top` found by `modelSocket`
+//     `staticModel`: three levels, LOD0 near and the last far, and its `socket_top` node
 //   - the page logs no errors
 //
 //   node scripts/artgen-rig-accept.mjs [--out <dir>] [--screenshot]   (npm run accept:rig)
@@ -128,7 +128,7 @@ try {
   const hamper = await page.evaluate(() => {
     const g = globalThis.__game, h = g.hamper, cam = g.camera.clone(), p = h.object.getWorldPosition(h.object.position.clone());
     const lod = d => { cam.position.set(p.x, 1, p.z + d); cam.updateMatrixWorld(); h.update(cam); return [h.lod, h.lods.map(l => l.object.visible)]; };
-    return { levels: h.lods.map(l => l.triangles), distances: h.lods.map(l => l.distance), near: lod(0.5), mid: lod(h.lods[1].distance + 0.5), far: lod(500), collision: h.info.game?.collision.shape, socket: !!g.hamperTop };
+    return { levels: h.lods.map(l => l.triangles), distances: h.lods.map(l => l.distance), near: lod(0.5), mid: lod(h.lods[1].distance + 0.5), far: lod(500), collision: h.info.game?.collision.shape, socket: !!h.object.getObjectByName('socket_top') };
   });
   ok(hamper.levels.length === 3 && hamper.levels[0] > hamper.levels[1] && hamper.levels[1] > hamper.levels[2], `the hamper (staticModel): three levels, ${hamper.levels.join(' / ')} triangles`);
   ok(hamper.near[0] === 0 && hamper.mid[0] === 1 && hamper.far[0] === 2 && hamper.far[1].filter(Boolean).length === 1, `its level follows the distance: LOD${hamper.near[0]} near, LOD${hamper.mid[0]} past ${hamper.distances[1]} m, LOD${hamper.far[0]} far, one shown at a time`);
