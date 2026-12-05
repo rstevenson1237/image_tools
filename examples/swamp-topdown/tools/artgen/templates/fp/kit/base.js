@@ -214,6 +214,11 @@ function view(ctx, d) {
   return { renderer: 'raster', view: ctx.brief.view, elevation: 35, scale: Math.min(w, h * 1.2) / (6 * reach), at: [w / 2, Math.round(h * 0.76)], pivot: [0, 0, 0] };
 }
 
+/** The kit's scene alone (the pieces, not the sample room): `artgen mesh` and the generation library build the model from it without drawing the sprite. */
+export function scene(ctx) {
+  return kit(ctx).m;
+}
+
 export function render(ctx) {
   // the kit itself (what `artgen mesh` meshes), then the sample room the sprite shows
   const { d, layout } = kit(ctx);

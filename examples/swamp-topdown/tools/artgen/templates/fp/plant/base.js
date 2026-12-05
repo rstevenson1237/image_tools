@@ -85,6 +85,11 @@ function view(ctx) {
   return { renderer: 'raster', view: ctx.brief.view, scale: Math.min(real, (h * 0.8) / (2 * HEIGHT * 1.3), w / (2 * 22)), at: [w / 2, Math.round(h * 0.88)], pivot: [0, 0, 0], smooth: 3 };
 }
 
+/** The 3D-mode scene alone: `artgen mesh` and the generation library build the model from it without drawing the sprite. */
+export function scene(ctx) {
+  return model(ctx);
+}
+
 export function render(ctx) {
   return model(ctx).render(...ctx.size, { ...view(ctx), facing: ctx.facing });
 }

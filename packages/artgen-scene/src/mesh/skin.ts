@@ -138,6 +138,23 @@ export function jointPoses(sk: Skeleton, pose: Record<string, { a: V3; b: V3 }>,
   });
 }
 
+/** Positions alone of a skinned mesh in a pose, into `out` (the same values as `skinPose`'s; A6: the stretch check's many poses). */
+export function skinPositions(P: Float32Array, skin: Skin, joints: JointPose[], out: Float32Array): Float32Array {
+  const n = P.length / 3;
+  for (let v = 0; v < n; v++) {
+    const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2];
+    let ox = 0, oy = 0, oz = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = skin.weights[v * 4 + k];
+      if (!w) continue;
+      const J = joints[skin.joints[v * 4 + k]], R = J.R, dx = px - J.origin[0], dy = py - J.origin[1], dz = pz - J.origin[2];
+      ox += w * (J.t[0] + (R[0] * dx + R[1] * dy + R[2] * dz)); oy += w * (J.t[1] + (R[3] * dx + R[4] * dy + R[5] * dz)); oz += w * (J.t[2] + (R[6] * dx + R[7] * dy + R[8] * dz));
+    }
+    out[v * 3] = ox; out[v * 3 + 1] = oy; out[v * 3 + 2] = oz;
+  }
+  return out;
+}
+
 /** Positions, normals and tangents of a skinned mesh in a pose (linear blend skinning). */
 export function skinPose(mesh: Pick<TriMesh, 'positions' | 'normals' | 'tangents'>, skin: Skin, joints: JointPose[]): { positions: Float32Array; normals: Float32Array; tangents: Float32Array } {
   const n = mesh.positions.length / 3, P = mesh.positions, N = mesh.normals, T = mesh.tangents;

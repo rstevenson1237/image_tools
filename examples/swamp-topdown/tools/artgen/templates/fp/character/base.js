@@ -12,14 +12,23 @@ function pose(ctx) {
   return { ph };
 }
 
-export function render(ctx) {
+function model(ctx) {
   const m = ctx.lib.t2.scene3d({ k: 3 }), { ph } = pose(ctx), cap = (name, a, b, r, mat) => m.add({ type: 'capsule', name, a, b, r, mat, shade: 'toon' });
   for (const [x, s] of [[-1, ph], [1, -ph]]) { cap('thigh', [x, 0, 9], [x, s * 1.5, 5], 0.8, 'cloth'); cap('shin', [x, s * 1.5, 5], [x, s * 2.4, 1], 0.7, 'leather'); }
   m.add({ type: 'ellipsoid', name: 'torso', cx: 0, cy: 0, cz: 12.5, rx: 2.4, ry: 1.5, rz: 3.6, mat: 'cloth', shade: 'toon' });
   for (const [x, s] of [[-1, -ph], [1, ph]]) cap('arm', [x * 2.6, 0, 15], [x * 2.9, s * 1.6, 9.5], 0.65, 'skin');
   m.add({ type: 'ellipsoid', name: 'head', cx: 0, cy: 0.2, cz: 18, rx: 1.8, ry: 1.8, rz: 2, mat: 'skin', shade: 'toon' });
   m.add({ type: 'slab', name: 'hair', x: -2, y: -2, z: 18.6, w: 4, d: 3.4, h: 2, mat: 'hair' });
-  return m.render(...ctx.size, { ...VIEW, facing: ctx.facing });
+  return m;
+}
+
+/** The 3D-mode scene alone: `artgen mesh` and the generation library build the model from it without drawing the sprite. */
+export function scene(ctx) {
+  return model(ctx);
+}
+
+export function render(ctx) {
+  return model(ctx).render(...ctx.size, { ...VIEW, facing: ctx.facing });
 }
 
 export const anchors = ctx => {

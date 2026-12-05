@@ -121,6 +121,11 @@ function view(ctx, p) {
   return { renderer: 'raster', view: ctx.brief.view, scale: Math.min(w, h) / (2 * 1.7 * reach), at: [w / 2, Math.round(h * 0.7)], pivot: [0, 0, 0], shadowShape: 'footprint' };
 }
 
+/** The 3D-mode scene alone: the model is built from it without drawing the sprite (A6). */
+export function scene(ctx) {
+  return model(ctx).m;
+}
+
 export function render(ctx) {
   const { m, p } = model(ctx);
   return m.render(...ctx.size, { ...view(ctx, p), facing: ctx.facing });

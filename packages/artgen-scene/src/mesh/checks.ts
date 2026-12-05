@@ -29,13 +29,15 @@ const f2 = (n: number) => (Math.round(n * 100) / 100).toString();
 export function meshChecks(m: TriMesh, o: MeshCheckOptions): MeshCheck[] {
   const { positions: P, uvs: U, indices: I } = m, tris = I.length / 3, out: MeshCheck[] = [];
   // closed: count directed edges by position (vertices are split at UV seams and faceted triangles)
-  const key = (v: number) => `${P[v * 3]},${P[v * 3 + 1]},${P[v * 3 + 2]}`, edges = new Map<string, number>();
+  const ids = new Map<string, number>(), id = new Int32Array(P.length / 3);
+  for (let v = 0; v < id.length; v++) { const k = `${P[v * 3]},${P[v * 3 + 1]},${P[v * 3 + 2]}`; let i = ids.get(k); if (i === undefined) ids.set(k, (i = ids.size)); id[v] = i; }
+  const np = ids.size, edges = new Map<number, number>();
   for (let t = 0; t < tris; t++) for (let c = 0; c < 3; c++) {
-    const e = `${key(I[t * 3 + c])}|${key(I[t * 3 + ((c + 1) % 3)])}`;
+    const e = id[I[t * 3 + c]] * np + id[I[t * 3 + ((c + 1) % 3)]];
     edges.set(e, (edges.get(e) ?? 0) + 1);
   }
   let open = 0;
-  for (const [e, n] of edges) { const [a, b] = e.split('|'); if ((edges.get(`${b}|${a}`) ?? 0) !== n) open += Math.abs(n - (edges.get(`${b}|${a}`) ?? 0)); }
+  for (const [e, n] of edges) { const r = (e % np) * np + Math.floor(e / np), m = edges.get(r) ?? 0; if (m !== n) open += Math.abs(n - m); }
   out.push({ id: 'mesh-closed', status: tris && !open ? 'pass' : 'fail', detail: !tris ? 'no triangles' : open ? `${open} unmatched edge${open === 1 ? '' : 's'} (a hole or a flipped triangle)` : `closed: ${edges.size / 2} edges, each matched` });
   out.push({ id: 'mesh-budget', status: tris <= o.budget ? 'pass' : 'fail', detail: `${tris} triangles, budget ${o.budget}` });
   if (o.height && o.metresPerUnit) {

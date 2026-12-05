@@ -62,22 +62,30 @@ export interface BakeOptions {
 export function bakeTextures(mesh: TriMesh, width: number, height: number, field: SceneField, dir: DirContext, o: BakeOptions = {}): BakedTextures {
   const color = new Grid(width, height), normal = new Grid(width, height), orm = new Grid(width, height), set = new Uint8Array(width * height);
   const look = o.look ?? 'pbr', seed = o.seed ?? 1, gain = o.gain ?? 1.4, { light, view } = worldLight(dir), ref = light[0] * view[0] + light[1] * view[1] + light[2] * view[2];
-  const salt = new Map(field.solids.map((s, i) => [s, i + 1]));
+  const surfaces = new Map<Solid, { rough: number; metal: number }>(), salt = new Map(field.solids.map((s, i) => [s, i + 1])), onSurface = 1e-4 / field.k, onFace = 0.05 / field.k, flatOk = look !== 'baked';
   const rgb = new Map<string, [number, number, number]>(), rgbOf = (hex: string) => { let c = rgb.get(hex); if (!c) rgb.set(hex, (c = parseColor(hex).slice(0, 3) as [number, number, number])); return c; };
   const { positions: P, normals: N, tangents: T, uvs: U, indices: I } = mesh;
   for (let t = 0; t < I.length / 3; t++) {
     const [a, b, c] = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]], uv = (v: number): [number, number] => [U[v * 2] * width, U[v * 2 + 1] * height], F = o.fieldOf ? o.fieldOf(t) : field;
+    const e1 = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]], e2 = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]];
+    const fx = e1[1] * e2[2] - e1[2] * e2[1], fy = e1[2] * e2[0] - e1[0] * e2[2], fz = e1[0] * e2[1] - e1[1] * e2[0], fl = Math.hypot(fx, fy, fz) || 1, face: V3 = [fx / fl, fy / fl, fz / fl];
     texelsIn(uv(a), uv(b), uv(c), (x, y, wa, wb, wc) => {
-      const at = (A: Float32Array, n: number, k: number) => A[a * n + k] * wa + A[b * n + k] * wb + A[c * n + k] * wc;
-      let p: V3 = [at(P, 3, 0), at(P, 3, 1), at(P, 3, 2)];
-      const vn: V3 = [at(N, 3, 0), at(N, 3, 1), at(N, 3, 2)];
-      // onto the true surface (two Newton steps along the gradient)
-      let n = F.normal(p[0], p[1], p[2], vn);
-      for (let it = 0; it < 2; it++) {
-        const d = F.sdf(p[0], p[1], p[2]);
-        if (!Number.isFinite(d) || Math.abs(d) > 2) break;
-        p = [p[0] - n[0] * d, p[1] - n[1] * d, p[2] - n[2] * d];
-        n = F.normal(p[0], p[1], p[2], n);
+      const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+      let p: V3 = [P[a3] * wa + P[b3] * wb + P[c3] * wc, P[a3 + 1] * wa + P[b3 + 1] * wb + P[c3 + 1] * wc, P[a3 + 2] * wa + P[b3 + 2] * wb + P[c3 + 2] * wc];
+      const vn: V3 = [N[a3] * wa + N[b3] * wb + N[c3] * wc, N[a3 + 1] * wa + N[b3 + 1] * wb + N[c3 + 1] * wc, N[a3 + 2] * wa + N[b3 + 2] * wb + N[c3 + 2] * wc], d0 = F.sdf(p[0], p[1], p[2]);
+      let n: V3;
+      // a faceted triangle within a twentieth of a voxel of the surface (a flat face) takes the face's normal (A6: the
+      // normal only aims the paint probe there, and the normal map of a faceted triangle is flat); else onto the true
+      // surface, up to two Newton steps along the gradient, none once on it. The baked look lights by the true normal.
+      if (flatOk && !mesh.smooth[t] && Math.abs(d0) < onFace) n = face;
+      else {
+        n = F.normal(p[0], p[1], p[2], vn);
+        for (let it = 0; it < 2; it++) {
+          const d = it ? F.sdf(p[0], p[1], p[2]) : d0;
+          if (!Number.isFinite(d) || Math.abs(d) > 2 || Math.abs(d) < onSurface) break;
+          p = [p[0] - n[0] * d, p[1] - n[1] * d, p[2] - n[2] * d];
+          n = F.normal(p[0], p[1], p[2], n);
+        }
       }
       const s = F.paint(p, n), ramp = s.ramp, mid = ramp.length >> 1;
       let step = mid;
@@ -94,17 +102,18 @@ export function bakeTextures(mesh: TriMesh, width: number, height: number, field
       // tangent-space normal: the true normal against the triangle's frame (flat where the triangle is faceted)
       let tn: V3 = [0, 0, 1];
       if (mesh.smooth[t]) {
-        const vl = Math.hypot(...vn) || 1, nv: V3 = [vn[0] / vl, vn[1] / vl, vn[2] / vl];
-        const tx: V3 = [at(T, 4, 0), at(T, 4, 1), at(T, 4, 2)], w = T[a * 4 + 3], td = tx[0] * nv[0] + tx[1] * nv[1] + tx[2] * nv[2];
+        const vl = Math.sqrt(vn[0] * vn[0] + vn[1] * vn[1] + vn[2] * vn[2]) || 1, nv: V3 = [vn[0] / vl, vn[1] / vl, vn[2] / vl], a4 = a * 4, b4 = b * 4, c4 = c * 4;
+        const tx: V3 = [T[a4] * wa + T[b4] * wb + T[c4] * wc, T[a4 + 1] * wa + T[b4 + 1] * wb + T[c4 + 1] * wc, T[a4 + 2] * wa + T[b4 + 2] * wb + T[c4 + 2] * wc], w = T[a4 + 3], td = tx[0] * nv[0] + tx[1] * nv[1] + tx[2] * nv[2];
         let tt: V3 = [tx[0] - nv[0] * td, tx[1] - nv[1] * td, tx[2] - nv[2] * td];
-        const tl = Math.hypot(...tt) || 1;
+        const tl = Math.sqrt(tt[0] * tt[0] + tt[1] * tt[1] + tt[2] * tt[2]) || 1;
         tt = [tt[0] / tl, tt[1] / tl, tt[2] / tl];
         const bt: V3 = [(nv[1] * tt[2] - nv[2] * tt[1]) * w, (nv[2] * tt[0] - nv[0] * tt[2]) * w, (nv[0] * tt[1] - nv[1] * tt[0]) * w];
         tn = [n[0] * tt[0] + n[1] * tt[1] + n[2] * tt[2], n[0] * bt[0] + n[1] * bt[1] + n[2] * bt[2], n[0] * nv[0] + n[1] * nv[1] + n[2] * nv[2]];
         if (tn[2] < 0.05) { const l = Math.hypot(tn[0], tn[1]) || 1, z = 0.05, r = Math.sqrt(1 - z * z); tn = [(tn[0] / l) * r, (tn[1] / l) * r, z]; }
       }
       normal.d[i] = Math.round((tn[0] * 0.5 + 0.5) * 255); normal.d[i + 1] = Math.round((tn[1] * 0.5 + 0.5) * 255); normal.d[i + 2] = Math.round((tn[2] * 0.5 + 0.5) * 255); normal.d[i + 3] = 255;
-      const sf = surfaceOf(s);
+      let sf = surfaces.get(s);
+      if (!sf) surfaces.set(s, (sf = surfaceOf(s)));
       orm.d[i] = 255; orm.d[i + 1] = Math.round(sf.rough * 255); orm.d[i + 2] = Math.round(sf.metal * 255); orm.d[i + 3] = 255;
       set[y * width + x] = 1;
     });

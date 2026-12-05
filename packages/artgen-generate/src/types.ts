@@ -7,6 +7,8 @@ import type { MeshLook } from 'artgen-scene/mesh/bake.ts';
 import type { MeshMode } from 'artgen-scene/mesh/build.ts';
 import type { MeshCheck } from 'artgen-scene/mesh/checks.ts';
 import type { ParamSpec } from 'artgen-scene/t2/params.ts';
+import type { ModelArraysOf } from 'artgen-scene/mesh/arrays.ts';
+export type { ArrayMesh, ArrayNode, ArrayTextures, ArrayClip, ViewSource } from 'artgen-scene/mesh/arrays.ts';
 import type { AtlasImage, PackManifest } from 'artgen-runtime';
 
 export type { AssetModule, BriefEntry, FinishModule, ModelForm, PackManifest, MeshCheck, MeshLook, MeshMode, ParamSpec, AtlasImage };
@@ -167,8 +169,12 @@ export interface ModelResult {
   };
   checks: Check[];
   key: string;
-  /** Milliseconds: drawing the recipe's scene, meshing it, and writing the `.glb`. */
-  ms: { scene: number; build: number; encode: number };
+  /**
+   * Milliseconds: drawing the recipe's scene, meshing it (`build`), and the game data and the `.glb` (`encode`). The
+   * meshing steps within `build` (A6): sampling the field, contouring, decimating flat faces, the UV layout, baking the
+   * textures, skinning and sampling the clips.
+   */
+  ms: { scene: number; build: number; encode: number; field: number; contour: number; decimate: number; uv: number; bake: number; skin: number; clips: number };
 }
 
 export interface SpritesResult {
@@ -185,3 +191,10 @@ export interface SpritesOptions {
   /** Development only: a request beyond the variant approval (§6.4) warns on the console instead of throwing. Not part of the key. */
   unreviewed?: boolean;
 }
+
+/**
+ * A model as arrays a worker can transfer (A6, docs/BREADTH3D.md §6.5): every typed array in a buffer of its own. The
+ * textures are raw RGBA, one set per material (each level of detail has its own). `gltf` and `extra` let `arraysToGlb`
+ * write the same `.glb` again.
+ */
+export type ModelArrays = ModelArraysOf<ModelResult['info']>;

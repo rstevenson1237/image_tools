@@ -49,25 +49,44 @@ export function glMeshArrays(r: MeshResult, s: number, origin: [number, number])
   return { n, pos, nor, tan, uv: new Float32Array(U), idx, min, max };
 }
 
-/** The binary chunk of a `.glb` being written: each `view` is 4-byte aligned and becomes a buffer view. */
+/**
+ * The buffer views of a `.glb` being written, in order: raw bytes, or a texture still as its pixels (A6), PNG-encoded
+ * only when the file is written (`glbOf`), so a model can be handed over as arrays without encoding.
+ */
 export function binWriter() {
-  const chunks: Uint8Array[] = [], views: any[] = [];
-  let offset = 0;
+  const parts: (Uint8Array | Grid)[] = [], views: any[] = [];
   const view = (bytes: Uint8Array, target?: number) => {
-    const pad = (4 - (bytes.length % 4)) % 4;
-    views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, ...(target && { target }) });
-    chunks.push(bytes, new Uint8Array(pad));
-    offset += bytes.length + pad;
+    views.push({ buffer: 0, byteOffset: 0, byteLength: bytes.length, ...(target && { target }) });
+    parts.push(bytes);
     return views.length - 1;
   };
-  const bin = () => { const out = new Uint8Array(offset); let at = 0; for (const c of chunks) { out.set(c, at); at += c.length; } return out; };
-  return { views, view, bin, get length() { return offset; } };
+  const image = (g: Grid) => { views.push({ buffer: 0, byteOffset: 0, byteLength: 0 }); parts.push(g); return views.length - 1; };
+  return { views, view, image, parts };
+}
+
+/** A `.glb` before it is written: its glTF JSON and each buffer view's bytes or pixels. */
+export interface GlbDoc { json: any; parts: (Uint8Array | Grid)[] }
+
+/** Write a document: each texture PNG-encoded, the buffer views laid out 4-byte aligned, then the `.glb` bytes. */
+export function glbOf(doc: GlbDoc): Uint8Array {
+  const bytes = doc.parts.map(p => (p instanceof Uint8Array ? p : encodePNG(p)));
+  let offset = 0;
+  bytes.forEach((b, i) => { const v = doc.json.bufferViews[i]; v.byteOffset = offset; v.byteLength = b.length; offset += b.length + ((4 - (b.length % 4)) % 4); });
+  doc.json.buffers[0].byteLength = offset;
+  const bin = new Uint8Array(offset);
+  bytes.forEach((b, i) => bin.set(b, doc.json.bufferViews[i].byteOffset));
+  return glbBytes(doc.json, bin);
 }
 
 export const typedBytes = (a: Float32Array | Uint32Array | Uint16Array | Uint8Array) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
 
 /** `.glb` bytes for a baked mesh. */
 export function meshGlb(r: MeshResult, o: MeshGlbOptions): Uint8Array {
+  return glbOf(meshDoc(r, o));
+}
+
+/** A baked mesh's `.glb`, not yet written. */
+export function meshDoc(r: MeshResult, o: MeshGlbOptions): GlbDoc {
   const s = o.metresPerUnit, name = o.name ?? 'mesh', levels = o.levels?.length ? o.levels : [{ result: r, budget: r.budget }], multi = levels.length > 1;
   // every level about the first level's footprint centre, so they sit on one another
   const origin: [number, number] = [(r.bounds[0] + r.bounds[3]) / 2, (r.bounds[1] + r.bounds[4]) / 2];
@@ -86,7 +105,7 @@ export function meshGlb(r: MeshResult, o: MeshGlbOptions): Uint8Array {
     const sway = swayWeights(l.result), attributes: Record<string, number> = { POSITION: at, NORMAL: at + 1, TANGENT: at + 2, TEXCOORD_0: at + 3 };
     if (sway) { attributes._SWAY = accessors.length; accessors.push({ bufferView: view(bytes(sway), ARRAY_BUFFER), componentType: 5126, count: n, type: 'SCALAR', min: [sway.reduce((a, b) => Math.min(a, b), Infinity)], max: [sway.reduce((a, b) => Math.max(a, b), -Infinity)] }); }
     const first = textures.length, lname = multi ? `${name}_LOD${i}` : name;
-    for (const g of [l.result.textures.color, l.result.textures.normal, l.result.textures.orm]) { images.push({ bufferView: view(encodePNG(g)), mimeType: 'image/png' }); textures.push({ sampler: 0, source: images.length - 1 }); }
+    for (const g of [l.result.textures.color, l.result.textures.normal, l.result.textures.orm]) { images.push({ bufferView: w.image(g), mimeType: 'image/png' }); textures.push({ sampler: 0, source: images.length - 1 }); }
     materials.push(materialOf(lname, l.result.look, first));
     meshes.push({ name: lname, primitives: [{ attributes, indices: at + 4, material: i }] });
     if (multi) { nodes.push({ name: lname, mesh: i }); (nodes[0].children ??= []).push(nodes.length - 1); } else nodes[0].mesh = 0;
@@ -100,7 +119,7 @@ export function meshGlb(r: MeshResult, o: MeshGlbOptions): Uint8Array {
     scene: 0, scenes: [{ nodes: [0] }], nodes, meshes, materials,
     samplers: [{ magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP }],
     textures, images, accessors, bufferViews: w.views,
-    buffers: [{ byteLength: w.length }],
+    buffers: [{ byteLength: 0 }],
     extras: {
       artgen: {
         budget: levels[0].budget, triangles: lodInfo[0].triangles, mode: r.mode, look: r.look, texelsPerUnit: r.texels, atlas: r.atlas, metresPerUnit: s,
@@ -108,7 +127,7 @@ export function meshGlb(r: MeshResult, o: MeshGlbOptions): Uint8Array {
       },
     },
   };
-  return glbBytes(json, w.bin());
+  return { json, parts: w.parts };
 }
 
 /**
