@@ -9816,10 +9816,10 @@ function splitFloor(spec, b, level2, min, single, rand) {
   const rooms = [], connections = [], wingRooms = [];
   for (const bl of blocks2) {
     const whole = single || bl.w * bl.h < min * min * 2.2;
-    const part = whole ? { rooms: [bl.shape === "rect" ? { id: `${bl.id}-1`, shape: "rect", x: bl.x, y: bl.y, w: bl.w, h: bl.h } : { id: `${bl.id}-1`, shape: bl.shape === "poly" ? "poly" : bl.shape, x: bl.x, y: bl.y, w: bl.w, h: bl.h, ...bl.points && { points: bl.points } }], connections: [] } : splitBlock(bl);
-    wingRooms.push(part.rooms);
-    rooms.push(...part.rooms);
-    connections.push(...part.connections.map((c) => ({ a: c.a, b: c.b, ...c.kind && c.kind !== "secret" && { kind: c.kind } })));
+    const part2 = whole ? { rooms: [bl.shape === "rect" ? { id: `${bl.id}-1`, shape: "rect", x: bl.x, y: bl.y, w: bl.w, h: bl.h } : { id: `${bl.id}-1`, shape: bl.shape === "poly" ? "poly" : bl.shape, x: bl.x, y: bl.y, w: bl.w, h: bl.h, ...bl.points && { points: bl.points } }], connections: [] } : splitBlock(bl);
+    wingRooms.push(part2.rooms);
+    rooms.push(...part2.rooms);
+    connections.push(...part2.connections.map((c) => ({ a: c.a, b: c.b, ...c.kind && c.kind !== "secret" && { kind: c.kind } })));
   }
   for (let i = 1; i < wingRooms.length; i++) {
     let best = null;
@@ -14856,8 +14856,8 @@ var symbolsFor = (d, kind) => {
 };
 function parseThemeFlag(v) {
   const out = {};
-  for (const part of v.split(",").map((s) => s.trim()).filter(Boolean)) {
-    const [k, t] = part.split("=");
+  for (const part2 of v.split(",").map((s) => s.trim()).filter(Boolean)) {
+    const [k, t] = part2.split("=");
     if (!KINDS.includes(k) || !t) throw new Error(`--theme: kind=theme pairs, e.g. map=bw,settlement=color (kinds: ${KINDS.join(", ")})`);
     if (!THEME_NAMES[k].includes(t)) throw new Error(`--theme ${k}: one of ${THEME_NAMES[k].join(", ")}`);
     out[k] = t;
@@ -14866,8 +14866,8 @@ function parseThemeFlag(v) {
 }
 function parseSymbolsFlag(v) {
   const out = {};
-  for (const part of v.split(";").map((s) => s.trim()).filter(Boolean)) {
-    const [k, list6 = ""] = part.split("=");
+  for (const part2 of v.split(";").map((s) => s.trim()).filter(Boolean)) {
+    const [k, list6 = ""] = part2.split("=");
     if (!KINDS.includes(k)) throw new Error(`--symbols: kind=symbol,symbol (kinds: ${KINDS.join(", ")})`);
     const names = list6.split(",").map((s) => s.trim()).filter(Boolean), bad = names.filter((n) => !SYMBOL_NAMES[k].includes(n));
     if (bad.length) throw new Error(`--symbols ${k}: no such symbol ${bad.join(", ")} (have: ${SYMBOL_NAMES[k].join(", ")})`);
@@ -15982,6 +15982,29 @@ var paramSpec = {
     obj2("a ramp name from a list: a palette swap", { type: { const: "swap", description: "" }, options: arr2("ramp names", { type: "string" }, { minItems: 1 }), default: str3("variant 0's ramp (default the first)") }, ["type", "options"])
   ]
 };
+var v3 = (d) => arr2(d, { type: "number" }, { minItems: 3, maxItems: 3 });
+var part = obj2("a joint, in glTF's frame", {
+  name: str3("the joint's node name"),
+  parent: { anyOf: [str3("the parent joint"), { type: "null" }], description: "the parent joint, null for the root" },
+  kind: { enum: ["fixed", "yaw", "pitch", "roll", "spin", "hinge", "slide"], description: "how the game may move it" },
+  axis: v3("the axis a positive value turns about (right-handed) or slides along"),
+  limits: { anyOf: [arr2("degrees (metres for slide)", { type: "number" }, { minItems: 2, maxItems: 2 }), { type: "null" }], description: "null when unlimited" },
+  radius: { anyOf: [num4("a wheel's radius in metres"), { type: "null" }], description: "spin joints only" },
+  pivot: v3("metres from the model's (or the piece's) origin")
+}, ["name", "parent", "kind", "axis", "limits", "radius", "pivot"]);
+var kit = obj2("a kit's dimensions and pieces (A4d), so a level builder can plan a level without generating", {
+  cell: num4("metres a grid cell", { minimum: 0 }),
+  height: num4("a wall's height, metres", { minimum: 0 }),
+  wall: num4("a wall's thickness, metres", { minimum: 0 }),
+  floor: num4("the floor slab's thickness, metres", { minimum: 0 }),
+  pieces: arr2("every piece, a root node of the kit's .glb", obj2("a piece", {
+    name: str3("the node name: wall, wall_2, door, \u2026"),
+    kind: { enum: ["floor", "ceiling", "wall", "post", "doorway", "door", "doorway-double", "door-double", "arch", "portcullis", "stairs-down", "stairs-up"], description: "from the fixed list" },
+    variant: int2("1 for the first version", { minimum: 1 }),
+    origin: str3("where the piece's origin sits"),
+    leaves: arr2("a door's leaves, a portcullis's gate: joints under the piece", part)
+  }, ["name", "kind", "variant", "origin", "leaves"]))
+}, ["cell", "height", "wall", "floor", "pieces"]);
 var entry = obj2("one recipe: an asset's module, its brief and what a game can know without generating it", {
   id: str3("the brief id", { pattern: "^[a-z][a-z0-9_-]*$" }),
   kind: str3("the asset kind (character, creature, prop, tile, \u2026)"),
@@ -16004,8 +16027,10 @@ var entry = obj2("one recipe: an asset's module, its brief and what a game can k
     height: num4("metres from the ground", { minimum: 0 }),
     bounds,
     clips,
-    lods: arr2("each level of detail's switch distance in metres (one level, at 0, for a static model)", { type: "number", minimum: 0 }, { minItems: 1 })
-  }, ["height", "bounds", "clips", "lods"])
+    lods: arr2("each level of detail's switch distance in metres (one level, at 0, for a static model)", { type: "number", minimum: 0 }, { minItems: 1 }),
+    parts: arr2("an articulated model's joints, parents first (A4a)", part)
+  }, ["height", "bounds", "clips", "lods"]),
+  kit
 }, ["id", "kind", "brief", "module", "version", "sourceHash", "status", "can", "params"]);
 var RECIPES_SCHEMA = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -16149,8 +16174,8 @@ var onOff2 = (v) => v === void 0 ? void 0 : /^(on|true|yes|1)$/i.test(v);
 function parseLayers(v, names = map_exports.MAP_LAYERS) {
   if (!v) return void 0;
   const out = {};
-  for (const part of v.split(",").map((s) => s.trim()).filter(Boolean)) {
-    const [name, val] = part.split("=");
+  for (const part2 of v.split(",").map((s) => s.trim()).filter(Boolean)) {
+    const [name, val] = part2.split("=");
     if (!names.includes(name)) throw new Error(`--layers: unknown layer ${name} (${names.join(", ")})`);
     out[name] = val === void 0 ? false : onOff2(val);
   }
@@ -16519,7 +16544,7 @@ function describeSettlementFacts(f) {
 
 // ../artgen-cli/src/version.ts
 var VERSION = true ? "0.14.0" : "dev";
-var BUILD_SHA = true ? "2e188d3" : void 0;
+var BUILD_SHA = true ? "639ff8f" : void 0;
 var VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
@@ -17205,8 +17230,8 @@ var ArtFiles = class {
    */
   at(parts) {
     let cur = this.art;
-    for (const part of parts) {
-      cur = join10(cur, part);
+    for (const part2 of parts) {
+      cur = join10(cur, part2);
       const l = lstatSync(cur, { throwIfNoEntry: false });
       if (!l) break;
       if (l.isSymbolicLink()) {
@@ -21504,7 +21529,7 @@ ${MAPS_BUNDLE_USAGE}
   if (cmd === "formats" || cmd === "schema" || cmd === "map" || cmd === "dungeon" || cmd === "settlement" || core2.includes(cmd)) return dispatch([cmd, ...args]);
   throw new Error(`artgen-maps: ${cmd}: not a command here; this bundle has map, dungeon, settlement, formats, schema, ${core2.join(", ")} (--help)`);
 }
-var MAPS_VERSION = `${true ? "0.14.0" : "dev"} (${true ? "2e188d3" : "unknown"})`;
+var MAPS_VERSION = `${true ? "0.14.0" : "dev"} (${true ? "639ff8f" : "unknown"})`;
 
 // ../artgen-cli/src/maps-bin.ts
 mapsMain(process.argv.slice(2)).then((code) => process.exit(code), (e) => {

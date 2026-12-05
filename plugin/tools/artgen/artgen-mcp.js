@@ -3874,7 +3874,7 @@ function bandIndices(len3, bands2) {
   return Array.from({ length: bands2 }, (_, i) => Math.round(i * (len3 - 1) / (bands2 - 1)));
 }
 function decalCoverage(shapes, w, h) {
-  const S3 = 4, m = new Mask(w * S3, h * S3, S3), tol = 0.5 / S3;
+  const S4 = 4, m = new Mask(w * S4, h * S4, S4), tol = 0.5 / S4;
   for (const s2 of [].concat(shapes)) {
     const num6 = (v, name) => {
       if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(`decal ${s2.type}: ${name} must be a number`);
@@ -3900,10 +3900,10 @@ function decalCoverage(shapes, w, h) {
         throw new Error(`decal shape type ${JSON.stringify(s2.type)} is not one of ${DECAL_SHAPES.join(", ")}`);
     }
   }
-  const out = new Uint8Array(w * h), half = S3 * S3 / 2;
+  const out = new Uint8Array(w * h), half = S4 * S4 / 2;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let n = 0;
-    for (let j = 0; j < S3; j++) for (let i = 0; i < S3; i++) n += m.d[(y * S3 + j) * m.w + x * S3 + i];
+    for (let j = 0; j < S4; j++) for (let i = 0; i < S4; i++) n += m.d[(y * S4 + j) * m.w + x * S4 + i];
     if (n > half) out[y * w + x] = 1;
   }
   return out;
@@ -4242,6 +4242,7 @@ function pxPerMetre(dir) {
   return typeof m === "number" ? m : resolveSize(dir, "character", "character")[1] / 1.8;
 }
 function metresPerUnit(scene, dir) {
+  if (scene.unit) return scene.unit;
   const r = scene.rendered, px = !r ? 2 : r.renderer === "raster" ? 2 * r.scale : r.renderer === "cubes" ? 2 * scene.k : r.scale * scene.k;
   return px / pxPerMetre(dir);
 }
@@ -4249,7 +4250,8 @@ function resolveSize(dir, size2, kind) {
   if (Array.isArray(size2)) return size2;
   const key3 = size2 ?? kind;
   const ALIAS = { creature: "character", tileset: "tile", texture: "tile", viewmodel: "large", "ui-icon": "prop" };
-  const v = key3 ? dir.scale[key3] ?? dir.scale[ALIAS[key3]] : void 0;
+  const MORE = { kit: ["large", "prop"] };
+  const v = key3 ? dir.scale[key3] ?? dir.scale[ALIAS[key3]] ?? (MORE[key3] ?? []).map((k) => dir.scale[k]).find((x) => x !== void 0) : void 0;
   if (typeof v === "number") return [v, v];
   if (Array.isArray(v)) return v;
   throw new Error(`no size for ${JSON.stringify(size2 ?? kind)} in direction.scale`);
@@ -4704,8 +4706,8 @@ var init_materials = __esm({
       tech(x, y, c) {
         const P2 = across(c.w, 16 * c.s), pw = c.w / P2, ph = c.h / across(c.h, 16 * c.s), u = mod2(x, pw), v = mod2(y, ph);
         const edge2 = u < 1 || v < 1 ? "seam" : u < 2 || v < 2 ? "lit" : u > pw - 2 || v > ph - 2 ? "dark" : "";
-        const cell3 = Math.floor(x / pw) + Math.floor(y / ph) * 31, strip2 = c.rnd(cell3, 3) > 0.6 && Math.abs(v - ph / 2) < 0.6 && u > 3 && u < pw - 3;
-        if (strip2) return { role: "light", tone: 0.1, height: 0.6 };
+        const cell3 = Math.floor(x / pw) + Math.floor(y / ph) * 31, strip3 = c.rnd(cell3, 3) > 0.6 && Math.abs(v - ph / 2) < 0.6 && u > 3 && u < pw - 3;
+        if (strip3) return { role: "light", tone: 0.1, height: 0.6 };
         const vent = c.rnd(cell3, 4) > 0.65 && u > 4 && u < pw - 4 && v > 4 && v < ph - 4 && Math.floor(v) % 2 === 0;
         const scuff = pValue(x, y, { w: c.w, h: c.h, cells: across(c.w, 4), seed: c.seed }) > 0.8 ? 0.15 : 0;
         return { role: "base", tone: edge2 === "seam" ? 1 : edge2 === "lit" ? 0.05 : edge2 === "dark" ? 0.75 : vent ? 0.85 : 0.35 + scuff, height: edge2 === "seam" ? 0 : vent ? 0.2 : 0.5 };
@@ -4903,9 +4905,9 @@ function rampLen(dir, c) {
   return 0;
 }
 function diamondUV(tex, tw, th, x, y, top = 0) {
-  const sx = x + 0.5 - tw / 2, sy = y + 0.5 - top, S3 = tex.w;
-  const u = (sx / tw + sy / th) * S3, v = (sy / th - sx / tw) * S3;
-  return u < 0 || v < 0 || u >= S3 || v >= S3 ? null : [Math.floor(u), Math.floor(v)];
+  const sx = x + 0.5 - tw / 2, sy = y + 0.5 - top, S4 = tex.w;
+  const u = (sx / tw + sy / th) * S4, v = (sy / th - sx / tw) * S4;
+  return u < 0 || v < 0 || u >= S4 || v >= S4 ? null : [Math.floor(u), Math.floor(v)];
 }
 function isoFloorTile(tex, tw, th = tw / 2) {
   const g = new Grid(tw, th);
@@ -4928,7 +4930,7 @@ function isoFloorTile(tex, tw, th = tw / 2) {
 }
 function isoBlockTile(dir, tw, o, th = tw / 2) {
   const h = o.height ?? th, H = th + h, g = new Grid(tw, H), step = stepper(dir);
-  const L2 = o.left ?? o.top, R3 = o.right ?? o.top, S3 = L2.w;
+  const L2 = o.left ?? o.top, R3 = o.right ?? o.top, S4 = L2.w;
   const short = Math.min(...[o.top, L2, R3].map((t) => rampLen(dir, t.get(t.w >> 1, t.h >> 1)))) <= 3, [sl, sr] = o.shade ?? (short ? [1, 1] : [1, 2]);
   for (let y = 0; y < H; y++) for (let x = 0; x < tw; x++) {
     const uv = o.noTop ? null : diamondUV(o.top, tw, th, x, y);
@@ -4940,13 +4942,13 @@ function isoBlockTile(dir, tw, o, th = tw / 2) {
     if (cx < half) {
       const edgeY = th / 2 + cx / half * (th / 2), dy = y + 0.5 - edgeY;
       if (dy >= 0 && dy < h) {
-        const u = mod3(Math.floor(cx / half * S3), S3), v = mod3(Math.floor(dy / h * S3), S3);
+        const u = mod3(Math.floor(cx / half * S4), S4), v = mod3(Math.floor(dy / h * S4), S4);
         g.set(x, y, step(L2.get(u, v), sl));
       }
     } else {
       const edgeY = th - (cx - half) / half * (th / 2), dy = y + 0.5 - edgeY;
       if (dy >= 0 && dy < h) {
-        const u = mod3(Math.floor((cx - half) / half * S3), S3), v = mod3(Math.floor(dy / h * S3), S3);
+        const u = mod3(Math.floor((cx - half) / half * S4), S4), v = mod3(Math.floor(dy / h * S4), S4);
         g.set(x, y, step(R3.get(u, v), x === half && short ? 9 : sr));
       }
     }
@@ -5326,7 +5328,7 @@ function rasterVoxels(set2, o) {
     sDepth[p2] = hit.depth;
     sNorm.set(ns, p2 * 3);
   }
-  const grid5 = new Grid(w, h), depth = new Float32Array(w * h).fill(NaN), part = new Int16Array(w * h).fill(-1), nrm = new Float32Array(w * h * 3);
+  const grid5 = new Grid(w, h), depth = new Float32Array(w * h).fill(NaN), part2 = new Int16Array(w * h).fill(-1), nrm = new Float32Array(w * h * 3);
   const half = ss * ss / 2;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const counts = /* @__PURE__ */ new Map();
@@ -5354,7 +5356,7 @@ function rasterVoxels(set2, o) {
     const q = y * w + x, band = best & 255, mat = best >> 8 & 255, pt3 = best >> 16, nl = Math.hypot(nx, ny, nz) || 1;
     grid5.set(x, y, set2.mats[mat][band]);
     depth[q] = dsum / bn;
-    part[q] = pt3;
+    part2[q] = pt3;
     nrm[q * 3] = nx / nl;
     nrm[q * 3 + 1] = ny / nl;
     nrm[q * 3 + 2] = nz / nl;
@@ -5364,14 +5366,14 @@ function rasterVoxels(set2, o) {
     const thr = o.innerDepth ?? 3, inked = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const q = y * w + x;
-      if (part[q] < 0) continue;
+      if (part2[q] < 0) continue;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const X = x + dx, Y = y + dy;
         if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
         const r = Y * w + X;
-        if (part[r] < 0) continue;
+        if (part2[r] < 0) continue;
         const step = depth[r] - depth[q];
-        if (step >= thr || o.inner === "parts" && part[r] !== part[q] && step > 0.5) {
+        if (step >= thr || o.inner === "parts" && part2[r] !== part2[q] && step > 0.5) {
           inked.push(q);
           break;
         }
@@ -5386,7 +5388,7 @@ function rasterVoxels(set2, o) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!filled(out, x, y)) continue;
     const q = y * w + x, i = q * 4;
-    const [nx, ny, nz] = part[q] >= 0 ? [nrm[q * 3], nrm[q * 3 + 1], nrm[q * 3 + 2]] : [0, 0, 1];
+    const [nx, ny, nz] = part2[q] >= 0 ? [nrm[q * 3], nrm[q * 3 + 1], nrm[q * 3 + 2]] : [0, 0, 1];
     normal.d[i] = Math.round((nx * 0.5 + 0.5) * 255);
     normal.d[i + 1] = Math.round((-ny * 0.5 + 0.5) * 255);
     normal.d[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
@@ -5412,7 +5414,7 @@ function rasterVoxels(set2, o) {
     }
     out = sh.stamp(out);
   }
-  return { grid: out, depth, part, normal };
+  return { grid: out, depth, part: part2, normal };
 }
 var EMPTY, VoxelGrid, rotZ, VoxelCaster;
 var init_raster2 = __esm({
@@ -5435,7 +5437,7 @@ var init_raster2 = __esm({
       constructor(set2) {
         this.set = set2;
         const xs = set2.cells.map((c) => c.v[0]), ys = set2.cells.map((c) => c.v[1]), zs = set2.cells.map((c) => c.v[2]);
-        const lo = (a) => a.length ? Math.min(...a) : 0, hi = (a) => a.length ? Math.max(...a) : 0;
+        const lo = (a) => a.length ? a.reduce((m, v) => v < m ? v : m) : 0, hi = (a) => a.length ? a.reduce((m, v) => v > m ? v : m) : 0;
         this.x0 = lo(xs);
         this.y0 = lo(ys);
         this.z0 = lo(zs);
@@ -5824,16 +5826,16 @@ var init_scene = __esm({
       /** Source lint (R4 no strokes, R11 colours from the direction, unknown types). */
       lint() {
         const out = [], pal = new Set(this.env.palette.map(normHex));
-        const walk = (s2, path) => {
+        const walk2 = (s2, path) => {
           const at4 = s2.name ? `${path}(${s2.name})` : path;
           if (!GEOM_TYPES.has(s2.type) && s2.type !== "group") out.push(`${at4}: unknown type ${JSON.stringify(s2.type)}`);
           for (const k of ["stroke", "strokeWidth", "stroke-width"]) if (k in s2) out.push(`${at4}: strokes are not allowed (R4); use a tube/capsule shape, ink or an underlay`);
           const colours = [...Array.isArray(s2.mat) ? s2.mat : [], ...typeof s2.color === "string" && s2.color.startsWith("#") ? [s2.color] : []];
           for (const c of colours) if (!pal.has(normHex(c))) out.push(`${at4}: colour ${c} is not in the direction palette for this asset (R11)`);
-          s2.children?.forEach((c, i) => walk(c, `${at4}.children[${i}]`));
-          s2.shapes?.forEach((c, i) => walk(c, `${at4}.shapes[${i}]`));
+          s2.children?.forEach((c, i) => walk2(c, `${at4}.children[${i}]`));
+          s2.shapes?.forEach((c, i) => walk2(c, `${at4}.shapes[${i}]`));
         };
-        this.specs.forEach((s2, i) => walk(s2, `[${i}]`));
+        this.specs.forEach((s2, i) => walk2(s2, `[${i}]`));
         return [...out, ...this.warnings];
       }
       resolveMat(m) {
@@ -5855,8 +5857,8 @@ var init_scene = __esm({
         return ramp2[i];
       }
       /** Geometry of one shape spec as a mask at the working resolution. */
-      shapeMask(s2, M, S3) {
-        const W4 = this.w * S3, H = this.h * S3, m = new Mask(W4, H, S3), tol = 0.5 / (S3 * matScale(M));
+      shapeMask(s2, M, S4) {
+        const W4 = this.w * S4, H = this.h * S4, m = new Mask(W4, H, S4), tol = 0.5 / (S4 * matScale(M));
         const poly = (pts2) => pts2.map((p2) => apply(M, p2));
         const fill2 = (rings, rule = "nonzero") => fillPolygons(m, rings.map(poly), rule);
         const num6 = (v, name) => {
@@ -5915,7 +5917,7 @@ var init_scene = __esm({
           case "union":
           case "subtract":
           case "intersect": {
-            const parts = (s2.shapes ?? []).map((c) => this.shapeMask(c, mul(M, specMatrix(c)), S3));
+            const parts = (s2.shapes ?? []).map((c) => this.shapeMask(c, mul(M, specMatrix(c)), S4));
             if (!parts.length) return m;
             const out = parts[0].clone();
             for (const p2 of parts.slice(1)) s2.type === "union" ? out.or(p2) : s2.type === "subtract" ? out.andNot(p2) : out.and(p2);
@@ -5926,10 +5928,10 @@ var init_scene = __esm({
         }
       }
       /** Flatten the node tree into draw items (masks at the working resolution), in draw order. */
-      compile(S3) {
+      compile(S4) {
         const items = [], bands2 = this.env.dir.shading.bands, inner = this.env.dir.line.inner !== "none";
         this.warnings = [];
-        const walk = (s2, M, key3, inh) => {
+        const walk2 = (s2, M, key3, inh) => {
           const copies = [mul(M, specMatrix(s2))];
           if (s2.mirrorX != null) copies.push(mul(M, mul(mirrorX(s2.mirrorX), specMatrix(s2))));
           if (s2.mirrorY != null) copies.push(mul(M, mul(mirrorY(s2.mirrorY), specMatrix(s2))));
@@ -5940,7 +5942,7 @@ var init_scene = __esm({
             if (s2.type === "group") {
               let clip = inh.clip;
               if (s2.clip) {
-                const c = this.shapeMask(s2.clip, mul(Mc, specMatrix(s2.clip)), S3);
+                const c = this.shapeMask(s2.clip, mul(Mc, specMatrix(s2.clip)), S4);
                 clip = clip ? c.and(clip) : c;
               }
               const reps = s2.repeat?.n ?? 1, sub6 = [];
@@ -5951,13 +5953,13 @@ var init_scene = __esm({
                   Mr = mul(Mc, mul(translate((s2.repeat.dx ?? 0) * r, (s2.repeat.dy ?? 0) * r), mul(translate(o[0], o[1]), mul(rotate((s2.repeat.rotate ?? 0) * r), translate(-o[0], -o[1])))));
                 }
                 const kids = (s2.children ?? []).map((c, i) => ({ c, i })).sort((p2, q) => (p2.c.z ?? 0) - (q.c.z ?? 0) || p2.i - q.i);
-                kids.forEach(({ c, i }) => sub6.push(...walk(c, Mr, [...k, r, c.z ?? 0, i], { mat, shade, clip })));
+                kids.forEach(({ c, i }) => sub6.push(...walk2(c, Mr, [...k, r, c.z ?? 0, i], { mat, shade, clip })));
               }
-              if (s2.underlay && inner && sub6.length) out.push(this.underlayItem(sub6, s2.underlay, S3, [...k, -1], s2.name));
+              if (s2.underlay && inner && sub6.length) out.push(this.underlayItem(sub6, s2.underlay, S4, [...k, -1], s2.name));
               out.push(...sub6);
               return;
             }
-            let mask = this.shapeMask(s2, Mc, S3);
+            let mask = this.shapeMask(s2, Mc, S4);
             if (inh.clip) mask = mask.and(inh.clip);
             if (!mask.any()) this.warnings.push(`${s2.type}${s2.name ? ` ${s2.name}` : ""}: covers no pixels`);
             const fixed = s2.color ? this.resolveColor(s2.color) : void 0;
@@ -5982,24 +5984,24 @@ var init_scene = __esm({
               gain: s2.gain ?? ((shade ?? "flat") === "linear" ? 1 : 1.4),
               axis: s2.axis
             };
-            if (s2.underlay && inner) out.push(this.underlayItem([it], s2.underlay, S3, [...k, 0], s2.name));
+            if (s2.underlay && inner) out.push(this.underlayItem([it], s2.underlay, S4, [...k, 0], s2.name));
             out.push(it);
           });
           return out;
         };
         const top = this.specs.map((s2, i) => ({ s: s2, i })).sort((p2, q) => (p2.s.z ?? 0) - (q.s.z ?? 0) || p2.i - q.i);
-        for (const { s: s2, i } of top) items.push(...walk(s2, IDENTITY, [s2.z ?? 0, i], {}));
+        for (const { s: s2, i } of top) items.push(...walk2(s2, IDENTITY, [s2.z ?? 0, i], {}));
         items.forEach((it, r) => {
           it.rank = r;
         });
         return items;
       }
-      underlayItem(of, width, S3, key3, name) {
-        const w = width === true ? 1 : +width, u = new Mask(this.w * S3, this.h * S3, S3);
+      underlayItem(of, width, S4, key3, name) {
+        const w = width === true ? 1 : +width, u = new Mask(this.w * S4, this.h * S4, S4);
         for (const it of of) u.or(it.mask);
         return {
           spec: { type: "group" },
-          mask: u.dilate(w * S3),
+          mask: u.dilate(w * S4),
           key: key3,
           name: name ? `${name}:underlay` : "underlay",
           fixed: this.env.dir.outline,
@@ -6012,14 +6014,14 @@ var init_scene = __esm({
         };
       }
       /** Ramp index for item `it` at working-resolution sample (sx, sy). */
-      shadeAt(it, sx, sy, S3, cache2) {
+      shadeAt(it, sx, sy, S4, cache2) {
         const L2 = it.levels, n = L2.length, mid = n - 1 >> 1;
         if (it.fixed || !n) return 0;
         if (it.shade === "flat" || n === 1) return it.band ?? L2[mid];
         const light = this.env.dir.camera.light, lx = Math.sign(light[0]), ly = Math.sign(light[1]), m = it.mask;
         if (it.shade === "bevel") {
-          const lit = !!lx && !m.has(sx + lx * S3, sy) || !!ly && !m.has(sx, sy + ly * S3);
-          const dark = !!lx && !m.has(sx - lx * S3, sy) || !!ly && !m.has(sx, sy - ly * S3);
+          const lit = !!lx && !m.has(sx + lx * S4, sy) || !!ly && !m.has(sx, sy + ly * S4);
+          const dark = !!lx && !m.has(sx - lx * S4, sy) || !!ly && !m.has(sx, sy - ly * S4);
           return lit && !dark ? L2[0] : dark && !lit ? L2[n - 1] : L2[mid];
         }
         let geo = cache2.get(it);
@@ -6037,17 +6039,17 @@ var init_scene = __esm({
         const bb = geo.bb;
         if (it.shade === "linear") {
           const ll = Math.hypot(light[0], light[1]) || 1, ux = -light[0] / ll, uy = -light[1] / ll;
-          const corners2 = [[bb.x0, bb.y0], [bb.x1 + 1, bb.y0], [bb.x0, bb.y1 + 1], [bb.x1 + 1, bb.y1 + 1]].map(([x, y]) => x * ux + y * uy);
-          const lo = Math.min(...corners2), hi = Math.max(...corners2), t = ((sx + 0.5) * ux + (sy + 0.5) * uy - lo) / (hi - lo || 1);
+          const corners3 = [[bb.x0, bb.y0], [bb.x1 + 1, bb.y0], [bb.x0, bb.y1 + 1], [bb.x1 + 1, bb.y1 + 1]].map(([x, y]) => x * ux + y * uy);
+          const lo = Math.min(...corners3), hi = Math.max(...corners3), t = ((sx + 0.5) * ux + (sy + 0.5) * uy - lo) / (hi - lo || 1);
           return L2[Math.max(0, Math.min(n - 1, Math.floor(t * it.gain * n)))];
         }
-        const [nx, ny, nz] = this.curvedNormal(it, sx, sy, S3, geo);
+        const [nx, ny, nz] = this.curvedNormal(it, sx, sy, S4, geo);
         const dot6 = nx * Lx + ny * Ly + nz * Lz;
         const pos = Math.round(mid - (dot6 - Lz) * it.gain * (n - 1));
         return L2[Math.max(0, Math.min(n - 1, pos))];
       }
       /** Surface normal of a `sphere` / `cyl` / `normal` shaded item at a working-resolution sample (screen terms, y down). */
-      curvedNormal(it, sx, sy, S3, geo) {
+      curvedNormal(it, sx, sy, S4, geo) {
         const m = it.mask, bb = geo.bb;
         let nx = 0, ny = 0, nz = 1;
         if (it.shade === "sphere" || it.shade === "cyl") {
@@ -6067,7 +6069,7 @@ var init_scene = __esm({
           nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
         } else {
           const dist3 = m.insideDistance(), W4 = m.w, at4 = (x, y) => x < 0 || y < 0 || x >= W4 || y >= m.h ? 0 : dist3[y * W4 + x];
-          const R3 = Math.max(1e-3, it.round !== void 0 ? it.round * S3 : geo.R), d = at4(sx, sy), u = Math.min(1, d / R3);
+          const R3 = Math.max(1e-3, it.round !== void 0 ? it.round * S4 : geo.R), d = at4(sx, sy), u = Math.min(1, d / R3);
           const gx = (at4(sx + 1, sy) - at4(sx - 1, sy)) / 2, gy = (at4(sx, sy + 1) - at4(sx, sy - 1)) / 2, gl2 = Math.hypot(gx, gy);
           if (gl2 > 1e-6 && u < 1) {
             const slope = Math.min(4, (1 - u) / Math.sqrt(Math.max(1e-4, 1 - (1 - u) * (1 - u))));
@@ -6080,16 +6082,16 @@ var init_scene = __esm({
         return [nx, ny, nz];
       }
       /** Normal-map normal of an item at a working-resolution sample (P6a): curved shades exact, the rest approximated. */
-      normalAt(it, sx, sy, S3, cache2) {
+      normalAt(it, sx, sy, S4, cache2) {
         if (it.fixed || it.underlay || !it.levels.length) return [0, 0, 1];
         const light = this.env.dir.camera.light, lx = Math.sign(light[0]), ly = Math.sign(light[1]), m = it.mask;
         if (it.shade === "sphere" || it.shade === "cyl" || it.shade === "normal") {
-          this.shadeAt(it, sx, sy, S3, cache2);
-          return this.curvedNormal(it, sx, sy, S3, cache2.get(it));
+          this.shadeAt(it, sx, sy, S4, cache2);
+          return this.curvedNormal(it, sx, sy, S4, cache2.get(it));
         }
         if (it.shade === "bevel") {
-          const lit = !!lx && !m.has(sx + lx * S3, sy) || !!ly && !m.has(sx, sy + ly * S3);
-          const dark = !!lx && !m.has(sx - lx * S3, sy) || !!ly && !m.has(sx, sy - ly * S3);
+          const lit = !!lx && !m.has(sx + lx * S4, sy) || !!ly && !m.has(sx, sy + ly * S4);
+          const dark = !!lx && !m.has(sx - lx * S4, sy) || !!ly && !m.has(sx, sy - ly * S4);
           if (lit && !dark) return [lx * 0.6, ly * 0.6, 1];
           if (dark && !lit) return [-lx * 0.6, -ly * 0.6, 1];
         }
@@ -6098,7 +6100,7 @@ var init_scene = __esm({
       }
       /** Render to a Raster (before the outer line and shadows): S1 output, the input of the procedural pass. */
       raster() {
-        const S3 = this.samples, mode = this.mode, items = this.compile(S3), W4 = this.w * S3, H = this.h * S3;
+        const S4 = this.samples, mode = this.mode, items = this.compile(S4), W4 = this.w * S4, H = this.h * S4;
         const label4 = new Int16Array(W4 * H).fill(-1);
         for (const it of items) for (let i = 0; i < label4.length; i++) if (it.mask.d[i] && (!it.underlay || label4[i] >= 0)) label4[i] = it.rank;
         const r = new Raster(this.w, this.h, items, this.env.dir.outline), cache2 = /* @__PURE__ */ new Map();
@@ -6106,22 +6108,22 @@ var init_scene = __esm({
         if (stage) {
           const g = new Grid(W4, H);
           for (let i = 0; i < label4.length; i++) if (label4[i] >= 0) {
-            const it = items[label4[i]], c = it.fixed ?? it.ramp[this.shadeAt(it, i % W4, i / W4 | 0, S3, cache2)];
+            const it = items[label4[i]], c = it.fixed ?? it.ramp[this.shadeAt(it, i % W4, i / W4 | 0, S4, cache2)];
             g.set(i % W4, i / W4 | 0, c);
           }
           stage(mode === "ss" ? "raster-ss" : "coverage", g);
         }
-        const half = S3 * S3 / 2;
+        const half = S4 * S4 / 2;
         for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
           const counts = /* @__PURE__ */ new Map();
           let empty = 0;
-          for (let j = 0; j < S3; j++) for (let i = 0; i < S3; i++) {
-            const sx2 = x * S3 + i, sy2 = y * S3 + j, l = label4[sy2 * W4 + sx2];
+          for (let j = 0; j < S4; j++) for (let i = 0; i < S4; i++) {
+            const sx2 = x * S4 + i, sy2 = y * S4 + j, l = label4[sy2 * W4 + sx2];
             if (l < 0) {
               empty++;
               continue;
             }
-            const key3 = mode === "ss" ? l * 4096 + this.shadeAt(items[l], sx2, sy2, S3, cache2) : l;
+            const key3 = mode === "ss" ? l * 4096 + this.shadeAt(items[l], sx2, sy2, S4, cache2) : l;
             counts.set(key3, (counts.get(key3) ?? 0) + 1);
           }
           if (empty > half) continue;
@@ -6136,14 +6138,14 @@ var init_scene = __esm({
             r.band[p2] = best % 4096;
           } else {
             r.id[p2] = best;
-            r.band[p2] = this.shadeAt(items[best], x * S3 + (S3 >> 1), y * S3 + (S3 >> 1), S3, cache2);
+            r.band[p2] = this.shadeAt(items[best], x * S4 + (S4 >> 1), y * S4 + (S4 >> 1), S4, cache2);
           }
         }
         r.normal = new Float32Array(this.w * this.h * 3);
         for (let p2 = 0; p2 < r.id.length; p2++) {
           if (r.id[p2] < 0) continue;
           const it = items[r.id[p2]], x = p2 % this.w, y = p2 / this.w | 0;
-          r.normal.set(this.normalAt(it, x * S3 + (S3 >> 1), y * S3 + (S3 >> 1), S3, cache2), p2 * 3);
+          r.normal.set(this.normalAt(it, x * S4 + (S4 >> 1), y * S4 + (S4 >> 1), S4, cache2), p2 * 3);
         }
         for (let p2 = 0; p2 < r.id.length; p2++) {
           const it = items[r.id[p2]];
@@ -6252,11 +6254,22 @@ var init_scene3d = __esm({
       rendered;
       /** The body-rig pose the parts were built along (R7b), when the model is rigged. */
       pose;
+      /** The joint pose the parts were built in (A4a), when the model is articulated. */
+      parts;
+      /** The kit the scene's pieces belong to (A4d), when the model is a kit. */
+      kit;
+      /** Metres per model unit, when the scene sets it (`unit`, or a kit's). */
+      unit;
       warnings = [];
       constructor(dir, opts = {}) {
+        if ([opts.pose, opts.parts, opts.kit].filter(Boolean).length > 1) throw new Error("3D: a scene is rigged (pose), articulated (parts) or a kit, only one");
+        if (opts.unit !== void 0 && !(opts.unit > 0)) throw new Error("3D: unit (metres per model unit) must be positive");
         this.dir = dir;
         this.k = opts.k ?? 1;
         this.pose = opts.pose;
+        this.parts = opts.kit ? opts.kit.pose : opts.parts;
+        this.kit = opts.kit;
+        this.unit = opts.unit ?? opts.kit?.unit;
       }
       add(...s2) {
         this.specs.push(...s2);
@@ -6294,6 +6307,11 @@ var init_scene3d = __esm({
         switch (s2.type) {
           case "box":
           case "slab": {
+            if (s2.type === "slab" && s2.fn) {
+              const [x0, y0, z0, x1, y1, z1] = s2.bbox ?? [0, 0, 0, 0, 0, 0];
+              scan(x0, y0, z0, x1, y1, z1, (x2, y2, z2) => s2.fn(x2, y2, z2) <= 0);
+              break;
+            }
             const x = s2.x ?? 0, y = s2.y ?? 0, z = s2.z ?? 0;
             scan(x, y, z, x + n(s2.w, "w"), y + n(s2.d, "d"), z + n(s2.h, "h"), () => true);
             break;
@@ -6355,11 +6373,11 @@ var init_scene3d = __esm({
       voxels() {
         const vox = /* @__PURE__ */ new Map();
         this.warnings = [];
-        const walk = (s2, parents, inh) => {
+        const walk2 = (s2, parents, inh) => {
           const ramp2 = this.ramp(s2.mat) ?? inh.ramp, hi = s2.hi ?? inh.hi, label4 = s2.name ?? s2.type, shade = s2.shade ?? inh.shade;
-          const part = s2.name ?? inh.part ?? s2.type;
+          const part2 = s2.name ?? inh.part ?? s2.type;
           if (s2.type === "group") {
-            (s2.children ?? []).forEach((c) => walk(c, [s2, ...parents], { ramp: ramp2, hi, shade, part: s2.name ?? inh.part }));
+            (s2.children ?? []).forEach((c) => walk2(c, [s2, ...parents], { ramp: ramp2, hi, shade, part: s2.name ?? inh.part }));
             return;
           }
           if (!ramp2) throw new Error(`3D ${label4}: needs mat`);
@@ -6371,11 +6389,11 @@ var init_scene3d = __esm({
             const kk = key(v), prev = vox.get(kk);
             if (s2.type === "slab" && !prev && !s2.add) continue;
             if (prev && s2.type !== "slab" && prev.solid !== label4 && prev.ramp[0] !== fr[0]) clash++;
-            vox.set(kk, { v, ramp: fr, solid: s2.type === "slab" && prev ? prev.solid : label4, mat: ramp2, part, shade });
+            vox.set(kk, { v, ramp: fr, solid: s2.type === "slab" && prev ? prev.solid : label4, mat: ramp2, part: part2, shade });
           }
           if (clash) this.warnings.push(`${label4} interpenetrates other solids (${clash} voxels): model surface decoration as a slab (R5)`);
         };
-        for (const s2 of this.specs) walk(s2, [], {});
+        for (const s2 of this.specs) walk2(s2, [], {});
         return vox;
       }
       lint() {
@@ -6390,7 +6408,8 @@ var init_scene3d = __esm({
         const cs = [...vox.values()];
         if (!cs.length) return m;
         const xs = cs.map((c) => c.v[0]), ys = cs.map((c) => c.v[1]);
-        const cx = (Math.min(...xs) + Math.max(...xs) + 1) / 2, cy = (Math.min(...ys) + Math.max(...ys) + 1) / 2;
+        const mn = (a) => a.reduce((m2, v) => v < m2 ? v : m2), mx = (a) => a.reduce((m2, v) => v > m2 ? v : m2);
+        const cx = (mn(xs) + mx(xs) + 1) / 2, cy = (mn(ys) + mx(ys) + 1) / 2;
         for (const { v: [x, y, z], ramp: ramp2 } of cs) {
           let [px, py] = [x + 0.5 - cx, y + 0.5 - cy];
           for (let r = 0; r < rot; r += 90) [px, py] = [-py, px];
@@ -7339,8 +7358,8 @@ var init_rigs = __esm({
         for (let i = 0; i < n; i++) bones[`seg${i}`] = i ? { parent: `seg${i - 1}`, len: seg, angle: 0 } : { len: seg, angle: -90 };
         const rear = H * prop2("rear"), A = 34;
         const clip = (state, t) => {
-          const moving = state === "walk", amp = moving ? A : state === "attack" || state === "hurt" ? A * 0.5 : A * 0.35;
-          const heading = (i) => -90 + amp * (moving ? sin(t, -i / 7 * 1.15) : sin(t, -i / 7 * 0.5) * (i / 7));
+          const moving2 = state === "walk", amp = moving2 ? A : state === "attack" || state === "hurt" ? A * 0.5 : A * 0.35;
+          const heading = (i) => -90 + amp * (moving2 ? sin(t, -i / 7 * 1.15) : sin(t, -i / 7 * 0.5) * (i / 7));
           const rel5 = {};
           for (let i = 0; i < n; i++) rel5[`seg${i}`] = heading(i) - (i ? heading(i - 1) : 0);
           let k = 1, root = [0, 0];
@@ -7352,7 +7371,7 @@ var init_rigs = __esm({
             const s2 = Math.sin(Math.PI * Math.min(1, t * 1.6));
             k = 1 - 0.5 * s2;
             root = [-H * 0.3 * s2, 0];
-          } else if (moving) k = 1 + 0.08 * sin(t);
+          } else if (moving2) k = 1 + 0.08 * sin(t);
           const up = (j) => rear * k * Math.max(0, 1 - j / 2.4) ** 1.5;
           const lift = {};
           for (let i = 0; i < n; i++) lift[`seg${i}`] = [up(i), up(i + 1)];
@@ -7604,10 +7623,10 @@ function flame(dir, o) {
     const cx = bx + Math.sin(v * 3.2 - tau) * sway * Math.max(0, v);
     const d = hw > 0 ? Math.abs(x + 0.5 - cx) / hw : 9;
     const nz = pValue(x, y + o.t * h, { w, h, cells, cellsY: cells, octaves: 2, seed }) - 0.5;
-    const S3 = 1 - d - Math.max(0, v) * 0.45 + nz * lick * (0.35 + Math.max(0, v));
-    if (S3 <= 0) continue;
+    const S4 = 1 - d - Math.max(0, v) * 0.45 + nz * lick * (0.35 + Math.max(0, v));
+    if (S4 <= 0) continue;
     const B = 1 - d * 1.15 - Math.max(0, v) * 0.75 + nz * lick * 0.25;
-    const idx = S3 < 0.14 ? n - 1 : Math.max(0, Math.min(n - 1, n - 1 - Math.floor(Math.max(0, B) * n * 1.05)));
+    const idx = S4 < 0.14 ? n - 1 : Math.max(0, Math.min(n - 1, n - 1 - Math.floor(Math.max(0, B) * n * 1.05)));
     g.set(x, y, run2[idx]);
   }
   return g;
@@ -7751,6 +7770,11 @@ function specSdf(s2, k) {
   switch (s2.type) {
     case "box":
     case "slab": {
+      if (s2.type === "slab" && s2.fn) {
+        const fn = s2.fn, clip = boxSdf(...s2.bbox ?? [0, 0, 0, 0, 0, 0]);
+        local2 = (x2, y2, z2) => Math.max(fn(x2, y2, z2), clip(x2, y2, z2));
+        break;
+      }
       const x = s2.x ?? 0, y = s2.y ?? 0, z = s2.z ?? 0;
       local2 = boxSdf(x, y, z, x + need2(s2, s2.w, "w"), y + need2(s2, s2.d, "d"), z + need2(s2, s2.h, "h"));
       break;
@@ -7824,11 +7848,11 @@ function material2(dir, m) {
 }
 function sceneField(scene) {
   const k = scene.k, solids = [];
-  const walk = (s2, parents, inh) => {
+  const walk2 = (s2, parents, inh) => {
     const mat = material2(scene.dir, s2.mat) ?? inh.mat, shade = s2.shade ?? inh.shade, label4 = s2.name ?? s2.type;
     const grain = s2.grain ?? inh.grain, rough = s2.rough ?? inh.rough, metal = s2.metal ?? inh.metal, bone = s2.bone ?? inh.bone;
     if (s2.type === "group") {
-      (s2.children ?? []).forEach((c) => walk(c, [s2, ...parents], { mat, shade, part: s2.name ?? inh.part, grain, rough, metal, bone }));
+      (s2.children ?? []).forEach((c) => walk2(c, [s2, ...parents], { mat, shade, part: s2.name ?? inh.part, grain, rough, metal, bone }));
       return;
     }
     if (!mat) throw new Error(`3D ${label4}: needs mat`);
@@ -7840,7 +7864,7 @@ function sceneField(scene) {
     } : own;
     solids.push({ name: label4, sdf: sdf2, geometry: s2.type !== "slab" || s2.add === true, slab: s2.type === "slab", ramp: mat.ramp, role: mat.role, part: s2.name ?? inh.part ?? s2.type, shade, grain, rough, metal, ...bone !== void 0 && { bone } });
   };
-  for (const s2 of scene.specs) walk(s2, [], {});
+  for (const s2 of scene.specs) walk2(s2, [], {});
   const geo = solids.filter((s2) => s2.geometry);
   const sdf = (x, y, z) => {
     let d = Infinity;
@@ -8224,19 +8248,19 @@ function bakeTextures(mesh3, width, height, field, dir, o = {}) {
   };
   const { positions: P2, normals: N3, tangents: T2, uvs: U, indices: I } = mesh3;
   for (let t = 0; t < I.length / 3; t++) {
-    const [a, b, c] = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]], uv = (v) => [U[v * 2] * width, U[v * 2 + 1] * height];
+    const [a, b, c] = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]], uv = (v) => [U[v * 2] * width, U[v * 2 + 1] * height], F = o.fieldOf ? o.fieldOf(t) : field;
     texelsIn(uv(a), uv(b), uv(c), (x, y, wa, wb, wc) => {
       const at4 = (A, n2, k) => A[a * n2 + k] * wa + A[b * n2 + k] * wb + A[c * n2 + k] * wc;
       let p2 = [at4(P2, 3, 0), at4(P2, 3, 1), at4(P2, 3, 2)];
       const vn = [at4(N3, 3, 0), at4(N3, 3, 1), at4(N3, 3, 2)];
-      let n = field.normal(p2[0], p2[1], p2[2], vn);
+      let n = F.normal(p2[0], p2[1], p2[2], vn);
       for (let it = 0; it < 2; it++) {
-        const d = field.sdf(p2[0], p2[1], p2[2]);
+        const d = F.sdf(p2[0], p2[1], p2[2]);
         if (!Number.isFinite(d) || Math.abs(d) > 2) break;
         p2 = [p2[0] - n[0] * d, p2[1] - n[1] * d, p2[2] - n[2] * d];
-        n = field.normal(p2[0], p2[1], p2[2], n);
+        n = F.normal(p2[0], p2[1], p2[2], n);
       }
-      const s2 = field.paint(p2, n), ramp2 = s2.ramp, mid = ramp2.length >> 1;
+      const s2 = F.paint(p2, n), ramp2 = s2.ramp, mid = ramp2.length >> 1;
       let step = mid;
       if (look === "baked") {
         const lv = bandIndices(ramp2.length, dir.shading.bands), nl = lv.length, dl = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];
@@ -8329,7 +8353,7 @@ function buildMesh(scene, o = {}) {
   const [x0, y0, z0, x1, y1, z1] = field.bounds, pad = 1 / scene.k;
   const normal = (x, y, z) => field.normal(x, y, z);
   const c = contourBudget(field.sdf, normal, [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budget);
-  const P2 = c.positions, I = c.indices, tris = I.length / 3, part = new Uint16Array(tris), smooth4 = new Uint8Array(tris), parts = [], pi = /* @__PURE__ */ new Map();
+  const P2 = c.positions, I = c.indices, tris = I.length / 3, part2 = new Uint16Array(tris), smooth4 = new Uint8Array(tris), parts = [], pi = /* @__PURE__ */ new Map();
   for (let t = 0; t < tris; t++) {
     const v = [0, 1, 2].map((k) => I[t * 3 + k]), ctr = [0, 1, 2].map((a) => (P2[v[0] * 3 + a] + P2[v[1] * 3 + a] + P2[v[2] * 3 + a]) / 3);
     const s2 = field.paint(ctr, field.normal(...ctr));
@@ -8337,10 +8361,10 @@ function buildMesh(scene, o = {}) {
       pi.set(s2.part, parts.length);
       parts.push(s2.part);
     }
-    part[t] = pi.get(s2.part);
+    part2[t] = pi.get(s2.part);
     smooth4[t] = mode === "smooth" ? 1 : mode === "faceted" ? 0 : (s2.shade ?? o.shade ?? "flat") === "toon" ? 1 : 0;
   }
-  const uv = layoutUvs({ positions: P2, indices: I, part, parts, smooth: smooth4, normal: (p2) => field.normal(p2[0], p2[1], p2[2]) }, texels);
+  const uv = layoutUvs({ positions: P2, indices: I, part: part2, parts, smooth: smooth4, normal: (p2) => field.normal(p2[0], p2[1], p2[2]) }, texels);
   const textures = bakeTextures(uv.mesh, uv.width, uv.height, field, scene.dir, { look, seed: o.seed });
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P2.length; i += 3) for (let a = 0; a < 3; a++) {
@@ -8378,7 +8402,9 @@ var init_build = __esm({
       weapon: 1500,
       tile: 500,
       tileset: 500,
-      texture: 500
+      texture: 500,
+      // a kit (A4d) is a dozen pieces or more in one model
+      kit: 8e3
     };
     meshBudget = (kind) => kind && MESH_BUDGETS[kind] || 2e3;
   }
@@ -8548,9 +8574,9 @@ function meshChecks(m, o) {
     const h = (hi2 - lo2) * o.metresPerUnit, off2 = Math.abs(h - o.height) / o.height, limit = o.heightTolerance ?? 0.2;
     out.push({ id: "mesh-scale", status: off2 <= limit ? "pass" : "flag", detail: `${f2(h)} m tall, the brief says ${o.height} m (${Math.round(off2 * 100)} % off; ${Math.round(limit * 100)} % allowed)` });
   } else out.push({ id: "mesh-scale", status: "skip", detail: "the brief gives no height" });
-  let outside = 0;
-  for (const u of U) if (!(u >= 0 && u <= 1)) outside++;
-  out.push({ id: "uv-bounds", status: outside ? "fail" : "pass", detail: outside ? `${outside} UV coordinates outside 0\u20131` : "every UV inside 0\u20131" });
+  let outside2 = 0;
+  for (const u of U) if (!(u >= 0 && u <= 1)) outside2++;
+  out.push({ id: "uv-bounds", status: outside2 ? "fail" : "pass", detail: outside2 ? `${outside2} UV coordinates outside 0\u20131` : "every UV inside 0\u20131" });
   const [W4, H] = o.atlas, hit = new Uint8Array(W4 * H);
   let twice = 0, lo = Infinity, hi = 0;
   for (let t = 0; t < tris; t++) {
@@ -9209,6 +9235,361 @@ var init_rigged = __esm({
   }
 });
 
+// ../artgen-scene/src/t2/rigid.ts
+function specXform(s2) {
+  if (!s2.translate && !s2.rotate && !s2.mirror) return IDENTITY3;
+  const [ox, oy] = s2.origin ?? [0, 0, 0];
+  let m = IDENTITY3;
+  if (s2.mirror === "x") m = { R: [-1, 0, 0, 0, 1, 0, 0, 0, 1], t: [2 * ox, 0, 0] };
+  else if (s2.mirror === "y") m = { R: [1, 0, 0, 0, -1, 0, 0, 0, 1], t: [0, 2 * oy, 0] };
+  const quarter2 = { R: [0, -1, 0, 1, 0, 0, 0, 0, 1], t: [ox + oy, oy - ox, 0] };
+  for (let r = 0; r < ((s2.rotate ?? 0) % 360 + 360) % 360 / 90; r++) m = composeRigid(quarter2, m);
+  if (s2.translate) m = composeRigid({ R: IDENTITY3.R, t: s2.translate }, m);
+  return m;
+}
+function specBounds(s2, k = 1) {
+  let b;
+  switch (s2.type) {
+    case "box":
+    case "slab": {
+      if (s2.fn && s2.bbox) {
+        b = [...s2.bbox];
+        break;
+      }
+      const x = s2.x ?? 0, y = s2.y ?? 0, z = s2.z ?? 0;
+      b = boxOf([[x, y, z], [x + (s2.w ?? 0), y + (s2.d ?? 0), z + (s2.h ?? 0)]]);
+      break;
+    }
+    case "ellipsoid": {
+      const rx = s2.rx ?? 0, ry = s2.ry ?? rx, rz = s2.rz ?? rx, cx = s2.cx ?? 0, cy = s2.cy ?? 0, cz = s2.cz ?? 0;
+      b = [cx - rx, cy - ry, cz - rz, cx + rx, cy + ry, cz + rz];
+      break;
+    }
+    case "capsule": {
+      const a = s2.a ?? [0, 0, 0], e = s2.b ?? a, r = s2.r ?? 0, q = boxOf([a, e]);
+      b = [q[0] - r, q[1] - r, q[2] - r, q[3] + r, q[4] + r, q[5] + r];
+      break;
+    }
+    case "sdf":
+      b = [...s2.bbox ?? [0, 0, 0, 0, 0, 0]];
+      break;
+    case "cells": {
+      const q = boxOf((s2.cells ?? []).flatMap((c) => [c, [c[0] + 1, c[1] + 1, c[2] + 1]]));
+      b = q.map((v) => v / k);
+      break;
+    }
+    case "subtract":
+      b = s2.shapes?.[0] ? specBounds(s2.shapes[0], k) : [0, 0, 0, 0, 0, 0];
+      break;
+    default: {
+      const kids = (s2.children ?? s2.shapes ?? []).map((c) => specBounds(c, k));
+      b = kids.length ? boxOf(kids.flatMap((c) => [[c[0], c[1], c[2]], [c[3], c[4], c[5]]])) : [0, 0, 0, 0, 0, 0];
+      if (s2.type === "intersect" && kids.length) for (const c of kids) for (let a = 0; a < 3; a++) {
+        b[a] = Math.max(b[a], c[a]);
+        b[a + 3] = Math.min(b[a + 3], c[a + 3]);
+      }
+    }
+  }
+  return moveBox(specXform(s2), b);
+}
+function leaf(s2, m, k) {
+  const own = specSdf(s2, k), inv = invertRigid(m), b = moveBox(m, specBounds(s2, k)), pad = 0.5 / k;
+  const { type, x, y, z, w, d, h, cx, cy, cz, rx, ry, rz, a, b: _b2, r, fn: _fn, bbox: _bbox, shapes, children, cells, ...keep } = strip(s2);
+  return {
+    ...keep,
+    type: s2.type === "slab" ? "slab" : "sdf",
+    fn: (px, py, pz) => {
+      const q = applyRigid(inv, [px, py, pz]);
+      return own(q[0], q[1], q[2]);
+    },
+    bbox: [b[0] - pad, b[1] - pad, b[2] - pad, b[3] + pad, b[4] + pad, b[5] + pad]
+  };
+}
+function walk(s2, A, matrixOf, bone, k) {
+  const own = s2.bone ?? bone;
+  if (s2.type === "group") {
+    const inner = composeRigid(A, specXform(s2)), kids = s2.children ?? [], moved = kids.map((c) => walk(c, inner, matrixOf, own, k));
+    return moved.every((c, i) => c === kids[i]) ? s2 : { ...s2, children: moved };
+  }
+  const M = matrixOf(own);
+  if (isIdentity(M)) return s2;
+  const L2 = isIdentity(A) ? M : composeRigid(invertRigid(A), composeRigid(M, A));
+  return isIdentity(L2) ? s2 : leaf(s2, L2, k);
+}
+function rigidSpec(spec, m, k = 1) {
+  if (isIdentity(m)) return spec;
+  return walk(spec, IDENTITY3, () => m, void 0, k);
+}
+function moveSpec(spec, pose, k = 1) {
+  if (pose.bind) return spec;
+  const root = pose.parts.joints.find((j) => j.parent === void 0)?.name;
+  return walk(spec, IDENTITY3, (b) => b === void 0 || b === root ? IDENTITY3 : pose.matrix(b), void 0, k);
+}
+var corners, boxOf, moveBox, strip;
+var init_rigid = __esm({
+  "../artgen-scene/src/t2/rigid.ts"() {
+    "use strict";
+    init_parts3d();
+    init_field();
+    corners = (b) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [b[i & 1 ? 3 : 0], b[i & 2 ? 4 : 1], b[i & 4 ? 5 : 2]]);
+    boxOf = (ps) => {
+      const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (const p2 of ps) for (let a = 0; a < 3; a++) {
+        b[a] = Math.min(b[a], p2[a]);
+        b[a + 3] = Math.max(b[a + 3], p2[a]);
+      }
+      return b;
+    };
+    moveBox = (m, b) => isIdentity(m) ? b : boxOf(corners(b).map((p2) => applyRigid(m, p2)));
+    strip = ({ translate: translate2, rotate: rotate3, mirror, origin: origin2, ...rest }) => rest;
+  }
+});
+
+// ../artgen-scene/src/anim/parts3d.ts
+function axisAngle(axis, deg) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s2 = Math.sin(a), C3 = 1 - c, [x, y, z] = axis;
+  return [c + x * x * C3, x * y * C3 - z * s2, x * z * C3 + y * s2, y * x * C3 + z * s2, c + y * y * C3, y * z * C3 - x * s2, z * x * C3 - y * s2, z * y * C3 + x * s2, c + z * z * C3];
+}
+function composeRigid(a, b) {
+  const R3 = new Array(9).fill(0);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) R3[i * 3 + j] += a.R[i * 3 + k] * b.R[k * 3 + j];
+  return { R: R3, t: applyRigid(a, b.t) };
+}
+function invertRigid(m) {
+  const R3 = [m.R[0], m.R[3], m.R[6], m.R[1], m.R[4], m.R[7], m.R[2], m.R[5], m.R[8]];
+  const t = applyRigid({ R: R3, t: [0, 0, 0] }, m.t);
+  return { R: R3, t: [-t[0], -t[1], -t[2]] };
+}
+function jointMove(j, v) {
+  if (j.kind === "fixed" || v === 0) return IDENTITY3;
+  const ax = unit4(j.axis ?? DEFAULT_AXIS[j.kind]);
+  if (j.kind === "slide") return { R: IDENTITY3.R, t: [ax[0] * v, ax[1] * v, ax[2] * v] };
+  const R3 = axisAngle(ax, v), p2 = j.pivot, rp = applyRigid({ R: R3, t: [0, 0, 0] }, p2);
+  return { R: R3, t: [p2[0] - rp[0], p2[1] - rp[1], p2[2] - rp[2]] };
+}
+function treeOf(joints) {
+  const problems = [], by = /* @__PURE__ */ new Map();
+  for (const j of joints) {
+    if (by.has(j.name)) problems.push(`two joints are named ${j.name}`);
+    by.set(j.name, j);
+  }
+  const roots = joints.filter((j) => j.parent === void 0);
+  if (roots.length !== 1) problems.push(roots.length ? `${roots.length} roots (${roots.map((r) => r.name).join(", ")}): one part must be the root, the rest under it` : "no root: one part must have no parent");
+  for (const j of joints) if (j.parent !== void 0 && !by.has(j.parent)) problems.push(`${j.name} names a missing parent ${j.parent}`);
+  const order = [], placed = /* @__PURE__ */ new Set();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const j of joints) if (!placed.has(j.name) && (j.parent === void 0 || placed.has(j.parent))) {
+      order.push(j);
+      placed.add(j.name);
+      grew = true;
+    }
+  }
+  const stuck = joints.filter((j) => !placed.has(j.name));
+  const cycle = stuck.filter((j) => j.parent !== void 0 && by.has(j.parent));
+  if (cycle.length) problems.push(`a cycle: ${cycle.map((j) => `${j.name} \u2192 ${j.parent}`).join(", ")}`);
+  return { order: [...order, ...stuck], problems };
+}
+function parts3d(joints, o = {}) {
+  for (const j of joints) {
+    if (typeof j.name !== "string" || !j.name || /[\s.:/[\]]/.test(j.name)) throw new Error(`rigs.parts3d ${JSON.stringify(j.name)}: a joint name may not be empty or hold spaces or . : / [ ] (glTF loaders rename such nodes); use - or _`);
+    if (!JOINT_KINDS.includes(j.kind)) throw new Error(`rigs.parts3d ${j.name}: kind must be one of ${JOINT_KINDS.join(", ")}`);
+    if (!(Array.isArray(j.pivot) && j.pivot.length === 3 && j.pivot.every(Number.isFinite))) throw new Error(`rigs.parts3d ${j.name}: pivot must be [x, y, z] in model units`);
+    if (j.kind !== "fixed" && j.kind !== "yaw" && j.kind !== "spin" && !j.limits) throw new Error(`rigs.parts3d ${j.name}: a ${j.kind} joint needs limits [min, max] (${j.kind === "slide" ? "model units" : "degrees"}); only yaw and spin may be unlimited`);
+    if (j.kind === "spin" && !(typeof j.radius === "number" && j.radius > 0)) throw new Error(`rigs.parts3d ${j.name}: a spin joint needs its radius (model units), so a game can turn it from ground speed`);
+    if (j.axis) unit4(j.axis);
+  }
+  const { order, problems } = treeOf(joints), by = new Map(order.map((j) => [j.name, j])), clips2 = o.clips ?? {};
+  const self = {
+    joints: order,
+    problems,
+    clips: Object.keys(clips2),
+    pose(state, t, ov = {}) {
+      const values = {}, raw = { ...clips2[state]?.(t) ?? {}, ...ov.values ?? {} };
+      for (const k of Object.keys(raw)) if (!by.has(k)) throw new Error(`rigs.parts3d: ${state} moves ${k}, which is not a joint (${order.map((j) => j.name).join(", ")})`);
+      for (const j of order) values[j.name] = clampJoint(j, raw[j.name] ?? 0);
+      const mats = /* @__PURE__ */ new Map();
+      const matrix = (name, seen = []) => {
+        const hit = mats.get(name);
+        if (hit) return hit;
+        const j = by.get(name);
+        if (!j) throw new Error(`rigs.parts3d: no part ${name} (${order.map((x) => x.name).join(", ")})`);
+        const up = j.parent !== void 0 && by.has(j.parent) && !seen.includes(j.parent) ? matrix(j.parent, [...seen, name]) : IDENTITY3;
+        const m = composeRigid(up, jointMove(j, values[name]));
+        mats.set(name, m);
+        return m;
+      };
+      const pose = {
+        parts: self,
+        state,
+        t,
+        values,
+        matrix: (n) => matrix(n),
+        place: (n, p2) => applyRigid(matrix(n), p2),
+        move: (spec, k) => moveSpec(spec, pose, k),
+        bind: order.every((j) => values[j.name] === 0)
+      };
+      return pose;
+    },
+    bind: () => self.pose("bind", 0, { values: {} })
+  };
+  return self;
+}
+var JOINT_KINDS, DEFAULT_AXIS, IDENTITY3, applyRigid, isIdentity, unit4, clampJoint;
+var init_parts3d = __esm({
+  "../artgen-scene/src/anim/parts3d.ts"() {
+    "use strict";
+    init_rigid();
+    JOINT_KINDS = ["fixed", "yaw", "pitch", "roll", "spin", "hinge", "slide"];
+    DEFAULT_AXIS = { fixed: [0, 0, 1], yaw: [0, 0, 1], pitch: [1, 0, 0], roll: [0, 1, 0], spin: [1, 0, 0], hinge: [0, 0, 1], slide: [0, 0, 1] };
+    IDENTITY3 = { R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
+    applyRigid = (m, p2) => [
+      m.R[0] * p2[0] + m.R[1] * p2[1] + m.R[2] * p2[2] + m.t[0],
+      m.R[3] * p2[0] + m.R[4] * p2[1] + m.R[5] * p2[2] + m.t[1],
+      m.R[6] * p2[0] + m.R[7] * p2[1] + m.R[8] * p2[2] + m.t[2]
+    ];
+    isIdentity = (m, eps = 1e-12) => m.R.every((v, i) => Math.abs(v - IDENTITY3.R[i]) <= eps) && m.t.every((v) => Math.abs(v) <= eps);
+    unit4 = (v) => {
+      const l = Math.hypot(v[0], v[1], v[2]);
+      if (!(l > 1e-12)) throw new Error("rigs.parts3d: an axis must not be zero");
+      return [v[0] / l, v[1] / l, v[2] / l];
+    };
+    clampJoint = (j, v) => j.kind === "fixed" ? 0 : j.limits ? Math.max(Math.min(j.limits[0], j.limits[1]), Math.min(Math.max(j.limits[0], j.limits[1]), v)) : v;
+  }
+});
+
+// ../artgen-scene/src/anim/kit3d.ts
+function kitPieceNames(b) {
+  return b.pieces.flatMap((kind) => Array.from({ length: Math.max(1, b.variants?.[kind] ?? 1) }, (_, i) => ({ name: i ? `${kind}_${i + 1}` : kind, kind, variant: i + 1 })));
+}
+function kitLayout(dims, unit5, pieces2, o = {}) {
+  if (!(unit5 > 0)) throw new Error("kit: metres per model unit must be positive");
+  const joints = [{ name: KIT_ROOT, pivot: [0, 0, 0], kind: "fixed" }];
+  for (const p2 of pieces2) {
+    joints.push({ name: p2.name, parent: KIT_ROOT, pivot: p2.origin, kind: "fixed" });
+    for (const l of p2.leaves) joints.push({ ...l, parent: p2.name });
+  }
+  const articulation = parts3d(joints, o);
+  return { dims, unit: unit5, pieces: pieces2, articulation, pose: articulation.bind() };
+}
+function kitFromBrief(b, o) {
+  const kb = b ?? KIT_DEFAULT, issue = kitCellIssue(kb.cell, o.unit, o.k);
+  if (issue) throw new Error(issue);
+  const pieces2 = kitPieceNames(kb).map((p2, i) => ({ ...p2, origin: o.origin(p2, i), leaves: o.leaves?.(p2) ?? [] }));
+  return kitLayout({ cell: kb.cell, height: kb.height, wall: kb.wall, floor: kb.floor }, o.unit, pieces2, { clips: o.clips });
+}
+function kitVoxelFix(cellUnits, k) {
+  for (let kk = Math.max(1, Math.ceil(k)); kk <= 64; kk++) if (Math.abs(cellUnits * kk - Math.round(cellUnits * kk)) < 1e-6) return kk;
+  return void 0;
+}
+function kitCellIssue(cell3, unit5, k) {
+  const units = cell3 / unit5, voxels = units * k;
+  if (Math.abs(voxels - Math.round(voxels)) < 1e-6) return void 0;
+  const m = (v) => Math.round(v / k * unit5 * 1e4) / 1e4, cells = [.../* @__PURE__ */ new Set([m(Math.floor(voxels)), m(Math.ceil(voxels))])], kk = kitVoxelFix(units, k);
+  return `kit: a cell of ${cell3} m is ${Math.round(voxels * 1e3) / 1e3} voxels at k = ${k} (${unit5} m a model unit), not a whole number: use a cell of ${cells.join(" m or ")} m${kk ? `, or k = ${kk}` : ""}`;
+}
+var KIT_PIECES, KIT_ORIGINS, KIT_DEFAULT, KIT_ROOT;
+var init_kit3d = __esm({
+  "../artgen-scene/src/anim/kit3d.ts"() {
+    "use strict";
+    init_parts3d();
+    KIT_PIECES = ["floor", "ceiling", "wall", "post", "doorway", "door", "doorway-double", "door-double", "arch", "portcullis", "stairs-down", "stairs-up"];
+    KIT_ORIGINS = {
+      floor: "cell centre, top of the floor at y = 0",
+      ceiling: "cell centre at y = 0 (as floor); the slab hangs with its underside at y = height, facing down",
+      wall: "edge midpoint at y = 0, spanning x across the cell, thickness centred on z = 0, room side +z",
+      post: "grid corner at y = 0",
+      doorway: "as wall, with an opening",
+      door: "as wall; the leaf turns on a hinge at the opening's edge",
+      "doorway-double": "as wall, with a double opening",
+      "door-double": "as wall; two leaves on hinges at the opening's edges",
+      arch: "as wall, with an opening and no door",
+      portcullis: "as doorway; the gate slides up",
+      "stairs-down": "as floor, descending one storey toward -z",
+      "stairs-up": "as floor, rising one storey toward -z"
+    };
+    KIT_DEFAULT = {
+      cell: 2,
+      height: 3,
+      wall: 0.4,
+      floor: 0.2,
+      pieces: ["floor", "wall", "post", "doorway", "door", "doorway-double", "door-double", "arch", "stairs-down", "ceiling"]
+    };
+    KIT_ROOT = "kit";
+  }
+});
+
+// ../artgen-scene/src/mesh/kit.ts
+function section(f, origin2, axis, end, half, span, step, inset) {
+  const out = [], [u0, u1, v0, v1] = span;
+  for (let v = v0; v <= v1 + 1e-9; v += step) for (let u = u0; u <= u1 + 1e-9; u += step) {
+    const along2 = end * (half - inset);
+    const p2 = axis === "x" ? [origin2[0] + along2, origin2[1] + u, origin2[2] + v] : [origin2[0] + u, origin2[1] + along2, origin2[2] + v];
+    const d = f.sdf(p2[0], p2[1], p2[2]);
+    out.push({ d, ramp: d <= 0 ? f.paint(p2, f.normal(p2[0], p2[1], p2[2])).ramp.join(",") : void 0 });
+  }
+  return out;
+}
+function kitChecks(m, kit2, o = {}) {
+  const out = [], lod0 = m.lods[0], voxel2 = 1 / m.k, unit5 = kit2.unit;
+  const want2 = kitPieceNames(o.brief ?? { pieces: [...new Set(kit2.pieces.map((p2) => p2.kind))], variants: Object.fromEntries(kit2.pieces.filter((p2) => p2.variant > 1).map((p2) => [p2.kind, p2.variant])) });
+  const tris = /* @__PURE__ */ new Map();
+  for (const ji of lod0.joint) tris.set(m.joints[ji], (tris.get(m.joints[ji]) ?? 0) + 1);
+  const count = (p2) => (tris.get(p2.name) ?? 0) + p2.leaves.reduce((s2, l) => s2 + (tris.get(l.name) ?? 0), 0);
+  const missing = want2.filter((w) => {
+    const p2 = kit2.pieces.find((x) => x.name === w.name);
+    return !p2 || !count(p2);
+  }).map((w) => w.name);
+  out.push({ id: "kit-pieces", status: missing.length ? "fail" : "pass", detail: missing.length ? `pieces missing or empty: ${missing.join(", ")}` : `${kit2.pieces.length} pieces: ${kit2.pieces.map((p2) => p2.name).join(", ")}` });
+  out.push({ id: "kit-look", status: o.look === "baked" ? "fail" : "pass", detail: o.look === "baked" ? "a kit must be pbr: a baked look keeps the light of the side the piece was built facing" : `look ${o.look ?? "pbr"}` });
+  const cellIssue = kitCellIssue(kit2.dims.cell, unit5, m.k);
+  out.push({ id: "kit-cell", status: cellIssue ? "fail" : "pass", detail: cellIssue ?? `a cell is ${Math.round(kit2.dims.cell / unit5 * m.k)} voxels` });
+  const half = kit2.dims.cell / unit5 / 2, H = kit2.dims.height / unit5, T2 = Math.max(kit2.dims.wall, kit2.dims.floor) / unit5, step = voxel2 / 2, inset = voxel2 / 4;
+  const fails2 = [], flags2 = [];
+  let pairs2 = 0;
+  for (const [a, bs, axis] of JOINS) for (const pa of kit2.pieces.filter((p2) => p2.kind === a)) for (const pb of kit2.pieces.filter((p2) => bs.includes(p2.kind))) {
+    const fa = m.geometry.get(pa.name)?.field, fb = m.geometry.get(pb.name)?.field;
+    if (!fa || !fb) continue;
+    pairs2++;
+    const span = a === "wall" ? [-T2, T2, -voxel2, H + voxel2] : [-half - voxel2, half + voxel2, -T2 - voxel2, voxel2];
+    const [ea, eb] = axis === "y" ? [-1, 1] : [1, -1];
+    const sa = section(fa, pa.origin, axis, ea, half, span, step, inset), sb = section(fb, pb.origin, axis, eb, half, span, step, inset);
+    let worst = 0, solid = 0, differ = 0;
+    sa.forEach((x, i) => {
+      const y = sb[i];
+      if (x.d <= 0 !== y.d <= 0) worst = Math.max(worst, Math.abs(x.d) + Math.abs(y.d));
+      if (x.d <= 0 && y.d <= 0) {
+        solid++;
+        if (x.ramp !== y.ramp) differ++;
+      }
+    });
+    const name = `${pa.name}|${pb.name}${axis === "y" ? " (depth)" : ""}`;
+    if (worst > voxel2 / 2) fails2.push(`${name}: outlines differ by ${Math.round(worst / voxel2 * 10) / 10} voxels`);
+    else if (solid && differ / solid > 0.1) flags2.push(`${name}: the material differs on ${pct(differ / solid)} of the seam`);
+  }
+  out.push({
+    id: "kit-seams",
+    status: fails2.length ? "fail" : flags2.length ? "flag" : pairs2 ? "pass" : "skip",
+    detail: fails2.length ? fails2.join("; ") : flags2.length ? flags2.join("; ") : pairs2 ? `${pairs2} joining pairs meet within half a voxel` : "no joining pieces"
+  });
+  return out;
+}
+var JOINS, pct;
+var init_kit = __esm({
+  "../artgen-scene/src/mesh/kit.ts"() {
+    "use strict";
+    init_kit3d();
+    init_kit3d();
+    JOINS = [
+      ["wall", ["wall", "doorway", "doorway-double", "arch", "portcullis"], "x"],
+      ["floor", ["floor"], "x"],
+      ["floor", ["floor", "stairs-down", "stairs-up"], "y"]
+    ];
+    pct = (n) => `${Math.round(n * 100)} %`;
+  }
+});
+
 // ../artgen-scene/src/mesh/voxelize.ts
 function triBoxOverlap(c, h, a, b, d) {
   const v0 = sub5(a, c), v1 = sub5(b, c), v2 = sub5(d, c), e = [sub5(v1, v0), sub5(v2, v1), sub5(v0, v2)];
@@ -9278,16 +9659,16 @@ function voxelizeTriangles(m, o) {
       }
     }
   }
-  const outside = new Uint8Array(X * Y * Z), stack = [0];
-  outside[0] = 1;
+  const outside2 = new Uint8Array(X * Y * Z), stack = [0];
+  outside2[0] = 1;
   while (stack.length) {
     const i = stack.pop(), x = i % X, y = Math.floor(i / X) % Y, z = Math.floor(i / (X * Y));
     for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
       const a = x + dx, b = y + dy, c = z + dz;
       if (a < 0 || b < 0 || c < 0 || a >= X || b >= Y || c >= Z) continue;
       const j = (c * Y + b) * X + a;
-      if (outside[j] || surf[j] >= 0) continue;
-      outside[j] = 1;
+      if (outside2[j] || surf[j] >= 0) continue;
+      outside2[j] = 1;
       stack.push(j);
     }
   }
@@ -9302,7 +9683,7 @@ function voxelizeTriangles(m, o) {
       const a = x + dx, b = y + dy, c = z + dz;
       if (a < 0 || b < 0 || c < 0 || a >= X || b >= Y || c >= Z) continue;
       const j = (c * Y + b) * X + a;
-      if (outside[j] || rgb[j]) continue;
+      if (outside2[j] || rgb[j]) continue;
       rgb[j] = rgb[i];
       queue.push(j);
     }
@@ -9310,7 +9691,7 @@ function voxelizeTriangles(m, o) {
   const cells = [];
   for (let z = 0; z < size2[2]; z++) for (let y = 0; y < size2[1]; y++) for (let x = 0; x < size2[0]; x++) {
     const i = idx(x, y, z);
-    if (!outside[i] && rgb[i]) cells.push({ v: [x, y, z], rgb: rgb[i].map(Math.round) });
+    if (!outside2[i] && rgb[i]) cells.push({ v: [x, y, z], rgb: rgb[i].map(Math.round) });
   }
   return { size: size2, cells, metresPerVoxel: 1 / s2 };
 }
@@ -9356,6 +9737,8 @@ var init_src2 = __esm({
     init_build();
     init_skin();
     init_rigged();
+    init_kit3d();
+    init_kit();
     init_gltf2();
     init_checks();
     init_view();
@@ -9407,13 +9790,13 @@ function versionOfFile(stem, file) {
 }
 function diffJson(a, b) {
   const out = [];
-  const walk = (x, y, path) => {
+  const walk2 = (x, y, path) => {
     if (isObj2(x) && isObj2(y)) {
       for (const k of /* @__PURE__ */ new Set([...Object.keys(x), ...Object.keys(y)])) {
         const p2 = path ? `${path}.${k}` : k;
         if (!(k in y)) out.push({ path: p2, op: "removed", from: x[k] });
         else if (!(k in x)) out.push({ path: p2, op: "added", to: y[k] });
-        else walk(x[k], y[k], p2);
+        else walk2(x[k], y[k], p2);
       }
     } else if (Array.isArray(x) && Array.isArray(y)) {
       if (byId(x, y)) {
@@ -9422,17 +9805,17 @@ function diffJson(a, b) {
           const p2 = `${path}[id=${id2}]`;
           if (!iy.has(id2)) out.push({ path: p2, op: "removed", from: ix.get(id2) });
           else if (!ix.has(id2)) out.push({ path: p2, op: "added", to: iy.get(id2) });
-          else walk(ix.get(id2), iy.get(id2), p2);
+          else walk2(ix.get(id2), iy.get(id2), p2);
         }
       } else for (let i = 0; i < Math.max(x.length, y.length); i++) {
         const p2 = `${path}[${i}]`;
         if (i >= y.length) out.push({ path: p2, op: "removed", from: x[i] });
         else if (i >= x.length) out.push({ path: p2, op: "added", to: y[i] });
-        else walk(x[i], y[i], p2);
+        else walk2(x[i], y[i], p2);
       }
     } else if (JSON.stringify(x) !== JSON.stringify(y)) out.push({ path, op: "changed", from: x, to: y });
   };
-  walk(a, b, "");
+  walk2(a, b, "");
   return out.sort((p2, q) => p2.path < q.path ? -1 : p2.path > q.path ? 1 : 0);
 }
 function diffLines(changes, max2 = 60) {
@@ -10250,7 +10633,7 @@ var init_pool = __esm({
 });
 
 // ../artgen-workflow/src/recipes.ts
-var RECIPE_BUNDLE_FORMAT, num2, int, str, arr, obj, map, hex16, bounds, clips, paramSpec, entry, RECIPES_SCHEMA;
+var RECIPE_BUNDLE_FORMAT, num2, int, str, arr, obj, map, hex16, bounds, clips, paramSpec, v3, part, kit, entry, RECIPES_SCHEMA;
 var init_recipes = __esm({
   "../artgen-workflow/src/recipes.ts"() {
     "use strict";
@@ -10273,6 +10656,29 @@ var init_recipes = __esm({
         obj("a ramp name from a list: a palette swap", { type: { const: "swap", description: "" }, options: arr("ramp names", { type: "string" }, { minItems: 1 }), default: str("variant 0's ramp (default the first)") }, ["type", "options"])
       ]
     };
+    v3 = (d) => arr(d, { type: "number" }, { minItems: 3, maxItems: 3 });
+    part = obj("a joint, in glTF's frame", {
+      name: str("the joint's node name"),
+      parent: { anyOf: [str("the parent joint"), { type: "null" }], description: "the parent joint, null for the root" },
+      kind: { enum: ["fixed", "yaw", "pitch", "roll", "spin", "hinge", "slide"], description: "how the game may move it" },
+      axis: v3("the axis a positive value turns about (right-handed) or slides along"),
+      limits: { anyOf: [arr("degrees (metres for slide)", { type: "number" }, { minItems: 2, maxItems: 2 }), { type: "null" }], description: "null when unlimited" },
+      radius: { anyOf: [num2("a wheel's radius in metres"), { type: "null" }], description: "spin joints only" },
+      pivot: v3("metres from the model's (or the piece's) origin")
+    }, ["name", "parent", "kind", "axis", "limits", "radius", "pivot"]);
+    kit = obj("a kit's dimensions and pieces (A4d), so a level builder can plan a level without generating", {
+      cell: num2("metres a grid cell", { minimum: 0 }),
+      height: num2("a wall's height, metres", { minimum: 0 }),
+      wall: num2("a wall's thickness, metres", { minimum: 0 }),
+      floor: num2("the floor slab's thickness, metres", { minimum: 0 }),
+      pieces: arr("every piece, a root node of the kit's .glb", obj("a piece", {
+        name: str("the node name: wall, wall_2, door, \u2026"),
+        kind: { enum: ["floor", "ceiling", "wall", "post", "doorway", "door", "doorway-double", "door-double", "arch", "portcullis", "stairs-down", "stairs-up"], description: "from the fixed list" },
+        variant: int("1 for the first version", { minimum: 1 }),
+        origin: str("where the piece's origin sits"),
+        leaves: arr("a door's leaves, a portcullis's gate: joints under the piece", part)
+      }, ["name", "kind", "variant", "origin", "leaves"]))
+    }, ["cell", "height", "wall", "floor", "pieces"]);
     entry = obj("one recipe: an asset's module, its brief and what a game can know without generating it", {
       id: str("the brief id", { pattern: "^[a-z][a-z0-9_-]*$" }),
       kind: str("the asset kind (character, creature, prop, tile, \u2026)"),
@@ -10295,8 +10701,10 @@ var init_recipes = __esm({
         height: num2("metres from the ground", { minimum: 0 }),
         bounds,
         clips,
-        lods: arr("each level of detail's switch distance in metres (one level, at 0, for a static model)", { type: "number", minimum: 0 }, { minItems: 1 })
-      }, ["height", "bounds", "clips", "lods"])
+        lods: arr("each level of detail's switch distance in metres (one level, at 0, for a static model)", { type: "number", minimum: 0 }, { minItems: 1 }),
+        parts: arr("an articulated model's joints, parents first (A4a)", part)
+      }, ["height", "bounds", "clips", "lods"]),
+      kit
     }, ["id", "kind", "brief", "module", "version", "sourceHash", "status", "can", "params"]);
     RECIPES_SCHEMA = {
       $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -10806,7 +11214,7 @@ function streamsOf(spec) {
   return (spec.require ?? []).flatMap((r) => r.kind === "path" && r.path === "stream" ? [{ id: r.id, points: r.points, width: r.width, delta: r.delta }] : []);
 }
 function routeRoad(points2, f, elev, wet) {
-  const step = Math.max(1, Math.round(f.res / 2)), W4 = Math.ceil(f.w / step), H = Math.ceil(f.h / step), unit4 = step / f.res;
+  const step = Math.max(1, Math.round(f.res / 2)), W4 = Math.ceil(f.w / step), H = Math.ceil(f.h / step), unit5 = step / f.res;
   const at4 = (i, j) => Math.min(f.h - 1, j * step + (step >> 1)) * f.w + Math.min(f.w - 1, i * step + (step >> 1));
   const cell3 = (x, y) => [Math.max(0, Math.min(W4 - 1, Math.floor(x * f.res / step))), Math.max(0, Math.min(H - 1, Math.floor(y * f.res / step)))];
   const out = [points2[0], points2[1]];
@@ -10841,7 +11249,7 @@ function routeRoad(points2, f, elev, wet) {
       }
       return top;
     };
-    const goal = tj * W4 + ti, h = (i, j) => Math.hypot(i - ti, j - tj) * unit4;
+    const goal = tj * W4 + ti, h = (i, j) => Math.hypot(i - ti, j - tj) * unit5;
     dist3[sj * W4 + si] = 0;
     key3[sj * W4 + si] = h(si, sj);
     push(sj * W4 + si);
@@ -10854,7 +11262,7 @@ function routeRoad(points2, f, elev, wet) {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const x = i + di, y = j + dj, m = y * W4 + x;
         if (!di && !dj || x < 0 || y < 0 || x >= W4 || y >= H || done[m]) continue;
-        const len3 = Math.hypot(di, dj) * unit4, rise = Math.abs(elev[at4(x, y)] - elev[at4(i, j)]);
+        const len3 = Math.hypot(di, dj) * unit5, rise = Math.abs(elev[at4(x, y)] - elev[at4(i, j)]);
         const c = dist3[n] + len3 + rise * 40 + (wet[at4(x, y)] ? len3 * 3 : 0);
         if (c < dist3[m]) {
           dist3[m] = c;
@@ -10957,7 +11365,7 @@ function isolines(f, w, h, t) {
     }
   });
   const used = new Uint8Array(segs2.length), lines2 = [];
-  const walk = (key3, from, out) => {
+  const walk2 = (key3, from, out) => {
     for (let cur = from, k = key3; ; ) {
       const next4 = (at4.get(k) ?? []).find((n) => n !== cur && !used[n]);
       if (next4 === void 0) return k;
@@ -10972,14 +11380,14 @@ function isolines(f, w, h, t) {
     if (used[n]) continue;
     used[n] = 1;
     const s2 = segs2[n], fwd = [s2[1], s2[2], s2[4], s2[5]];
-    const endKey = walk(s2[3], n, fwd);
+    const endKey = walk2(s2[3], n, fwd);
     if (endKey === s2[0]) {
       fwd.length -= 2;
       lines2.push({ pts: fwd, closed: true });
       continue;
     }
     const back = [];
-    walk(s2[0], n, back);
+    walk2(s2[0], n, back);
     const pts2 = [];
     for (let q = back.length - 2; q >= 0; q -= 2) pts2.push(back[q], back[q + 1]);
     lines2.push({ pts: pts2.concat(fwd), closed: false });
@@ -11592,8 +12000,8 @@ function fitPpu(w, h, fit3) {
   const f = fit3.unit === "mm" ? PX_PER_MM : 1;
   return Math.min(fit3.w * f / w, fit3.h * f / h);
 }
-function sizeAttrs(f, unit4 = "px") {
-  const s2 = unit4 === "mm" ? (v) => `${Math.round(v / PX_PER_MM * 100) / 100}mm` : (v) => String(r3(v));
+function sizeAttrs(f, unit5 = "px") {
+  const s2 = unit5 === "mm" ? (v) => `${Math.round(v / PX_PER_MM * 100) / 100}mm` : (v) => String(r3(v));
   return `width="${s2(f.w)}" height="${s2(f.h)}" viewBox="${r3(f.x)} ${r3(f.y)} ${r3(f.w)} ${r3(f.h)}"`;
 }
 var PX_PER_MM, r3;
@@ -11909,8 +12317,8 @@ var init_round = __esm({
 });
 
 // ../artgen-mapgen/src/map/facts.ts
-function feetIn(unit4) {
-  const u = unit4.trim().toLowerCase().replace(/\.$/, "").replace(/s$/, "");
+function feetIn(unit5) {
+  const u = unit5.trim().toLowerCase().replace(/\.$/, "").replace(/s$/, "");
   return LENGTH_IN_FEET[u] ?? LENGTH_IN_FEET[`${u}s`] ?? null;
 }
 function ground(spec, f) {
@@ -12095,12 +12503,12 @@ function mapFacts(spec, q = {}, field = generateMap(spec)) {
     out.points = q.at.map(([x, y]) => {
       if (!(x >= 0 && x <= spec.cols && y >= 0 && y <= spec.rows)) throw new Error(`at ${x},${y}: outside the map (0..${spec.cols} by 0..${spec.rows})`);
       const height = g.shown(g.height(x, y)), river = g.near("river", x, y), road2 = g.near("road", x, y);
-      const strip2 = (n) => {
+      const strip3 = (n) => {
         if (!n) return null;
         const { rawAt: _, ...rest } = n;
         return rest;
       };
-      const p2 = { at: g.pt(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip2(river), road: strip2(road2) };
+      const p2 = { at: g.pt(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip3(river), road: strip3(road2) };
       if (q.above === "river") {
         const ref = river && g.shown(g.height(...river.rawAt));
         p2.above = { of: "river", value: ref === null ? null : roundTo(height - ref, spec.topo.interval), reference: river && ref !== null ? { height: ref, at: river.at } : null };
@@ -13318,8 +13726,8 @@ function apart(l, a, b, seg) {
   const ux = (q[0] - p2[0]) / L2, uy = (q[1] - p2[1]) / L2, nx = -uy * 0.05, ny = ux * 0.05;
   const ok = (t) => {
     const x = p2[0] + ux * t, y = p2[1] + uy * t, s1 = ownersAt(l, x + nx, y + ny), s2 = ownersAt(l, x - nx, y - ny);
-    const only = (s3, o) => s3.length === 1 && same2(s3[0], o);
-    return only(s1, a) && only(s2, b) || only(s1, b) && only(s2, a);
+    const only2 = (s3, o) => s3.length === 1 && same2(s3[0], o);
+    return only2(s1, a) && only2(s2, b) || only2(s1, b) && only2(s2, a);
   };
   const n = Math.max(1, Math.ceil(L2 / STEP)), out = [];
   let start = -1;
@@ -16122,7 +16530,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
     }
     if (found) add2("corridors-cross", "warning", `corridors[${b}]`, `crosses corridor ${a} at ${found.map((v) => v.toFixed(1)).join(",")} with no junction (the floors join there)`);
   }
-  const outside = (x, y) => !l.rooms.some((g) => inPolygon(g.outline, x, y));
+  const outside2 = (x, y) => !l.rooms.some((g) => inPolygon(g.outline, x, y));
   const near3 = (pts2, x, y) => {
     let d = Infinity;
     for (let i = 0; i + 3 < pts2.length; i += 2) d = Math.min(d, segmentDistance(x, y, [pts2[i], pts2[i + 1]], [pts2[i + 2], pts2[i + 3]]));
@@ -16134,9 +16542,9 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
     let found = null;
     for (let i = 0; i + 3 < A.length && !found; i += 2) for (let j = 0; j + 3 < B.length && !found; j += 2) {
       const x = segmentCross([A[i], A[i + 1]], [A[i + 2], A[i + 3]], [B[j], B[j + 1]], [B[j + 2], B[j + 3]]);
-      if (x && outside(x[0], x[1])) found = x;
+      if (x && outside2(x[0], x[1])) found = x;
     }
-    const step = 0.25, together = samples(A, step).filter(([x, y]) => outside(x, y) && near3(B, x, y) < close2).length * step;
+    const step = 0.25, together = samples(A, step).filter(([x, y]) => outside2(x, y) && near3(B, x, y) < close2).length * step;
     if (found) add2("passages-tangle", "warning", `corridors[${b}]`, `crosses corridor ${a}, which leaves a room it leaves too, at ${found.map((v) => v.toFixed(1)).join(",")}`);
     else if (together > 2) add2("passages-tangle", "warning", `corridors[${b}]`, `runs together with corridor ${a}, which leaves a room it leaves too, for ${together.toFixed(1)} cells`);
   }
@@ -16170,15 +16578,15 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
   });
   const keepOut = (spec.areas ?? []).map((a, i) => ({ a, i }));
   if (spec.bounds || keepOut.length) {
-    const grid5 = floorGrid(spec, l), R3 = l.rooms.length, outside2 = /* @__PURE__ */ new Map(), onArea = /* @__PURE__ */ new Map();
+    const grid5 = floorGrid(spec, l), R3 = l.rooms.length, outside3 = /* @__PURE__ */ new Map(), onArea = /* @__PURE__ */ new Map();
     for (let y = 0; y < grid5.rows; y++) for (let x = 0; x < grid5.cols; x++) {
       const v = grid5.cells[y * grid5.cols + x];
       if (v < 0) continue;
-      if (spec.bounds && !inPolygon(spec.bounds, x + 0.5, y + 0.5)) outside2.set(v, (outside2.get(v) ?? 0) + 1);
+      if (spec.bounds && !inPolygon(spec.bounds, x + 0.5, y + 0.5)) outside3.set(v, (outside3.get(v) ?? 0) + 1);
       for (const { a, i } of keepOut) if (inPolygon(a.points, x + 0.5, y + 0.5)) onArea.set(`${v},${i}`, (onArea.get(`${v},${i}`) ?? 0) + 1);
     }
     const name = (v) => v < R3 ? { path: `rooms[${v}]`, what: l.rooms[v].room.id } : { path: `corridors[${v - R3}]`, what: `corridor ${v - R3}` };
-    for (const [v, n] of outside2) add2("outside-bounds", "warning", name(v).path, `${name(v).what} has ${n} cell${n === 1 ? "" : "s"} of floor outside the level's bounds`);
+    for (const [v, n] of outside3) add2("outside-bounds", "warning", name(v).path, `${name(v).what} has ${n} cell${n === 1 ? "" : "s"} of floor outside the level's bounds`);
     for (const [k, n] of onArea) {
       const [v, i] = k.split(",").map(Number);
       add2("in-keep-out", "warning", name(v).path, `${name(v).what} has ${n} cell${n === 1 ? "" : "s"} of floor on areas[${i}] (${spec.areas[i].kind}${spec.areas[i].label ? ` "${spec.areas[i].label}"` : ""})`);
@@ -17936,7 +18344,7 @@ function layoutNested(d, library = []) {
   const roomById = new Map(g.rooms.map((r) => [r.id, r])), steps = [];
   const useRooms = new Map(design2.uses.map((u) => [u.id, u.rooms]));
   const claimed = /* @__PURE__ */ new Set();
-  const leaf = (u) => {
+  const leaf2 = (u) => {
     const rs = useRooms.get(u);
     if (!rs) throw new Error(`blocks: no use ${u}`);
     rs.forEach((r) => claimed.add(r));
@@ -17947,9 +18355,9 @@ function layoutNested(d, library = []) {
     claimed.add(r);
     return { id: r, kind: "room", rooms: [r], children: [] };
   };
-  const block2 = (b) => ({ id: b.id, kind: "block", children: [...(b.blocks ?? []).map(block2), ...(b.uses ?? []).map(leaf), ...(b.rooms ?? []).map(single)] });
+  const block2 = (b) => ({ id: b.id, kind: "block", children: [...(b.blocks ?? []).map(block2), ...(b.uses ?? []).map(leaf2), ...(b.rooms ?? []).map(single)] });
   const top = { id: g.id ?? "level", kind: "level", children: (d.blocks ?? []).map(block2) };
-  for (const u of design2.uses) if (!u.rooms.some((r) => claimed.has(r))) top.children.push(leaf(u.id));
+  for (const u of design2.uses) if (!u.rooms.some((r) => claimed.has(r))) top.children.push(leaf2(u.id));
   for (const r of g.rooms) if (!claimed.has(r.id)) top.children.push(single(r.id));
   const attach = (n) => {
     n.children.forEach(attach);
@@ -18383,11 +18791,11 @@ function channelOf(img, ch = "lum") {
 }
 function lineProfile(L2, w, h, vertical, light) {
   const n = vertical ? w : h, m = vertical ? h : w, out = new Float64Array(n), r = 4;
-  const S3 = new Float64Array((w + 1) * (h + 1));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) S3[(y + 1) * (w + 1) + x + 1] = L2[y * w + x] + S3[y * (w + 1) + x + 1] + S3[(y + 1) * (w + 1) + x] - S3[y * (w + 1) + x];
+  const S4 = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) S4[(y + 1) * (w + 1) + x + 1] = L2[y * w + x] + S4[y * (w + 1) + x + 1] + S4[(y + 1) * (w + 1) + x] - S4[y * (w + 1) + x];
   const mean3 = (x, y) => {
     const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(w, x + r + 1), y1 = Math.min(h, y + r + 1);
-    return (S3[y1 * (w + 1) + x1] - S3[y0 * (w + 1) + x1] - S3[y1 * (w + 1) + x0] + S3[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+    return (S4[y1 * (w + 1) + x1] - S4[y0 * (w + 1) + x1] - S4[y1 * (w + 1) + x0] + S4[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
   };
   const open = (255 + light) / 2;
   const at4 = (a, b) => vertical ? L2[b * w + a] : L2[a * w + b];
@@ -19724,7 +20132,7 @@ function fixtureSvg(f, k, p2, sw) {
 }
 function openingSvg(o, k, t, p2, sw) {
   const W4 = o.width * k, gap = `<rect x="${n1(-W4 / 2)}" y="${n1(-t * 0.62)}" width="${n1(W4)}" height="${n1(t * 1.24)}" fill="${p2.floor}"/>`;
-  const leaf = (x, w) => `<rect x="${n1(x)}" y="${n1(-t * 0.22)}" width="${n1(w)}" height="${n1(t * 0.44)}" fill="${p2.fixture.fill}" stroke="${p2.ink}" stroke-width="${n1(sw)}"/>`;
+  const leaf2 = (x, w) => `<rect x="${n1(x)}" y="${n1(-t * 0.22)}" width="${n1(w)}" height="${n1(t * 0.44)}" fill="${p2.fixture.fill}" stroke="${p2.ink}" stroke-width="${n1(sw)}"/>`;
   let g = "";
   if (o.kind === "window") g = `<rect x="${n1(-W4 / 2)}" y="${n1(-t / 2)}" width="${n1(W4)}" height="${n1(t)}" fill="${p2.fixture.paper}" stroke="${p2.ink}" stroke-width="${n1(sw)}"/><path d="M${n1(-W4 / 2)} 0H${n1(W4 / 2)}" stroke="${p2.ink}" stroke-width="${n1(sw * 0.7)}"/>`;
   else if (o.kind === "secret") g = `<path d="M${n1(-W4 / 2)} 0H${n1(W4 / 2)}" stroke="${p2.paper}" stroke-width="${n1(t * 0.25)}" stroke-dasharray="${n1(t * 0.5)} ${n1(t * 0.4)}"/>`;
@@ -19735,7 +20143,7 @@ function openingSvg(o, k, t, p2, sw) {
     for (let i = 0; i < n; i++) g += `<circle cx="${n1(-W4 / 2 + W4 * (i + 0.5) / n)}" r="${n1(Math.max(0.8, t * 0.2))}" fill="${p2.ink}"/>`;
   } else if (o.kind === "arch") g = gap + `<rect x="${n1(-W4 / 2 - t * 0.3)}" y="${n1(-t * 0.62)}" width="${n1(t * 0.6)}" height="${n1(t * 1.24)}" fill="${p2.ink}"/><rect x="${n1(W4 / 2 - t * 0.3)}" y="${n1(-t * 0.62)}" width="${n1(t * 0.6)}" height="${n1(t * 1.24)}" fill="${p2.ink}"/>`;
   else {
-    g = gap + (o.kind === "double" ? leaf(-W4 / 2, W4 / 2) + leaf(0, W4 / 2) : leaf(-W4 / 2, W4));
+    g = gap + (o.kind === "double" ? leaf2(-W4 / 2, W4 / 2) + leaf2(0, W4 / 2) : leaf2(-W4 / 2, W4));
     if (o.kind === "locked") g += `<path d="M0 ${n1(-t * 0.5)}V${n1(t * 0.5)}" stroke="${p2.ink}" stroke-width="${n1(Math.max(sw * 1.5, t * 0.3))}"/>`;
   }
   return `<g transform="translate(${n1(o.x * k)} ${n1(o.y * k)}) rotate(${n1(o.angle)})">${g}</g>`;
@@ -19826,7 +20234,7 @@ function wallSvg(w, k, p2, u, W4, H, defs) {
   const d = line(w.pts, k, w.closed), th = w.thickness * k, sw = Math.max(0.8, 1.1 * u), tone = p2.wall[w.kind];
   const mid = `wall-gates-${w.index}`, cut2 = w.gates.map((g2) => `<rect x="${n1(-g2.width * k / 2)}" y="${n1(-th * 2)}" width="${n1(g2.width * k)}" height="${n1(th * 4)}" transform="translate(${n1(g2.x * k)} ${n1(g2.y * k)}) rotate(${n1(g2.angle)})" fill="#000"/>`).join("");
   if (cut2) defs.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="${n1(W4)}" height="${n1(H)}"><rect width="${n1(W4)}" height="${n1(H)}" fill="#fff"/>${cut2}</mask>`);
-  const S3 = (width, color, extra = "") => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${n1(width)}"${extra.includes("linecap") ? "" : ' stroke-linejoin="miter" stroke-linecap="butt"'}${extra}/>`;
+  const S4 = (width, color, extra = "") => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${n1(width)}"${extra.includes("linecap") ? "" : ' stroke-linejoin="miter" stroke-linecap="butt"'}${extra}/>`;
   let body3 = "";
   const dots = (step, r, fill2, edge2) => {
     const pts2 = w.closed ? [...w.pts, w.pts[0], w.pts[1]] : w.pts;
@@ -19839,13 +20247,13 @@ function wallSvg(w, k, p2, u, W4, H, defs) {
     }
     return s2;
   };
-  if (w.kind === "curtain") body3 = S3(th + 2 * sw, p2.ink) + S3(th, tone) + S3(th * 0.28, p2.ink, ` stroke-dasharray="${n1(th * 0.45)} ${n1(th * 0.35)}"`);
-  else if (w.kind === "stone") body3 = S3(th + 2 * sw, p2.ink) + S3(th, tone);
-  else if (w.kind === "ruined") body3 = S3(th + 2 * sw, p2.ink, ` stroke-dasharray="${n1(k * 3)} ${n1(k * 1.2)} ${n1(k * 1.5)} ${n1(k * 0.9)}"`) + S3(th, tone, ` stroke-dasharray="${n1(k * 3)} ${n1(k * 1.2)} ${n1(k * 1.5)} ${n1(k * 0.9)}"`);
-  else if (w.kind === "drystone") body3 = S3(th + 2 * sw, p2.ink) + S3(th, p2.ripples ? p2.paper : tone) + S3(th * 0.45, p2.ink, ` stroke-dasharray="${n1(th * 0.3)} ${n1(th * 0.5)}" stroke-opacity="0.7"`);
-  else if (w.kind === "palisade") body3 = S3(th * 0.5, p2.wall.palisade) + dots(th * 0.95, th / 2, p2.ripples ? p2.paper : "#a07a50", p2.ink);
-  else if (w.kind === "hedge") body3 = S3(th, p2.ripples ? p2.paper : tone, ' stroke-linecap="round" stroke-linejoin="round"') + dots(th * 0.7, th * 0.52, p2.ripples ? p2.paper : tone, p2.treeDark);
-  else body3 = S3(Math.max(sw, th * 0.6), tone) + dots(Math.max(1, 6 / Math.max(1, th / k)) * k * 0.25 + k, Math.max(sw, th * 0.7), tone, p2.ink);
+  if (w.kind === "curtain") body3 = S4(th + 2 * sw, p2.ink) + S4(th, tone) + S4(th * 0.28, p2.ink, ` stroke-dasharray="${n1(th * 0.45)} ${n1(th * 0.35)}"`);
+  else if (w.kind === "stone") body3 = S4(th + 2 * sw, p2.ink) + S4(th, tone);
+  else if (w.kind === "ruined") body3 = S4(th + 2 * sw, p2.ink, ` stroke-dasharray="${n1(k * 3)} ${n1(k * 1.2)} ${n1(k * 1.5)} ${n1(k * 0.9)}"`) + S4(th, tone, ` stroke-dasharray="${n1(k * 3)} ${n1(k * 1.2)} ${n1(k * 1.5)} ${n1(k * 0.9)}"`);
+  else if (w.kind === "drystone") body3 = S4(th + 2 * sw, p2.ink) + S4(th, p2.ripples ? p2.paper : tone) + S4(th * 0.45, p2.ink, ` stroke-dasharray="${n1(th * 0.3)} ${n1(th * 0.5)}" stroke-opacity="0.7"`);
+  else if (w.kind === "palisade") body3 = S4(th * 0.5, p2.wall.palisade) + dots(th * 0.95, th / 2, p2.ripples ? p2.paper : "#a07a50", p2.ink);
+  else if (w.kind === "hedge") body3 = S4(th, p2.ripples ? p2.paper : tone, ' stroke-linecap="round" stroke-linejoin="round"') + dots(th * 0.7, th * 0.52, p2.ripples ? p2.paper : tone, p2.treeDark);
+  else body3 = S4(Math.max(sw, th * 0.6), tone) + dots(Math.max(1, 6 / Math.max(1, th / k)) * k * 0.25 + k, Math.max(sw, th * 0.7), tone, p2.ink);
   let g = `<g${cut2 ? ` mask="url(#${mid})"` : ""}>${body3}</g>`;
   for (const gt of w.gates) if (gt.drawbridge > 0) {
     const a = Math.atan2(gt.outward[1], gt.outward[0]) * 180 / Math.PI, len3 = gt.drawbridge * k, bw = gt.width * k;
@@ -19867,8 +20275,8 @@ function wallSvg(w, k, p2, u, W4, H, defs) {
       const n = Math.max(3, Math.round(gt.width * 3));
       for (const y of [-depth * 0.25, depth * 0.25]) for (let i = 0; i < n; i++) s2 += `<circle cx="${n1(-gw / 2 + gw * (i + 0.5) / n)}" cy="${n1(y)}" r="${n1(Math.max(0.8, 0.07 * k))}" fill="${p2.ink}"/>`;
     } else if (gt.kind === "gate" || gt.kind === "postern") {
-      const leaf = (x, lw) => `<rect x="${n1(x)}" y="${n1(-th * 0.2)}" width="${n1(lw)}" height="${n1(th * 0.4)}" fill="${p2.fixture.fill}" stroke="${p2.ink}" stroke-width="${n1(sw)}"/>`;
-      s2 += gt.kind === "gate" ? leaf(-gw / 2, gw / 2) + leaf(0, gw / 2) : leaf(-gw / 2, gw);
+      const leaf2 = (x, lw) => `<rect x="${n1(x)}" y="${n1(-th * 0.2)}" width="${n1(lw)}" height="${n1(th * 0.4)}" fill="${p2.fixture.fill}" stroke="${p2.ink}" stroke-width="${n1(sw)}"/>`;
+      s2 += gt.kind === "gate" ? leaf2(-gw / 2, gw / 2) + leaf2(0, gw / 2) : leaf2(-gw / 2, gw);
       s2 += `<path d="M${n1(-gw / 2)} ${n1(-th * 0.6)}V${n1(th * 0.6)}M${n1(gw / 2)} ${n1(-th * 0.6)}V${n1(th * 0.6)}" stroke="${p2.ink}" stroke-width="${n1(sw * 1.6)}"/>`;
     }
     if (s2) g += `<g transform="translate(${n1(gt.x * k)} ${n1(gt.y * k)}) rotate(${n1(gt.angle)})">${s2}</g>`;
@@ -19917,12 +20325,12 @@ function furniture(a) {
   }
   return placeFurniture(items, fr, a.place, a.side, pad, a.covers);
 }
-function finish(fr, furn, defs, parts, p2, u, unit4) {
+function finish(fr, furn, defs, parts, p2, u, unit5) {
   const drawn = furn.placed.map((q) => q.item.draw(q.x, q.y)).join("");
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${p2.paper}"/>` : "";
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${p2.ink}" stroke-width="${n1(1.5 * u)}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit4)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}<g clip-path="url(#map-clip)">${parts.join("")}${band ? "" : drawn}</g>${frame}${band ? drawn : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit5)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}<g clip-path="url(#map-clip)">${parts.join("")}${band ? "" : drawn}</g>${frame}${band ? drawn : ""}</svg>`;
 }
 function labelSize3(l, u, pageScale) {
   const pt3 = { area: PAGE_PT.dungeon.area, name: PAGE_PT.dungeon.name, note: PAGE_PT.dungeon.note, street: PAGE_PT.dungeon.note, water: PAGE_PT.map.water }[l.kind];
@@ -20184,10 +20592,10 @@ function splitFloor(spec, b, level2, min, single, rand) {
   const rooms = [], connections = [], wingRooms = [];
   for (const bl of blocks2) {
     const whole = single || bl.w * bl.h < min * min * 2.2;
-    const part = whole ? { rooms: [bl.shape === "rect" ? { id: `${bl.id}-1`, shape: "rect", x: bl.x, y: bl.y, w: bl.w, h: bl.h } : { id: `${bl.id}-1`, shape: bl.shape === "poly" ? "poly" : bl.shape, x: bl.x, y: bl.y, w: bl.w, h: bl.h, ...bl.points && { points: bl.points } }], connections: [] } : splitBlock(bl);
-    wingRooms.push(part.rooms);
-    rooms.push(...part.rooms);
-    connections.push(...part.connections.map((c) => ({ a: c.a, b: c.b, ...c.kind && c.kind !== "secret" && { kind: c.kind } })));
+    const part2 = whole ? { rooms: [bl.shape === "rect" ? { id: `${bl.id}-1`, shape: "rect", x: bl.x, y: bl.y, w: bl.w, h: bl.h } : { id: `${bl.id}-1`, shape: bl.shape === "poly" ? "poly" : bl.shape, x: bl.x, y: bl.y, w: bl.w, h: bl.h, ...bl.points && { points: bl.points } }], connections: [] } : splitBlock(bl);
+    wingRooms.push(part2.rooms);
+    rooms.push(...part2.rooms);
+    connections.push(...part2.connections.map((c) => ({ a: c.a, b: c.b, ...c.kind && c.kind !== "secret" && { kind: c.kind } })));
   }
   for (let i = 1; i < wingRooms.length; i++) {
     let best = null;
@@ -20226,8 +20634,8 @@ function place(pl, room3, outline2, kind, where, rand, per, farFrom, size2) {
     cands.push({ x: x + w / 2, y: y + h / 2, angle: turn }, ...Array.from({ length: 6 }, () => ({ x: x + w / 2 + (rand() - 0.5) * w * 0.3, y: y + h / 2 + (rand() - 0.5) * h * 0.3, angle: turn })));
   } else for (let i = 0; i < 24; i++) cands.push({ x: x + 0.4 + rand() * (w - 0.8), y: y + 0.4 + rand() * (h - 0.8), angle: rand() < 0.5 ? 0 : 90 });
   for (const c of cands) {
-    const bx = boxOf(c, fw, fh, c.angle), corners2 = [[bx.x, bx.y], [bx.x + bx.w, bx.y], [bx.x, bx.y + bx.h], [bx.x + bx.w, bx.y + bx.h]];
-    if (!corners2.every(([px, py]) => inPolygon(outline2, px + (px < c.x ? 0.02 : -0.02), py + (py < c.y ? 0.02 : -0.02)))) continue;
+    const bx = boxOf2(c, fw, fh, c.angle), corners3 = [[bx.x, bx.y], [bx.x + bx.w, bx.y], [bx.x, bx.y + bx.h], [bx.x + bx.w, bx.y + bx.h]];
+    if (!corners3.every(([px, py]) => inPolygon(outline2, px + (px < c.x ? 0.02 : -0.02), py + (py < c.y ? 0.02 : -0.02)))) continue;
     if (where !== "under" && pl.boxes.some((o) => hits(o, bx, 0.12))) continue;
     if (pl.keepOut.some((k) => k.x > bx.x - 0.7 && k.x < bx.x + bx.w + 0.7 && k.y > bx.y - 0.7 && k.y < bx.y + bx.h + 0.7)) continue;
     pl.fixtures.push({ kind, x: r2(c.x), y: r2(c.y), ...size2 && { w: r2(fw), h: r2(fh) }, ...c.angle && { angle: c.angle }, origin: ORIGIN });
@@ -20237,8 +20645,8 @@ function place(pl, room3, outline2, kind, where, rand, per, farFrom, size2) {
   return false;
 }
 function rows(pl, room3, kind, n, per, door3) {
-  const fx2 = FIXTURES[kind], long = room3.w >= room3.h, L2 = long ? room3.w : room3.h, S3 = long ? room3.h : room3.w, aisle = 1;
-  const len3 = Math.min(fx2.ft[0] / per, (S3 - aisle - 0.4) / 2), depth = fx2.ft[1] / per, step = depth + (kind === "bunk" ? 0.6 : 0.5);
+  const fx2 = FIXTURES[kind], long = room3.w >= room3.h, L2 = long ? room3.w : room3.h, S4 = long ? room3.h : room3.w, aisle = 1;
+  const len3 = Math.min(fx2.ft[0] / per, (S4 - aisle - 0.4) / 2), depth = fx2.ft[1] / per, step = depth + (kind === "bunk" ? 0.6 : 0.5);
   if (len3 < 0.6) return;
   const fromStart = !door3 || (long ? Math.abs(door3.x - room3.x) < Math.abs(door3.x - room3.x - room3.w) : Math.abs(door3.y - room3.y) < Math.abs(door3.y - room3.y - room3.h));
   let placed = 0;
@@ -20246,7 +20654,7 @@ function rows(pl, room3, kind, n, per, door3) {
     const a = fromStart ? t : L2 - t;
     for (const sg2 of [-1, 1]) {
       const off2 = aisle / 2 + len3 / 2, c = long ? { x: room3.x + a, y: room3.y + room3.h / 2 + sg2 * off2 } : { x: room3.x + room3.w / 2 + sg2 * off2, y: room3.y + a };
-      const angle = long ? 90 : 0, bx = boxOf(c, len3, depth, angle);
+      const angle = long ? 90 : 0, bx = boxOf2(c, len3, depth, angle);
       if (pl.boxes.some((o) => hits(o, bx, 0.05)) || pl.keepOut.some((k) => k.x > bx.x - 0.6 && k.x < bx.x + bx.w + 0.6 && k.y > bx.y - 0.6 && k.y < bx.y + bx.h + 0.6)) continue;
       pl.fixtures.push({ kind, x: r2(c.x), y: r2(c.y), w: r2(len3), h: r2(depth), ...angle && { angle }, origin: ORIGIN });
       pl.boxes.push(bx);
@@ -20259,7 +20667,7 @@ function feast(pl, room3, kind, per) {
   if (L2 < 1.5 || (long ? room3.h : room3.w) < d + 2 * b + 1) return;
   const angle = long ? 0 : 90, items = [[kind, 0, L2, d], ["bench", -(d / 2 + b / 2 + 0.15), L2 * 0.9, b], ["bench", d / 2 + b / 2 + 0.15, L2 * 0.9, b]];
   for (const [k, off2, w, h] of items) {
-    const p2 = long ? { x: c.x, y: c.y + off2 } : { x: c.x + off2, y: c.y }, bx = boxOf(p2, w, h, angle);
+    const p2 = long ? { x: c.x, y: c.y + off2 } : { x: c.x + off2, y: c.y }, bx = boxOf2(p2, w, h, angle);
     if (pl.boxes.some((o) => hits(o, bx, 0.05))) continue;
     pl.fixtures.push({ kind: k, x: r2(p2.x), y: r2(p2.y), w: r2(w), h: r2(h), ...angle && { angle }, origin: ORIGIN });
     pl.boxes.push(bx);
@@ -20314,7 +20722,7 @@ function generateInterior(spec, b, o = {}) {
     }
     cands.sort((p2, q) => Math.hypot(q.x - entry2[0], q.y - entry2[1]) - Math.hypot(p2.x - entry2[0], p2.y - entry2[1]));
     stair = cands.find((c) => {
-      const bx = boxOf(c, sw, sd, 0);
+      const bx = boxOf2(c, sw, sd, 0);
       return [[bx.x, bx.y], [bx.x + bx.w, bx.y], [bx.x, bx.y + bx.h], [bx.x + bx.w, bx.y + bx.h]].every(([px, py]) => inPolygon(outline2, px, py));
     }) ?? null;
   }
@@ -20334,7 +20742,7 @@ function generateInterior(spec, b, o = {}) {
       const kind = spiral ? "spiral-stairs" : level2 < 0 || up ? "stairs-up" : "stairs-down";
       if (up || down) {
         pl.fixtures.push({ kind, x: stair.x, y: stair.y, origin: ORIGIN });
-        pl.boxes.push(boxOf(stair, sw, sd, 0));
+        pl.boxes.push(boxOf2(stair, sw, sd, 0));
       }
     }
     const order = rooms.map((r, i) => ({ r, i, a: polygonArea(roomOutline(r)) })).sort((p2, q) => q.a - p2.a);
@@ -20361,7 +20769,7 @@ function withInterior(spec, id2, o = {}) {
   const floors = generateInterior(spec, b, o);
   return { ...spec, buildings: spec.buildings.map((x) => x.id === id2 ? { ...x, floors, ...o.stories !== void 0 && { stories: o.stories } } : x) };
 }
-var ORIGIN, ROLES2, storiesOf, ROOM_NAMES, FURNISH, boxOf, hits, r2;
+var ORIGIN, ROLES2, storiesOf, ROOM_NAMES, FURNISH, boxOf2, hits, r2;
 var init_interior = __esm({
   "../artgen-mapgen/src/settlement/interior.ts"() {
     "use strict";
@@ -20451,7 +20859,7 @@ var init_interior = __esm({
       winch: [["cauldron", "centre"], ["weapon-rack", "wall"], ["crate", "corner"]],
       ruin: [["crate", "free", 1, 0.3]]
     };
-    boxOf = (f, w, h, angle) => {
+    boxOf2 = (f, w, h, angle) => {
       const turned = Math.abs(Math.round(angle / 90)) % 2 === 1, bw = turned ? h : w, bh = turned ? w : h;
       return { x: f.x - bw / 2, y: f.y - bh / 2, w: bw, h: bh };
     };
@@ -20889,8 +21297,8 @@ function generateSettlement(spec, ctx = {}) {
     i++;
   }
   if (g.trees > 0.35 && !s2.areas.some((a) => a.kind === "wood")) {
-    const corners2 = [[0, 0], [cols, 0], [0, rows3], [cols, rows3]].sort((p2, q) => Math.hypot(q[0] - C3[0], q[1] - C3[1]) - Math.hypot(p2[0] - C3[0], p2[1] - C3[1]));
-    for (const cn of corners2) {
+    const corners3 = [[0, 0], [cols, 0], [0, rows3], [cols, rows3]].sort((p2, q) => Math.hypot(q[0] - C3[0], q[1] - C3[1]) - Math.hypot(p2[0] - C3[0], p2[1] - C3[1]));
+    for (const cn of corners3) {
       const c = [cn[0] ? cols - cols * 0.12 : cols * 0.12, cn[1] ? rows3 - rows3 * 0.12 : rows3 * 0.12], ring3 = blob(c, cols * 0.13, rows3 * 0.13, 9, 0.35, rand).map(([x, y]) => [Math.max(0, Math.min(cols, x)), Math.max(0, Math.min(rows3, y))]);
       if (occ.poly(flat2(ring3), 0, true)) continue;
       occ.poly(flat2(ring3), 0, false);
@@ -21020,7 +21428,7 @@ var init_generate3 = __esm({
       }
     };
     calm = (pts2) => simplifyLine(chaikin({ pts: pts2.flat(), closed: false }, 2), 0.35).pts.map(r22);
-    feetIn2 = (unit4) => ({ ft: 1, yd: 3, m: 3.28084, mi: 5280, km: 3280.84 })[unit4] ?? 1;
+    feetIn2 = (unit5) => ({ ft: 1, yd: 3, m: 3.28084, mi: 5280, km: 3280.84 })[unit5] ?? 1;
   }
 });
 
@@ -21064,8 +21472,8 @@ function lintSettlement(spec, l = layoutSettlement(spec)) {
         return { x: f.x, y: f.y, w: turned ? h : w, h: turned ? w : h };
       });
       (fl2.fixtures ?? []).forEach((f, xi) => {
-        const bx = boxes[xi], corners2 = [[bx.x - bx.w / 2, bx.y - bx.h / 2], [bx.x + bx.w / 2, bx.y - bx.h / 2], [bx.x - bx.w / 2, bx.y + bx.h / 2], [bx.x + bx.w / 2, bx.y + bx.h / 2]];
-        if (corners2.filter(([x, y]) => !inPolygon(outline2, x, y)).length > 1) add2("warning", `${fa}.fixtures[${xi}]`, `${f.kind} stands outside the building`);
+        const bx = boxes[xi], corners3 = [[bx.x - bx.w / 2, bx.y - bx.h / 2], [bx.x + bx.w / 2, bx.y - bx.h / 2], [bx.x - bx.w / 2, bx.y + bx.h / 2], [bx.x + bx.w / 2, bx.y + bx.h / 2]];
+        if (corners3.filter(([x, y]) => !inPolygon(outline2, x, y)).length > 1) add2("warning", `${fa}.fixtures[${xi}]`, `${f.kind} stands outside the building`);
         for (let yi = 0; yi < xi; yi++) {
           const o = boxes[yi];
           if (f.kind === "rug" || fl2.fixtures[yi].kind === "rug") continue;
@@ -21116,12 +21524,12 @@ var init_lint2 = __esm({
 
 // ../artgen-mapgen/src/settlement/facts.ts
 function settlementFacts(spec, l = layoutSettlement(spec)) {
-  const per = spec.scale.perCell, unit4 = spec.scale.unit, len3 = (cells) => r12(cells * per), sq = (cells) => Math.round(cells * per * per);
+  const per = spec.scale.perCell, unit5 = spec.scale.unit, len3 = (cells) => r12(cells * per), sq = (cells) => Math.round(cells * per * per);
   return {
     version: SETTLEMENT_FORMAT,
     id: spec.id,
     kind: spec.kind,
-    size: { cols: spec.cols, rows: spec.rows, scale: `1 cell = ${per} ${unit4}` },
+    size: { cols: spec.cols, rows: spec.rows, scale: `1 cell = ${per} ${unit5}` },
     counts: {
       buildings: tally(spec.buildings.map((b) => b.kind)),
       roads: tally(spec.roads.map((r) => r.kind)),
@@ -21139,7 +21547,7 @@ function settlementFacts(spec, l = layoutSettlement(spec)) {
         kind: b.kind,
         ...b.label && { label: b.label },
         box: { x: r12(b.x), y: r12(b.y), w: r12(b.w), h: r12(b.h), angle: r12(b.angle ?? 0) },
-        size: `${len3(b.w)} \xD7 ${len3(b.h)} ${unit4}`,
+        size: `${len3(b.w)} \xD7 ${len3(b.h)} ${unit5}`,
         stories: b.stories ?? Math.max(1, (b.floors ?? []).filter((f) => f.level >= 0).length),
         floors: [...b.floors ?? []].sort((p2, q) => p2.level - q.level).map((f) => ({ level: f.level, name: floorName(f), rooms: f.rooms.length, doors: (f.doors?.length ?? 0) + (f.connections?.filter((c) => c.kind !== "open").length ?? 0), windows: f.windows?.length ?? 0, fixtures: tally((f.fixtures ?? []).map((x) => x.kind)) }))
       };
@@ -21631,7 +22039,7 @@ function placeOf(m, b) {
   const g = b.g;
   if (b.street === void 0) {
     const turned = b.turned ? 90 : 0;
-    return boxOf2(b.x, b.y, g.w, g.h, b.angle + turned);
+    return boxOf3(b.x, b.y, g.w, g.h, b.angle + turned);
   }
   const st = m.ss[b.street], j = b.node, pts2 = st.pts;
   const prev = pts2[j - 1], next4 = pts2[j + 1], [px, py] = pts2[j];
@@ -21643,7 +22051,7 @@ function placeOf(m, b) {
   const front = b.turned ? g.h : g.w, depth = b.turned ? g.w : g.h;
   const off2 = st.width / 2 + m.setback + depth / 2;
   const angle = Math.atan2(ty, tx) / DEG2;
-  return boxOf2(px + b.side * nx * off2, py + b.side * ny * off2, front, depth, angle);
+  return boxOf3(px + b.side * nx * off2, py + b.side * ny * off2, front, depth, angle);
 }
 function energy(m, terms) {
   const boxes = m.bs.map((b) => placeOf(m, b));
@@ -21740,13 +22148,13 @@ function energy(m, terms) {
     for (const gt of m.gates) {
       const [ux, uy] = dirOf2(gt.g.bearing);
       let far = -Infinity;
-      for (const i of inside3) for (const [x, y] of corners(boxes[i])) far = Math.max(far, (x - cx) * ux + (y - cy) * uy);
+      for (const i of inside3) for (const [x, y] of corners2(boxes[i])) far = Math.max(far, (x - cx) * ux + (y - cy) * uy);
       const along2 = (gt.x - cx) * ux + (gt.y - cy) * uy, side2 = -(gt.x - cx) * uy + (gt.y - cy) * ux, want2 = far + m.wallGap;
       E4 += add2("gates", W2.GATE * (along2 - want2) ** 2 + W2.GATE_SIDE * side2 * side2 / Math.max(1, want2));
     }
   }
   if (m.footprint) {
-    for (const bx of boxes) for (const [x, y] of corners(bx)) if (!inPoly(m.footprint, x, y)) {
+    for (const bx of boxes) for (const [x, y] of corners2(bx)) if (!inPoly(m.footprint, x, y)) {
       const v = 1 + nearestOn(polyPts(m.footprint, true), x, y).d;
       E4 += add2("footprint", W2.FOOT * v * v);
     }
@@ -21755,7 +22163,7 @@ function energy(m, terms) {
   return { total: E4, boxes, nearest };
 }
 function* streetCrossings(m) {
-  const joinEnd = (S3, T2, k) => k === 0 && S3.s.from && "street" in S3.s.from && S3.s.from.street === T2.id || k === S3.pts.length - 2 && S3.s.to && "street" in S3.s.to && S3.s.to.street === T2.id;
+  const joinEnd = (S4, T2, k) => k === 0 && S4.s.from && "street" in S4.s.from && S4.s.from.street === T2.id || k === S4.pts.length - 2 && S4.s.to && "street" in S4.s.to && S4.s.to.street === T2.id;
   for (let a = 0; a < m.ss.length; a++) for (let b = a + 1; b < m.ss.length; b++) {
     const A = m.ss[a], B = m.ss[b];
     for (let i = 0; i + 1 < A.pts.length; i++) for (let j = 0; j + 1 < B.pts.length; j++) {
@@ -22151,7 +22559,7 @@ function toEdge(p2, u, cols, rows3) {
   return Number.isFinite(t) ? [p2[0] + u[0] * t, p2[1] + u[1] * t] : p2;
 }
 function wallOutline(boxes, gap, shape2) {
-  const pts2 = boxes.flatMap(corners);
+  const pts2 = boxes.flatMap(corners2);
   if (shape2 === "box") {
     const xs = pts2.map((p2) => p2[0]), ys = pts2.map((p2) => p2[1]);
     const x0 = Math.min(...xs) - gap, y0 = Math.min(...ys) - gap, x1 = Math.max(...xs) + gap, y1 = Math.max(...ys) + gap;
@@ -22170,7 +22578,7 @@ function wallOutline(boxes, gap, shape2) {
 }
 function writeFile(m, g, energyTotal, seed, tries) {
   const terms = {}, { boxes, nearest } = energy(m, terms);
-  const perCell = g.scale?.perCell ?? 5, unit4 = g.scale?.unit ?? "ft";
+  const perCell = g.scale?.perCell ?? 5, unit5 = g.scale?.unit ?? "ft";
   for (const si of m.order) {
     const st = m.ss[si];
     for (const [k, end] of [[0, st.s.from], [st.pts.length - 1, st.s.to]]) {
@@ -22210,7 +22618,7 @@ function writeFile(m, g, energyTotal, seed, tries) {
     }
   }
   const margin = g.margin ?? DEFAULT_MARGIN;
-  const all = [...boxes.flatMap(corners), ...m.ss.flatMap((s2) => s2.pts), ...outline2 ?? [], ...gatePts];
+  const all = [...boxes.flatMap(corners2), ...m.ss.flatMap((s2) => s2.pts), ...outline2 ?? [], ...gatePts];
   const x0 = Math.min(...all.map((p2) => p2[0])) - margin, y0 = Math.min(...all.map((p2) => p2[1])) - margin;
   const x1 = Math.max(...all.map((p2) => p2[0])) + margin, y1 = Math.max(...all.map((p2) => p2[1])) + margin;
   const ox = Math.floor(x0), oy = Math.floor(y0), cols = Math.ceil(x1 - ox), rows3 = Math.ceil(y1 - oy);
@@ -22223,7 +22631,7 @@ function writeFile(m, g, energyTotal, seed, tries) {
     rows: Math.min(rows3, 240),
     ...g.title && { title: g.title },
     ground: g.ground ?? "grass",
-    scale: { perCell, unit: unit4 },
+    scale: { perCell, unit: unit5 },
     numbers: false
   });
   spec.gen = { ...spec.gen, buildings: m.bs.filter((b) => !b.area).length, wall: m.walled ? wallKind === "palisade" ? "palisade" : "stone" : "none", water: "none", market: m.bs.some((b) => b.g.kind === "market") };
@@ -22252,7 +22660,7 @@ function writeFile(m, g, energyTotal, seed, tries) {
     const label4 = b.g.label ?? b.g.id;
     places.push({ id: b.g.id, x: r13(bx.cx - w / 2), y: r13(bx.cy - h / 2), cx: r13(bx.cx), cy: r13(bx.cy), angle, ...b.street !== void 0 && { street: m.ss[b.street].id } });
     if (b.area) {
-      spec.areas.push({ id: b.g.id.replace(/[^\w-]+/g, "-"), kind: b.g.kind, points: flat3(corners(bx)), label: label4, origin: "graph" });
+      spec.areas.push({ id: b.g.id.replace(/[^\w-]+/g, "-"), kind: b.g.kind, points: flat3(corners2(bx)), label: label4, origin: "graph" });
       return;
     }
     spec.buildings.push({
@@ -22340,7 +22748,7 @@ function layoutSettlementGraph(g) {
   }
   return writeFile(best.m, g, best.e, seed, tries);
 }
-var BUILDING_DRAW_KEYS, DEFAULT_GAP, DEFAULT_LEAST, DEFAULT_SETBACK, DEFAULT_BEND, DEFAULT_MARGIN, DEFAULT_WALL_GAP, DEG2, r13, isNum5, AREA_SET, stopId, stopSide, boxOf2, corners, nearestOn, dirOf2, bearingOf2, angleDiff, W2, polyPts, snapshot;
+var BUILDING_DRAW_KEYS, DEFAULT_GAP, DEFAULT_LEAST, DEFAULT_SETBACK, DEFAULT_BEND, DEFAULT_MARGIN, DEFAULT_WALL_GAP, DEG2, r13, isNum5, AREA_SET, stopId, stopSide, boxOf3, corners2, nearestOn, dirOf2, bearingOf2, angleDiff, W2, polyPts, snapshot;
 var init_graph2 = __esm({
   "../artgen-mapgen/src/settlement/graph.ts"() {
     "use strict";
@@ -22360,11 +22768,11 @@ var init_graph2 = __esm({
     AREA_SET = new Set(AREA_KINDS2);
     stopId = (s2) => typeof s2 === "string" ? s2 : s2.id;
     stopSide = (s2) => typeof s2 === "string" ? void 0 : s2.side;
-    boxOf2 = (cx, cy, w, h, angle) => {
+    boxOf3 = (cx, cy, w, h, angle) => {
       const c = Math.cos(angle * DEG2), s2 = Math.sin(angle * DEG2);
       return { cx, cy, hw: w / 2, hh: h / 2, c, s: s2, r: Math.hypot(w, h) / 2 };
     };
-    corners = (b) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [b.cx + u * b.hw * b.c - v * b.hh * b.s, b.cy + u * b.hw * b.s + v * b.hh * b.c]);
+    corners2 = (b) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [b.cx + u * b.hw * b.c - v * b.hh * b.s, b.cy + u * b.hw * b.s + v * b.hh * b.c]);
     nearestOn = (pts2, x, y) => {
       let best = { x: pts2[0][0], y: pts2[0][1], d: Infinity };
       for (let i = 0; i + 1 < pts2.length; i++) {
@@ -22597,7 +23005,7 @@ function hexLayout(spec) {
 function mapTiles(spec, field = generateMap(spec), o = {}) {
   const theme = THEME.color, classes = TERRAINS.map((t) => ({ id: t, name: TERRAIN_NAMES[t], color: theme.terrain[t].fill, ...(t === "deep" || t === "rock") && { solid: true } }));
   const hex = spec.grid.type === "hex" && !o.cell;
-  const unit4 = o.cell ?? (spec.grid.type === "square" ? spec.grid.size : 1);
+  const unit5 = o.cell ?? (spec.grid.type === "square" ? spec.grid.size : 1);
   const count = new Uint32Array(TERRAINS.length);
   const majority = (x0, y0, x1, y1, inside3) => {
     count.fill(0);
@@ -22628,14 +23036,14 @@ function mapTiles(spec, field = generateMap(spec), o = {}) {
       cells[r * cols + c] = majority(cx - h3.R, cy - h3.s / 2, cx + h3.R, cy + h3.s / 2, (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r26);
     }
   } else {
-    cols = Math.max(1, Math.ceil(spec.cols / unit4 - 1e-9));
-    rows3 = Math.max(1, Math.ceil(spec.rows / unit4 - 1e-9));
+    cols = Math.max(1, Math.ceil(spec.cols / unit5 - 1e-9));
+    rows3 = Math.max(1, Math.ceil(spec.rows / unit5 - 1e-9));
     cells = new Uint8Array(cols * rows3);
-    for (let y = 0; y < rows3; y++) for (let x = 0; x < cols; x++) cells[y * cols + x] = majority(x * unit4, y * unit4, (x + 1) * unit4, (y + 1) * unit4, () => true);
+    for (let y = 0; y < rows3; y++) for (let x = 0; x < cols; x++) cells[y * cols + x] = majority(x * unit5, y * unit5, (x + 1) * unit5, (y + 1) * unit5, () => true);
   }
   const h = hex ? hexLayout(spec) : void 0;
-  const toCell = (pts2) => pts2.map((v, i) => h ? i % 2 ? v / h.s : (v - h.R) / (1.5 * h.R) + 0.5 : v / unit4);
-  const per = h ? h.s : unit4;
+  const toCell = (pts2) => pts2.map((v, i) => h ? i % 2 ? v / h.s : (v - h.R) / (1.5 * h.R) + 0.5 : v / unit5);
+  const per = h ? h.s : unit5;
   const objects = [];
   field.rivers.forEach((rv, i) => objects.push(shaped("water", "river", toCell(rv.pts), false, clean({ width: r4(Math.max(...rv.widths) / per), mouth: rv.mouth }), `river ${i + 1}`)));
   field.roads.forEach((rd, i) => objects.push(shaped("roads", "road", toCell(rd.pts), false, clean({ width: r4(rd.width / per), for: rd.for }), `road ${i + 1}`)));
@@ -22654,7 +23062,7 @@ function mapTiles(spec, field = generateMap(spec), o = {}) {
     format: MAP_FORMAT,
     cols,
     rows: rows3,
-    cell: { size: r4((hex ? spec.grid.size : unit4) * spec.scale.perCell), unit: spec.scale.unit },
+    cell: { size: r4((hex ? spec.grid.size : unit5) * spec.scale.perCell), unit: spec.scale.unit },
     grid: hex ? "hex" : "square",
     classes,
     cells,
@@ -23767,8 +24175,8 @@ function parseMapDirection(raw) {
 }
 function parseThemeFlag(v) {
   const out = {};
-  for (const part of v.split(",").map((s2) => s2.trim()).filter(Boolean)) {
-    const [k, t] = part.split("=");
+  for (const part2 of v.split(",").map((s2) => s2.trim()).filter(Boolean)) {
+    const [k, t] = part2.split("=");
     if (!KINDS2.includes(k) || !t) throw new Error(`--theme: kind=theme pairs, e.g. map=bw,settlement=color (kinds: ${KINDS2.join(", ")})`);
     if (!THEME_NAMES[k].includes(t)) throw new Error(`--theme ${k}: one of ${THEME_NAMES[k].join(", ")}`);
     out[k] = t;
@@ -23777,8 +24185,8 @@ function parseThemeFlag(v) {
 }
 function parseSymbolsFlag(v) {
   const out = {};
-  for (const part of v.split(";").map((s2) => s2.trim()).filter(Boolean)) {
-    const [k, list6 = ""] = part.split("=");
+  for (const part2 of v.split(";").map((s2) => s2.trim()).filter(Boolean)) {
+    const [k, list6 = ""] = part2.split("=");
     if (!KINDS2.includes(k)) throw new Error(`--symbols: kind=symbol,symbol (kinds: ${KINDS2.join(", ")})`);
     const names = list6.split(",").map((s2) => s2.trim()).filter(Boolean), bad = names.filter((n) => !SYMBOL_NAMES[k].includes(n));
     if (bad.length) throw new Error(`--symbols ${k}: no such symbol ${bad.join(", ")} (have: ${SYMBOL_NAMES[k].join(", ")})`);
@@ -23826,14 +24234,14 @@ var init_direction2 = __esm({
 // ../artgen-mapgen/src/schema.ts
 function schemaKeys(s2, at4 = "") {
   const out = [];
-  const walk = (node, path) => {
+  const walk2 = (node, path) => {
     if (path && typeof node.description === "string" && node.description) out.push([path, node.description]);
     const props2 = node.properties;
-    if (props2) for (const [k, v] of Object.entries(props2)) walk(v, path ? `${path}.${k}` : k);
-    if (node.items && typeof node.items === "object") walk({ ...node.items, description: "" }, `${path}[]`);
-    for (const alt of [...node.anyOf ?? [], ...node.oneOf ?? []]) walk({ ...alt, description: "" }, path);
+    if (props2) for (const [k, v] of Object.entries(props2)) walk2(v, path ? `${path}.${k}` : k);
+    if (node.items && typeof node.items === "object") walk2({ ...node.items, description: "" }, `${path}[]`);
+    for (const alt of [...node.anyOf ?? [], ...node.oneOf ?? []]) walk2({ ...alt, description: "" }, path);
   };
-  walk(s2, at4);
+  walk2(s2, at4);
   const seen = /* @__PURE__ */ new Set();
   return out.filter(([p2]) => seen.has(p2) ? false : (seen.add(p2), true));
 }
@@ -24425,6 +24833,11 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
         onScene?.(s2);
         return s2;
       },
+      /**
+       * A spec moved by any rigid transform (A4a): an equivalent `sdf` spec (a group keeps its children's materials; a slab
+       * stays a slab). `m` is `pose.matrix(joint)` of a `rigs.parts3d` pose; `k` is the scene's, for imported cells.
+       */
+      rigidSpec: (spec, m, k) => rigidSpec(spec, m, k),
       /** A MagicaVoxel `.vox` held as base64 in the asset's source (`artgen convert` and `extrude` write these): add it with `addVox`. */
       vox: (base64) => decodeVox(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)))
     },
@@ -24473,8 +24886,24 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
         const r = bodyRig3d(plan2, o);
         onRig?.({ plan: r.plan, set: r.set, lengths: r.lengths });
         return r;
-      }
+      },
+      /**
+       * Rigid parts on pivots (A4a): `parts3d(joints, { clips })` for a tank's turret and wheels, a chest's lid, a door. Build
+       * the parts in the bind pose with `bone` naming each one's joint, move them with `pose.move(spec)` for the state, and
+       * pass the pose to `t2.scene3d({ k, parts: pose })`: `artgen mesh` meshes each part of the bind pose on its own and
+       * exports a node per joint, with a clip per state that has one.
+       */
+      parts3d: (joints, o = {}) => parts3d(joints, o)
     },
+    /**
+     * Kits of modular pieces (A4d, docs/BREADTH3D.md §4.7): `layout(ctx.brief.kit, { unit, k, origin, leaves, clips })` is
+     * the kit's layout (each piece a fixed joint at the origin `origin(piece, i)` gives it, each door's leaf a moving
+     * joint); build every piece in one `t2.scene3d({ k, kit: layout })`, each spec naming its piece (or leaf) in `bone`.
+     * The layout refuses a cell that is not a whole number of voxels. `pieces(block)` lists the pieces with their
+     * variants (`wall`, `wall_2`, …); `PIECES` is the fixed list, `DEFAULT` the block a brief without one gets, `ORIGINS`
+     * where each kind's origin sits. Template fp/kit.
+     */
+    kit: { PIECES: KIT_PIECES, DEFAULT: KIT_DEFAULT, ORIGINS: KIT_ORIGINS, pieces: kitPieceNames, layout: kitFromBrief },
     /**
      * Effects (P6c): particle emitters and presets drawn on the direction's effect colours (outer line from the
      * direction), palette cycling. `particles(layers, { w, h, t, duration })`; `preset(name, { w, h, duration })`.
@@ -24500,7 +24929,7 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
     rng
   };
 }
-function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only }) {
+function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only2 }) {
   const dc = dirContext(dir), size2 = resolveSize(dir, brief.size, brief.kind);
   const states2 = brief.states?.length ? brief.states : ["idle"];
   const facings = FACINGS[brief.directions ?? 1];
@@ -24591,7 +25020,7 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
       rotated: { from, deg }
     };
   };
-  const wanted = only && new Set(only);
+  const wanted = only2 && new Set(only2);
   for (const state of states2) for (const facing of facings) for (let frame = 0; frame < frames[state]; frame++) {
     if (wanted && !wanted.has(`${state}/${facing}/${frame}`)) continue;
     if (from && facing !== from) {
@@ -24678,6 +25107,9 @@ var init_render4 = __esm({
     init_anim();
     init_rigs();
     init_rig3d();
+    init_parts3d();
+    init_rigid();
+    init_kit3d();
     init_particles();
     init_scene();
     init_scene3d();
@@ -24724,13 +25156,13 @@ function measure2(g, { symAxis = "x", palette, shadow = "rgba(0,0,0,0.35)" }) {
       if (g.get(mx, my) === c) symHit++;
     }
   }
-  const pct2 = (v) => filled ? +(100 * v / filled).toFixed(1) : 0;
+  const pct3 = (v) => filled ? +(100 * v / filled).toFixed(1) : 0;
   const m = {
     fillPct: +(100 * filled / (w * h)).toFixed(1),
     colors: colors.size,
-    aaPartialPct: pct2(partial),
-    offPalettePct: pct2(offPal),
-    orphanPct: pct2(orphans),
+    aaPartialPct: pct3(partial),
+    offPalettePct: pct3(offPal),
+    orphanPct: pct3(orphans),
     outlinePct: edge2 ? +(100 * edgeDark / edge2).toFixed(1) : 0,
     symmetryPct: symTot ? +(100 * symHit / symTot).toFixed(1) : 0,
     hygiene: 0
@@ -24830,11 +25262,11 @@ function fillQA(frames, dir) {
   return { interior: interior2, brightest };
 }
 function animChecks(input, dir, kind, th = ANIM_THRESHOLDS) {
-  const checks = [], moving = input.states.filter((s2) => s2.frames.length > 1), effect = kind === "effect";
-  if (!moving.length) checks.push({ id: "frames", status: "skip", detail: "no animated states" });
+  const checks = [], moving2 = input.states.filter((s2) => s2.frames.length > 1), effect = kind === "effect";
+  if (!moving2.length) checks.push({ id: "frames", status: "skip", detail: "no animated states" });
   else {
     const why = [], seen = [];
-    for (const st of moving) {
+    for (const st of moving2) {
       const q = frameQA(st), w = st.frames[0].w;
       if (!effect && q.feetJump > th.feetMax) why.push(`${st.name}: feet jump ${q.feetJump} px between frames`);
       if (!effect && q.centreJump > Math.max(2, w * th.centreMax)) why.push(`${st.name}: body shifts ${q.centreJump} px sideways between frames`);
@@ -25603,9 +26035,9 @@ function asepriteJson(m, bin, g, image2) {
     let tag;
     for (const [at4, x, y, w, h, fi, state, frame, variant] of a.frames) {
       if (at4 !== bin) continue;
-      const strip2 = `${id2}/${state}/${a.facings[fi]}${variant ? `#${a.variants[variant]}` : ""}`;
-      if (!tag || tag.name !== strip2) {
-        tag = { name: strip2, from: frames.length, to: frames.length, direction: "forward" };
+      const strip3 = `${id2}/${state}/${a.facings[fi]}${variant ? `#${a.variants[variant]}` : ""}`;
+      if (!tag || tag.name !== strip3) {
+        tag = { name: strip3, from: frames.length, to: frames.length, direction: "forward" };
         tags.push(tag);
       } else tag.to = frames.length;
       frames.push({
@@ -25639,9 +26071,11 @@ ${packs.map((p2) => `  ${ident(p2.manifest.pack)}: ${url(p2.url)},`).join("\n")}
   if (models) {
     out += "\n// The models `artgen export --models` wrote (docs/GENERATE.md \xA75.3): variant 0 of each recipe that builds a 3D scene.\n";
     out += "export const Models = {\n";
-    for (const m of models)
-      out += `  ${ident(m.id)}: { id: ${JSON.stringify(m.id)}, url: ${url(m.url)}, rigged: ${m.rigged}, clips: ${JSON.stringify(m.clips)}, height: ${m.height}, bounds: ${JSON.stringify(m.bounds)}, lods: ${JSON.stringify(m.lods)} },
+    for (const m of models) {
+      const parts = m.form === "kit" ? `, form: "kit", kit: ${JSON.stringify(m.kit)}` : m.form ? `, form: ${JSON.stringify(m.form)}, parts: ${JSON.stringify(m.parts ?? [])}` : "";
+      out += `  ${ident(m.id)}: { id: ${JSON.stringify(m.id)}, url: ${url(m.url)}, rigged: ${m.rigged}, clips: ${JSON.stringify(m.clips)}, height: ${m.height}, bounds: ${JSON.stringify(m.bounds)}, lods: ${JSON.stringify(m.lods)}${parts} },
 `;
+    }
     out += "} as const;\n\nexport type ModelId = keyof typeof Models;\nexport type ClipOf<K extends ModelId> = keyof (typeof Models)[K]['clips'];\n";
   }
   return out;
@@ -26429,9 +26863,12 @@ function modelScene(module, dir, brief, request = {}, o = {}) {
     let scene2;
     const bind2 = bindBrief(brief), cell4 = firstCell(bind2);
     renderAsset(module, { ...draw, brief: bind2, cells: [cell4], onScene: (key3, sc) => {
-      if (key3 === cell4 && sc instanceof Scene3D && sc.pose && !scene2) scene2 = sc;
+      if (key3 === cell4 && sc instanceof Scene3D && (sc.pose || sc.parts) && !scene2) scene2 = sc;
     } });
-    if (scene2) return { scene: scene2, form: "rigged", cell: cell4 };
+    const found = scene2 ? scene2.pose ? "rigged" : scene2.kit ? "kit" : "articulated" : void 0;
+    if (scene2 && found && (!o.form || o.form === found)) return { scene: scene2, form: found, cell: cell4 };
+    if (o.form === "kit") throw new Error(`${label4}: not a kit \u2014 build the pieces in one scene with ctx.lib.t2.scene3d({ k, kit }) from ctx.lib.kit.layout (template fp/kit)`);
+    if (o.form === "articulated") throw new Error(`${label4}: not an articulated model \u2014 build the 3D-mode scene in a joint pose (ctx.lib.t2.scene3d({ k, parts }) with ctx.lib.rigs.parts3d)`);
     if (o.form === "rigged") throw new Error(`${label4}: not a rigged model \u2014 build the 3D-mode scene along a body rig's pose (ctx.lib.t2.scene3d({ k, pose }) with ctx.lib.rigs.body3d; template fp/character-rigged)`);
   }
   const cell3 = o.cell ?? firstCell(brief), scenes = /* @__PURE__ */ new Map();
@@ -26885,19 +27322,19 @@ function moodProfile(iv) {
 }
 function roleBases(m, a) {
   const kh = (m.key.h + a.keyShift + 360) % 360, ah = (m.accent.h + a.keyShift * 0.5 + 360) % 360;
-  const S3 = (s2) => Math.min(1, s2 * m.sat * a.satK), L2 = (l) => Math.max(0.1, Math.min(0.88, l * m.light * a.lightK));
+  const S4 = (s2) => Math.min(1, s2 * m.sat * a.satK), L2 = (l) => Math.max(0.1, Math.min(0.88, l * m.light * a.lightK));
   const lean = (h, amt) => (h + ((kh - h + 540) % 360 - 180) * Math.min(1, amt * a.unify) + 360) % 360;
   return {
-    skin: { h: lean(24, 0.1), s: S3(0.5), l: L2(0.62) },
-    hair: { h: lean(28, 0.2), s: S3(0.35), l: L2(0.3) },
-    cloth: { h: kh, s: S3(Math.max(0.38, m.key.s)), l: L2(0.44) },
-    leather: { h: lean(25, 0.2), s: S3(0.38), l: L2(0.36) },
-    metal: { h: lean(215, 0.3), s: S3(0.12), l: L2(0.62) },
-    wood: { h: lean(30, 0.2), s: S3(0.42), l: L2(0.42) },
-    stone: { h: lean(230, 0.4), s: S3(0.12), l: L2(0.5) },
+    skin: { h: lean(24, 0.1), s: S4(0.5), l: L2(0.62) },
+    hair: { h: lean(28, 0.2), s: S4(0.35), l: L2(0.3) },
+    cloth: { h: kh, s: S4(Math.max(0.38, m.key.s)), l: L2(0.44) },
+    leather: { h: lean(25, 0.2), s: S4(0.38), l: L2(0.36) },
+    metal: { h: lean(215, 0.3), s: S4(0.12), l: L2(0.62) },
+    wood: { h: lean(30, 0.2), s: S4(0.42), l: L2(0.42) },
+    stone: { h: lean(230, 0.4), s: S4(0.12), l: L2(0.5) },
     // the setting's ground and growth move only a quarter as far with the candidate's family rotation
-    dirt: m.ground ? { h: (m.ground.h + a.keyShift * 0.25 + 360) % 360, s: S3(m.ground.s), l: L2(m.ground.l) } : { h: lean(32, 0.3), s: S3(0.3), l: L2(0.36) },
-    grass: m.growth ? { h: (m.growth.h + a.keyShift * 0.25 + 360) % 360, s: S3(m.growth.s), l: L2(m.growth.l) } : { h: lean(100, 0.4), s: S3(0.45), l: L2(0.42) },
+    dirt: m.ground ? { h: (m.ground.h + a.keyShift * 0.25 + 360) % 360, s: S4(m.ground.s), l: L2(m.ground.l) } : { h: lean(32, 0.3), s: S4(0.3), l: L2(0.36) },
+    grass: m.growth ? { h: (m.growth.h + a.keyShift * 0.25 + 360) % 360, s: S4(m.growth.s), l: L2(m.growth.l) } : { h: lean(100, 0.4), s: S4(0.45), l: L2(0.42) },
     accent: { h: ah, s: Math.min(1, m.accent.s * Math.max(0.7, a.satK)), l: L2(m.accent.l) },
     glow: { h: (ah + 12) % 360, s: Math.min(1, m.accent.s * Math.max(0.7, a.satK) + 0.1), l: Math.min(0.85, L2(m.accent.l) + 0.18) }
   };
@@ -26971,11 +27408,11 @@ function generateCandidates(iv) {
 function mixDirections(base, take, id2) {
   const out = JSON.parse(JSON.stringify(base));
   const from = [];
-  for (const [part, src] of Object.entries(take)) {
-    if (!MIX_PARTS.includes(part)) throw new Error(`mix: unknown part ${part} (have: ${MIX_PARTS.join(", ")})`);
-    out[part] = JSON.parse(JSON.stringify(src[part]));
-    from.push(`${part} from ${src.id}`);
-    if (part === "palette") out.background = src.background;
+  for (const [part2, src] of Object.entries(take)) {
+    if (!MIX_PARTS.includes(part2)) throw new Error(`mix: unknown part ${part2} (have: ${MIX_PARTS.join(", ")})`);
+    out[part2] = JSON.parse(JSON.stringify(src[part2]));
+    from.push(`${part2} from ${src.id}`);
+    if (part2 === "palette") out.background = src.background;
   }
   const minRamp = Math.min(...Object.values(out.palette.ramps).filter((r) => r.length > 2).map((r) => r.length));
   if (out.shading.bands > minRamp) out.shading.bands = minRamp;
@@ -34683,6 +35120,35 @@ var require_dist = __commonJS({
 });
 
 // ../artgen-core/src/w2/briefs.ts
+function kitBriefIssues(b) {
+  const e = [];
+  if (b.kind !== "kit") return b.kit !== void 0 ? ["kit applies to kind kit"] : [];
+  const whole = (v2, lo, hi) => Number.isInteger(v2) && v2 >= lo && v2 <= hi;
+  const pos = (v2) => typeof v2 === "number" && Number.isFinite(v2) && v2 > 0;
+  const v = b.kit;
+  if (v === void 0) {
+  } else if (!isObj4(v) || Object.keys(v).some((k) => !["cell", "height", "wall", "floor", "pieces", "variants"].includes(k))) e.push("kit takes cell, height, wall, floor, pieces and variants");
+  else {
+    for (const k of ["cell", "height", "wall", "floor"]) if (!pos(v[k])) e.push(`kit.${k} must be metres (> 0)`);
+    if (pos(v.cell) && pos(v.wall) && v.wall >= v.cell) e.push("kit.wall must be thinner than a cell");
+    const pieces2 = v.pieces;
+    if (!(Array.isArray(pieces2) && pieces2.length)) e.push(`kit.pieces must list pieces from: ${KIT_PIECES.join(", ")}`);
+    else {
+      const bad = pieces2.filter((p2) => !KIT_PIECES.includes(p2));
+      if (bad.length) e.push(`kit.pieces: ${bad.map((x) => JSON.stringify(x)).join(", ")} not in the fixed list (${KIT_PIECES.join(", ")})`);
+      if (new Set(pieces2).size !== pieces2.length) e.push("kit.pieces lists a piece twice");
+    }
+    if (v.variants !== void 0) {
+      if (!isObj4(v.variants)) e.push("kit.variants must map a piece to its number of versions");
+      else for (const [k, n] of Object.entries(v.variants)) {
+        if (!Array.isArray(pieces2) || !pieces2.includes(k)) e.push(`kit.variants.${k}: not a listed piece`);
+        else if (!whole(n, 1, 16)) e.push(`kit.variants.${k} must be 1 to 16 versions`);
+      }
+    }
+  }
+  if (isObj4(b.mesh) && b.mesh.look === "baked") e.push("a kit must use the pbr look (mesh.look baked would keep the light of the side a piece was built facing)");
+  return e;
+}
 function varyIssues(v) {
   if (!isObj4(v) || Object.keys(v).some((k) => k !== "variants" && k !== "open")) return ["vary takes variants and open"];
   const e = [];
@@ -34781,6 +35247,7 @@ function validateBrief(b, where = "brief") {
     }
   }
   if (b.vary !== void 0) for (const m of varyIssues(b.vary)) e.push(`${at4}: ${m}`);
+  for (const m of kitBriefIssues(b)) e.push(`${at4}: ${m}`);
   if (b.rotate !== void 0) {
     const facings = FACINGS[b.directions ?? 1] ?? [];
     if (b.rotate !== "rotsprite") e.push(`${at4}: rotate must be rotsprite`);
@@ -34851,8 +35318,9 @@ var init_briefs = __esm({
     import_yaml = __toESM(require_dist(), 1);
     init_direction();
     init_stages();
+    init_kit3d();
     init_render4();
-    BRIEF_KINDS = ["character", "creature", "prop", "tile", "tileset", "texture", "effect", "viewmodel", "ui-icon", "layer"];
+    BRIEF_KINDS = ["character", "creature", "prop", "tile", "tileset", "texture", "effect", "viewmodel", "ui-icon", "layer", "kit"];
     IMPORTANCE = ["hero", "standard", "filler"];
     BODIES = ["humanoid", "quadruped", "serpent", "flyer", "large"];
     ID = /^[a-z][a-z0-9_-]*$/;
@@ -34960,15 +35428,15 @@ function page(items, bodies, o, key3) {
     const j = Math.floor(r() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
-  const S3 = 5, cell3 = Math.max(8, ...bodies.map((b) => Math.max(b.w, b.h))) * S3 + 16, cols = Math.min(5, Math.max(1, items.length)), rows3 = Math.ceil(items.length / cols);
+  const S4 = 5, cell3 = Math.max(8, ...bodies.map((b) => Math.max(b.w, b.h))) * S4 + 16, cols = Math.min(5, Math.max(1, items.length)), rows3 = Math.ceil(items.length / cols);
   const silhouettes = new Grid(cols * cell3, Math.max(1, rows3) * (cell3 + 12)).fill(0, 0, cols * cell3, Math.max(1, rows3) * (cell3 + 12), "#d8d8d8");
   order.forEach((ix, n) => {
     const b = bodies[ix], cx = n % cols * cell3, cy = Math.floor(n / cols) * (cell3 + 12), L2 = rosterLabel(o.from + n);
     key3[L2] = items[ix].id;
     drawText(silhouettes, cx + 4, cy + 3, L2, "#000000", 1);
-    const ox = cx + (cell3 - b.w * S3 >> 1), oy = cy + 12 + cell3 - 8 - b.h * S3;
+    const ox = cx + (cell3 - b.w * S4 >> 1), oy = cy + 12 + cell3 - 8 - b.h * S4;
     for (let j = 0; j < b.h; j++) for (let k = 0; k < b.w; k++) if (b.mask[j * b.w + k]) {
-      silhouettes.fill(ox + k * S3, oy + j * S3, S3, S3, "#000000");
+      silhouettes.fill(ox + k * S4, oy + j * S4, S4, S4, "#000000");
       silhouettes.set(cx + cell3 - b.w - 3 + k, cy + 3 + j, "#000000");
     }
   });
@@ -35088,7 +35556,7 @@ function recommend(sets, o = {}) {
       confidence = n >= 3 * minAssets ? "high" : n >= 2 * minAssets ? "medium" : "low";
     }
     const perAssetImg = assets.map((a) => ofKind.filter((r) => r.key === a).reduce((s2, r) => s2 + r.imageTokens, 0)).filter((x) => x > 0);
-    const p90 = perAssetImg.length ? pct(perAssetImg, 0.9) : 0, cap = perAssetImg.length >= minAssets + 2 ? Math.ceil(p90 * 1.5 / 500) * 500 : void 0;
+    const p90 = perAssetImg.length ? pct2(perAssetImg, 0.9) : 0, cap = perAssetImg.length >= minAssets + 2 ? Math.ceil(p90 * 1.5 / 500) * 500 : void 0;
     const fins = assets.map((a) => ofKind.filter((r) => r.key === a && r.stage === "finish")).filter((f) => f.length);
     const firstFin = fins.map((f) => f.find((r) => r.pass === "f")?.delta).filter((d) => d !== void 0);
     const finished = [...finals].filter(([, k]) => k === kind).map(([a]) => a), bl = blind.filter((b) => b.kind === kind);
@@ -35100,7 +35568,7 @@ function recommend(sets, o = {}) {
       revisionPasses: revisionPasses2,
       confidence,
       why,
-      imageTokens: { n: perAssetImg.length, p50: perAssetImg.length ? pct(perAssetImg, 0.5) : 0, p90, ...cap && { cap } },
+      imageTokens: { n: perAssetImg.length, p50: perAssetImg.length ? pct2(perAssetImg, 0.5) : 0, p90, ...cap && { cap } },
       finish: { n: fins.length, ...firstFin.length && { meanGain: mean2(firstFin) }, ...fins.length && { extraFinishRate: round4(fins.filter((f) => f.length > 1).length / fins.length) } },
       ...finished.length && { userRevisionRate: round4(finished.filter((a) => feedback2.has(a)).length / finished.length) },
       ...bl.length && { blindGap: { n: bl.length, mean: mean2(bl.map((b) => b.gap)) } }
@@ -35208,14 +35676,14 @@ function applyRecommendations(cfg, patch) {
   for (const [k, v] of Object.entries(patch.budget.perKind)) perKind[k] = { ...perKind[k] ?? {}, ...v };
   return { ...cfg, budget: { ...cfg.budget, ...Object.keys(perKind).length && { perKind } }, models: { ...cfg.models, ...patch.models } };
 }
-var round4, mean2, pct, stageOfRec, baseIndex, sg;
+var round4, mean2, pct2, stageOfRec, baseIndex, sg;
 var init_recommend = __esm({
   "../artgen-core/src/w2/recommend.ts"() {
     "use strict";
     init_analytics2();
     round4 = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
     mean2 = (xs) => round4(xs.reduce((a, b) => a + b, 0) / xs.length);
-    pct = (xs, q) => {
+    pct2 = (xs, q) => {
       const s2 = [...xs].sort((a, b) => a - b);
       return s2[Math.min(s2.length - 1, Math.max(0, Math.ceil(q * s2.length) - 1))];
     };
@@ -35540,12 +36008,12 @@ async function renderMapFiles(p2, ref, o = {}) {
   const formats2 = o.formats ?? ["svg", "png"], files = [];
   if (o.fit && o.ppu !== void 0) throw new Error("--fit and --ppu both set the scale: use one");
   const crop3 = clampCrop(o.crop ?? [0, 0, m.cols, m.rows], m.cols, m.rows), ppu = o.fit ? fitPpu(crop3[2], crop3[3], o.fit) : o.ppu ?? 40;
-  const size2 = [Math.round(crop3[2] * ppu), Math.round(crop3[3] * ppu)], unit4 = o.fit?.unit ?? "px";
+  const size2 = [Math.round(crop3[2] * ppu), Math.round(crop3[3] * ppu)], unit5 = o.fit?.unit ?? "px";
   const pageScale = o.pageScale ?? (o.fit ? PX_PER_MM : void 0);
   if (formats2.includes("png")) await initNodeMapSvg();
   mkdirSync2(out, { recursive: true });
   for (const theme of o.themes ?? ["color"]) {
-    const svg4 = map_exports.renderMapSvg(m, { theme, ppu, layers: o.layers, field, ...o.crop && { crop: crop3 }, unit: unit4, pageScale }), base = join3(out, `${id2}.${theme}`);
+    const svg4 = map_exports.renderMapSvg(m, { theme, ppu, layers: o.layers, field, ...o.crop && { crop: crop3 }, unit: unit5, pageScale }), base = join3(out, `${id2}.${theme}`);
     if (formats2.includes("svg")) {
       writeFileSync2(`${base}.svg`, svg4);
       files.push(`${base}.svg`);
@@ -35555,11 +36023,11 @@ async function renderMapFiles(p2, ref, o = {}) {
       files.push(`${base}.png`);
     }
   }
-  return { files: files.map((f) => relative(process.cwd(), f)), terrains: map_exports.terrainsUsed(field), rivers: field.rivers.length, size: size2, crop: crop3, ppu, svg: svgSize(crop3, ppu, unit4), pageScale: pageScale ?? null, unplaced: map_exports.mapLabelLayout(m, ppu, pageScale).unplaced };
+  return { files: files.map((f) => relative(process.cwd(), f)), terrains: map_exports.terrainsUsed(field), rivers: field.rivers.length, size: size2, crop: crop3, ppu, svg: svgSize(crop3, ppu, unit5), pageScale: pageScale ?? null, unplaced: map_exports.mapLabelLayout(m, ppu, pageScale).unplaced };
 }
-function svgSize(crop3, ppu, unit4) {
-  const f = unit4 === "mm" ? 96 / 25.4 : 1, r = (v) => Math.round(v * ppu / f * 100) / 100;
-  return { width: r(crop3[2]), height: r(crop3[3]), unit: unit4 };
+function svgSize(crop3, ppu, unit5) {
+  const f = unit5 === "mm" ? 96 / 25.4 : 1, r = (v) => Math.round(v * ppu / f * 100) / 100;
+  return { width: r(crop3[2]), height: r(crop3[3]), unit: unit5 };
 }
 function numbers2(v, what, pairs2 = true) {
   const xs = (v ?? "").split(",").map((s2) => s2.trim()).filter(Boolean).map(Number);
@@ -35580,8 +36048,8 @@ function shapeFrom(o) {
 function parseLayers(v, names = map_exports.MAP_LAYERS) {
   if (!v) return void 0;
   const out = {};
-  for (const part of v.split(",").map((s2) => s2.trim()).filter(Boolean)) {
-    const [name, val] = part.split("=");
+  for (const part2 of v.split(",").map((s2) => s2.trim()).filter(Boolean)) {
+    const [name, val] = part2.split("=");
     if (!names.includes(name)) throw new Error(`--layers: unknown layer ${name} (${names.join(", ")})`);
     out[name] = val === void 0 ? false : onOff(val);
   }
@@ -35637,7 +36105,7 @@ var init_map2 = __esm({
     shown = (p2, f) => relative(p2?.root ?? process.cwd(), f);
     mapSummary = (m) => ({ id: m.id, preset: m.preset, size: `${m.cols}x${m.rows}`, ...m.title && { title: m.title }, edits: m.edits.length, labels: m.overlay.labels.length, symbols: m.overlay.symbols.length });
     onOff = (v) => v === void 0 ? void 0 : /^(on|true|yes|1)$/i.test(v);
-    km = (l, unit4) => `${l.map} (${l.scale} ${unit4})`;
+    km = (l, unit5) => `${l.map} (${l.scale} ${unit5})`;
     at3 = (p2) => `${p2[0]},${p2[1]}`;
   }
 });
@@ -35706,7 +36174,7 @@ async function renderDungeonFiles(p2, ref, o = {}) {
   if (o.crop && o.rooms?.length) throw new Error("--crop and --room both set the window: use one");
   if (o.margin !== void 0 && !o.rooms?.length) throw new Error("--margin goes with --room");
   const window = o.rooms?.length ? dungeon_exports.roomCrop(m, o.rooms, o.margin, layout4) : o.crop;
-  const crop3 = clampCrop(window ?? [0, 0, m.cols, m.rows], m.cols, m.rows), unit4 = o.fit?.unit ?? "px";
+  const crop3 = clampCrop(window ?? [0, 0, m.cols, m.rows], m.cols, m.rows), unit5 = o.fit?.unit ?? "px";
   const pageScale = o.pageScale ?? (o.fit ? PX_PER_MM : void 0), underlay = readUnderlay(p2, ref, m);
   const view = { layers: o.layers, layout: layout4, ...window && { crop: crop3 }, pageScale };
   let ppu = o.fit ? fitPpu(crop3[2], crop3[3], o.fit) : o.ppu ?? 40;
@@ -35726,7 +36194,7 @@ async function renderDungeonFiles(p2, ref, o = {}) {
   const px = dungeon_exports.dungeonRenderSize(m, { ...view, ppu }), size2 = [Math.round(px.width), Math.round(px.height)];
   if (formats2.includes("png")) await initNodeMapSvg();
   mkdirSync3(out, { recursive: true });
-  const svg4 = dungeon_exports.renderDungeonSvg(m, { ...view, ppu, unit: unit4, ...underlay && { underlay } }), base = join4(out, id2);
+  const svg4 = dungeon_exports.renderDungeonSvg(m, { ...view, ppu, unit: unit5, ...underlay && { underlay } }), base = join4(out, id2);
   if (formats2.includes("svg")) {
     writeFileSync3(`${base}.svg`, svg4);
     files.push(`${base}.svg`);
@@ -35735,7 +36203,7 @@ async function renderDungeonFiles(p2, ref, o = {}) {
     writeFileSync3(`${base}.png`, encodePNG(rasterizeSvg(svg4, size2[0], size2[1])));
     files.push(`${base}.png`);
   }
-  return { files: files.map((f) => relative2(process.cwd(), f)), rooms: m.rooms.length, corridors: m.corridors.length, doors: layout4.doors.length, size: size2, crop: crop3, ppu, svg: svgSize([0, 0, px.width, px.height], 1, unit4), pageScale: pageScale ?? null, unplaced: [
+  return { files: files.map((f) => relative2(process.cwd(), f)), rooms: m.rooms.length, corridors: m.corridors.length, doors: layout4.doors.length, size: size2, crop: crop3, ppu, svg: svgSize([0, 0, px.width, px.height], 1, unit5), pageScale: pageScale ?? null, unplaced: [
     ...dungeon_exports.roomLabelLayout(m, layout4, { ppu, pageScale }).filter((r) => !r.placed).map((r) => ({ room: m.rooms[r.room].id, text: m.rooms[r.room].label ?? String(layout4.rooms[r.room].number ?? "") })),
     ...dungeon_exports.dungeonLabelLayout(dungeon_exports.withMarks(m, layout4).spec, ppu, pageScale, layout4).unplaced
   ] };
@@ -35773,16 +36241,16 @@ function describeDungeon(m) {
   ].join("\n");
 }
 function describeDungeonFacts(r) {
-  const unit4 = r.unit.scale, box2 = (b) => `${b.cells.w}\xD7${b.cells.h} cells (${b.scale.w}\xD7${b.scale.h} ${unit4}) at ${b.cells.x},${b.cells.y}`;
+  const unit5 = r.unit.scale, box2 = (b) => `${b.cells.w}\xD7${b.cells.h} cells (${b.scale.w}\xD7${b.scale.h} ${unit5}) at ${b.cells.x},${b.cells.y}`;
   const end = endText;
   return [
-    `${r.id}: ${r.size.cols}\xD7${r.size.rows} cells; positions in cells, lengths also in ${unit4}`,
+    `${r.id}: ${r.size.cols}\xD7${r.size.rows} cells; positions in cells, lengths also in ${unit5}`,
     `rooms (${r.rooms.length}):${r.rooms.map((m) => `
   ${m.id}${m.number !== null ? ` #${m.number}` : ""}: ${m.shape} ${box2(m.box)}${m.label ? ` "${m.label}"` : ""}${m.doors.length ? `; doors ${m.doors.map((d) => `${d.kind}${d.at ? ` at ${d.at.join(",")}` : ""}`).join(", ")}` : ""}${m.connections?.length ? `; joins ${m.connections.map((c) => `${c.to} (${c.kind})`).join(", ")}` : ""}`).join("")}`,
     `corridors (${r.corridors.length}):${r.corridors.map((c) => `
-  ${c.index}. ${end(c.from)} \u2192 ${end(c.to)}: ${c.length.map} cells (${c.length.scale} ${unit4}), width ${c.width}${c.doors.some(Boolean) ? `, doors ${c.doors.map((d) => d ?? "none").join("/")}` : ""}`).join("")}`,
+  ${c.index}. ${end(c.from)} \u2192 ${end(c.to)}: ${c.length.map} cells (${c.length.scale} ${unit5}), width ${c.width}${c.doors.some(Boolean) ? `, doors ${c.doors.map((d) => d ?? "none").join("/")}` : ""}`).join("")}`,
     `exits (${r.exits.length}):${r.exits.map((x) => `
-  corridor ${x.corridor} ${x.end} at ${x.at.join(",")}${x.room ? ` from ${x.room}` : ""}: nearest edge ${x.edge}, ${x.distance.map} cells (${x.distance.scale} ${unit4})`).join("")}`,
+  corridor ${x.corridor} ${x.end} at ${x.at.join(",")}${x.room ? ` from ${x.room}` : ""}: nearest edge ${x.edge}, ${x.distance.map} cells (${x.distance.scale} ${unit5})`).join("")}`,
     `overlaps (${r.overlaps.length}):${r.overlaps.map((o) => `
   ${o.rooms.join(" / ")}: ${o.count} cells, ${box2(o.box)}`).join("")}`,
     `unreached rooms: ${r.unreached.join(", ") || "none"}`,
@@ -35893,7 +36361,7 @@ async function renderSettlementFiles(p2, ref, o = {}) {
   const results = [];
   for (const job of jobs) {
     const sheet = job.view === "plan" ? settlement_exports.planSheet(m, m.buildings.find((b) => b.id === job.building)) : { cols: m.cols, rows: m.rows };
-    const crop3 = clampCrop(o.crop ?? [0, 0, sheet.cols, sheet.rows], sheet.cols, sheet.rows), unit4 = o.fit?.unit ?? "px", pageScale = o.pageScale ?? (o.fit ? PX_PER_MM : void 0);
+    const crop3 = clampCrop(o.crop ?? [0, 0, sheet.cols, sheet.rows], sheet.cols, sheet.rows), unit5 = o.fit?.unit ?? "px", pageScale = o.pageScale ?? (o.fit ? PX_PER_MM : void 0);
     const view = { view: job.view, ...job.building && { building: job.building }, ...job.floor !== void 0 && { floor: job.floor }, buildings: o.buildings, layers: o.layers, ...job.view === "site" && { layout: layout4 }, ...o.crop && { crop: crop3 }, pageScale };
     let ppu = o.fit ? fitPpu(crop3[2], crop3[3], o.fit) : o.ppu ?? (job.view === "plan" ? 40 : 24);
     if (o.fit) {
@@ -35914,7 +36382,7 @@ async function renderSettlementFiles(p2, ref, o = {}) {
     const px = settlement_exports.settlementRenderSize(m, { ...view, ppu }), size2 = [Math.round(px.width), Math.round(px.height)], files = [];
     const stem = job.view === "plan" ? `${id2}.${job.building}.${(job.floor ?? 0) < 0 ? `c${-(job.floor ?? 0)}` : `f${job.floor ?? 0}`}` : id2;
     for (const theme of themes) {
-      const svg4 = settlement_exports.renderSettlementSvg(m, { ...view, ppu, unit: unit4, theme, ...underlay && job.view === "site" && { underlay } }), base = join5(out, `${stem}.${theme}`);
+      const svg4 = settlement_exports.renderSettlementSvg(m, { ...view, ppu, unit: unit5, theme, ...underlay && job.view === "site" && { underlay } }), base = join5(out, `${stem}.${theme}`);
       if (formats2.includes("svg")) {
         writeFileSync4(`${base}.svg`, svg4);
         files.push(`${base}.svg`);
@@ -35924,17 +36392,17 @@ async function renderSettlementFiles(p2, ref, o = {}) {
         files.push(`${base}.png`);
       }
     }
-    results.push({ files: files.map((f) => relative3(process.cwd(), f)), view: job.view, ...job.building && { building: job.building }, ...job.floor !== void 0 && { floor: job.floor }, size: size2, crop: crop3, ppu, svg: svgSize([0, 0, px.width, px.height], 1, unit4) });
+    results.push({ files: files.map((f) => relative3(process.cwd(), f)), view: job.view, ...job.building && { building: job.building }, ...job.floor !== void 0 && { floor: job.floor }, size: size2, crop: crop3, ppu, svg: svgSize([0, 0, px.width, px.height], 1, unit5) });
   }
   return results;
 }
 function describeSettlement(m) {
-  const g = m.gen, l = settlement_exports.layoutSettlement(m), unit4 = m.scale.unit;
+  const g = m.gen, l = settlement_exports.layoutSettlement(m), unit5 = m.scale.unit;
   const counts = (xs) => Object.entries(xs.reduce((a, k) => (a[k] = (a[k] ?? 0) + 1, a), {})).map(([k, n]) => `${n} ${k}`).join(", ") || "none";
   return [
-    `${m.id}${m.title ? ` "${m.title}"` : ""}: a ${m.kind}, ${m.cols}\xD7${m.rows} cells of ${m.scale.perCell} ${unit4} (plans in ${m.interior.perCell} ${unit4} cells), seed ${m.seed}, ${m.ground} ground`,
+    `${m.id}${m.title ? ` "${m.title}"` : ""}: a ${m.kind}, ${m.cols}\xD7${m.rows} cells of ${m.scale.perCell} ${unit5} (plans in ${m.interior.perCell} ${unit5} cells), seed ${m.seed}, ${m.ground} ground`,
     `  gen: buildings ${g.buildings}, density ${g.density}, streets ${g.streets}, wall ${g.wall}, water ${g.water}, trees ${g.trees}, fields ${g.fields}, market ${g.market ? "on" : "off"}, castle ${g.castle ? "on" : "off"}, interiors ${g.interiors ? "on" : "off"}`,
-    `  grid: ${m.grid.show ? `every ${m.grid.size * m.scale.perCell} ${unit4}${m.grid.sub ? ", sub-grid" : ""}` : "off"}; numbers ${m.numbers ? "on" : "off"}, scale bar ${m.scaleBar ? "on" : "off"}, compass ${m.compass ? "on" : "off"}, legend ${m.legend ? "on" : "off"}${m.underlay ? `; underlay ${m.underlay.map} at ${m.underlay.origin.join(",")}, ${m.underlay.scale} map units a cell` : ""}`,
+    `  grid: ${m.grid.show ? `every ${m.grid.size * m.scale.perCell} ${unit5}${m.grid.sub ? ", sub-grid" : ""}` : "off"}; numbers ${m.numbers ? "on" : "off"}, scale bar ${m.scaleBar ? "on" : "off"}, compass ${m.compass ? "on" : "off"}, legend ${m.legend ? "on" : "off"}${m.underlay ? `; underlay ${m.underlay.map} at ${m.underlay.origin.join(",")}, ${m.underlay.scale} map units a cell` : ""}`,
     `  buildings (${m.buildings.length}):${l.buildings.map((bg) => {
       const b = bg.building;
       return `
@@ -36217,7 +36685,7 @@ import { join as join7 } from "node:path";
 function benchSource(a) {
   return readFileSync8(join7(BENCH_ROOT, "assets", a.file), "utf8");
 }
-function strip(r) {
+function strip2(r) {
   const g = new Grid(r.size[0] * r.cells.length, r.size[1]);
   r.cells.forEach((c, i) => g.blit(c.grid, i * r.size[0], 0));
   return g;
@@ -36234,7 +36702,7 @@ async function runBench(dir, opts = {}) {
     const stages = opts.stages ? /* @__PURE__ */ new Map() : void 0;
     const render11 = renderAsset(asset.module, { dir, brief: asset.brief, stages });
     if (stages) for (const [k, g] of stages) opts.stages.set(`${asset.id}/${k}`, g);
-    const s2 = strip(render11);
+    const s2 = strip2(render11);
     const report2 = conformance({
       frames: render11.cells.map((c) => c.grid),
       dir,
@@ -36472,7 +36940,7 @@ async function renderVersion(a, version, opts = {}) {
     if (existsSync9(snap2) && !opts.variant && !opts.params) stale = finishStale(JSON.parse(readFileSync9(snap2, "utf8")), patches);
     src = sourceOf(a, base) + "\n" + source;
   }
-  const s2 = strip(render11), grid5 = reviewGrid(render11, a.dir);
+  const s2 = strip2(render11), grid5 = reviewGrid(render11, a.dir);
   const report2 = conformance({
     frames: render11.cells.map((c) => c.grid),
     dir: a.dir,
@@ -36503,14 +36971,14 @@ function contextFor(a, g) {
 }
 function firstFacing(r) {
   const f = r.facings[0];
-  return strip({ ...r, cells: r.cells.filter((c) => c.facing === f) });
+  return strip2({ ...r, cells: r.cells.filter((c) => c.facing === f) });
 }
 function reviewGrid(r, dir) {
   const g = withFp(layoutGrid(r), r, dir);
   const special = r.brief.kind === "layer" || r.brief.view === "stack" || !!r.brief.autotile || TILE_KINDS.has(r.brief.kind);
-  const f = r.facings[0], moving = special ? [] : r.states.filter((s2) => r.frames[s2] > 1);
-  if (!moving.length) return g;
-  const rows3 = moving.map((s2) => onionSkin(r.cells.filter((c) => c.state === s2 && c.facing === f).sort((a, b) => a.frame - b.frame).map((c) => c.grid)));
+  const f = r.facings[0], moving2 = special ? [] : r.states.filter((s2) => r.frames[s2] > 1);
+  if (!moving2.length) return g;
+  const rows3 = moving2.map((s2) => onionSkin(r.cells.filter((c) => c.state === s2 && c.facing === f).sort((a, b) => a.frame - b.frame).map((c) => c.grid)));
   const out = new Grid(Math.max(g.w, ...rows3.map((x) => x.w)), g.h + rows3.reduce((n, x) => n + x.h + 2, 0));
   out.blit(g, 0, 0);
   let y = g.h + 2;
@@ -36542,7 +37010,7 @@ function withFp(g, r, dir) {
 }
 function layoutGrid(r) {
   if (r.brief.kind === "layer" && r.states.length > 1) {
-    const cells = r.states.map((s2) => r.cells.find((c) => c.state === s2)), row = strip({ ...r, cells });
+    const cells = r.states.map((s2) => r.cells.find((c) => c.state === s2)), row = strip2({ ...r, cells });
     const layers = cells.map((c, i) => ({ grid: c.grid, depth: (i + 1) / cells.length }));
     const scroll = parallaxStrip(layers, r.size[0], [0, Math.round(r.size[0] / 3), Math.round(2 * r.size[0] / 3)]);
     const g = new Grid(Math.max(row.w, scroll.w), row.h + 2 + scroll.h);
@@ -36552,7 +37020,7 @@ function layoutGrid(r) {
   }
   if (r.brief.view === "stack") {
     const slices = r.cells.filter((c) => c.state === r.states[0] && c.facing === r.facings[0]).map((c) => c.grid);
-    const row = strip({ ...r, cells: r.cells.filter((c) => c.state === r.states[0] && c.facing === r.facings[0]) }), turn = stackStrip(slices, 8, 1);
+    const row = strip2({ ...r, cells: r.cells.filter((c) => c.state === r.states[0] && c.facing === r.facings[0]) }), turn = stackStrip(slices, 8, 1);
     const g = new Grid(Math.max(row.w, turn.w), row.h + 2 + turn.h);
     g.blit(row, 0, 0);
     g.blit(turn, 0, row.h + 2);
@@ -36581,7 +37049,7 @@ function layoutGrid(r) {
     });
     return g;
   }
-  if (r.cells.length <= 8) return strip(r);
+  if (r.cells.length <= 8) return strip2(r);
   const facings = r.facings.filter((f) => r.cells.some((c) => c.facing === f && !c.mirrored));
   return assembleSheet({ ...r, facings, cells: r.cells.filter((c) => facings.includes(c.facing)) }, 1).grid;
 }
@@ -37066,6 +37534,393 @@ var init_generate4 = __esm({
   }
 });
 
+// ../artgen-scene/src/mesh/articulated.ts
+function only(specs, keep, bone) {
+  const out = [];
+  for (const s2 of specs) {
+    const own = s2.bone ?? bone;
+    if (s2.type === "group") {
+      const kids = only(s2.children ?? [], keep, own);
+      if (kids.length) out.push({ ...s2, children: kids });
+    } else if (keep(own)) out.push(s2);
+  }
+  return out;
+}
+function bonesOf(specs, bone, out = /* @__PURE__ */ new Set()) {
+  for (const s2 of specs) {
+    const own = s2.bone ?? bone;
+    if (s2.type === "group") bonesOf(s2.children ?? [], own, out);
+    else if (own !== void 0) out.add(own);
+  }
+  return out;
+}
+function partGeometry(scene, parts) {
+  const root = parts.joints.find((j) => j.parent === void 0)?.name, names = new Set(parts.joints.map((j) => j.name)), geometry = /* @__PURE__ */ new Map(), k = scene.k;
+  const unknown = [...bonesOf(scene.specs)].filter((b) => !names.has(b));
+  for (const j of parts.joints) {
+    const specs = only(scene.specs, (b) => b === void 0 ? j.name === root : b === j.name);
+    if (!specs.length) continue;
+    const sub6 = new Scene3D(scene.dir, { k });
+    sub6.add(...specs);
+    const field = sceneField(sub6);
+    if (!field.bounds) continue;
+    const cells = sub6.voxelSet().cells, filled = new Set(cells.map((c) => `${c.v[0]},${c.v[1]},${c.v[2]}`)), surface = [];
+    for (const { v: [x, y, z] } of cells) {
+      if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, c]) => !filled.has(`${x + a},${y + b},${z + c}`))) surface.push([(x + 0.5) / k, (y + 0.5) / k, (z + 0.5) / k]);
+    }
+    geometry.set(j.name, { joint: j.name, field, surface, bounds: field.bounds });
+  }
+  return { geometry, unknown };
+}
+function partBudgets(surface, budget) {
+  const names = Object.keys(surface), total = names.reduce((s2, n) => s2 + surface[n], 0), spare = Math.max(0, budget - MIN_PART * names.length);
+  return Object.fromEntries(names.map((n) => [n, MIN_PART + Math.floor(spare * surface[n] / Math.max(1, total))]));
+}
+function meshParts(scene, joints, geometry, budgets, o) {
+  const mode = o.mode ?? "auto", look = o.look ?? "pbr", texels = o.texels ?? 4, pad = 1 / scene.k;
+  const pos = [], idx = [], triJoint = [], partOf = [], smooth4 = [], parts = [], pi = /* @__PURE__ */ new Map(), fields2 = [];
+  const at4 = /* @__PURE__ */ new Map();
+  let gn = 0, gh = Infinity;
+  for (const name of joints) {
+    const g = geometry.get(name);
+    if (!g) continue;
+    const f = g.field, [x0, y0, z0, x1, y1, z1] = g.bounds;
+    const c = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budgets[name]);
+    gn = Math.max(gn, c.n);
+    gh = Math.min(gh, c.h);
+    const base = pos.length / 3, P2 = c.positions, I = c.indices, ji = joints.indexOf(name);
+    fields2[ji] = f;
+    for (let i = 0; i < P2.length; i++) pos.push(P2[i]);
+    for (let t = 0; t < I.length / 3; t++) {
+      const v = [0, 1, 2].map((q) => I[t * 3 + q]), ctr = [0, 1, 2].map((a) => (P2[v[0] * 3 + a] + P2[v[1] * 3 + a] + P2[v[2] * 3 + a]) / 3);
+      const s2 = f.paint(ctr, f.normal(...ctr)), label4 = `${name}:${s2.part}`;
+      if (!pi.has(label4)) {
+        pi.set(label4, parts.length);
+        parts.push(label4);
+      }
+      idx.push(base + v[0], base + v[1], base + v[2]);
+      triJoint.push(ji);
+      partOf.push(pi.get(label4));
+      smooth4.push(mode === "smooth" ? 1 : mode === "faceted" ? 0 : (s2.shade ?? o.shade ?? "flat") === "toon" ? 1 : 0);
+    }
+  }
+  if (!idx.length) throw new Error("mesh: the scene is empty");
+  const positions = new Float32Array(pos), indices = new Uint32Array(idx), joint = Uint16Array.from(triJoint);
+  for (let t = 0; t < joint.length; t++) for (let q = 0; q < 3; q++) {
+    const v = indices[t * 3 + q], key3 = `${positions[v * 3]},${positions[v * 3 + 1]},${positions[v * 3 + 2]}`;
+    if (!at4.has(key3)) at4.set(key3, fields2[joint[t]]);
+  }
+  const uv = layoutUvs({ positions, indices, part: Uint16Array.from(partOf), parts, smooth: Uint8Array.from(smooth4), normal: (p2) => (at4.get(`${p2[0]},${p2[1]},${p2[2]}`) ?? fields2[joint[0]]).normal(p2[0], p2[1], p2[2]) }, texels);
+  const all = fields2.filter(Boolean), combined = { ...all[0], solids: all.flatMap((f) => f.solids) };
+  const textures = bakeTextures(uv.mesh, uv.width, uv.height, combined, scene.dir, { look, seed: o.seed, fieldOf: (t) => fields2[joint[t]] });
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i += 3) for (let a = 0; a < 3; a++) {
+    lo[a] = Math.min(lo[a], positions[i + a]);
+    hi[a] = Math.max(hi[a], positions[i + a]);
+  }
+  const budget = o.budget ?? Object.values(budgets).reduce((s2, b) => s2 + b, 0);
+  return {
+    result: { mesh: uv.mesh, textures, atlas: [uv.width, uv.height], texels: uv.texels, charts: uv.charts, budget, mode, look, grid: { n: gn, h: gh }, bounds: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]] },
+    joint
+  };
+}
+function buildArticulated(scene, o) {
+  const pose = scene.parts;
+  if (!pose) throw new Error("parts: the scene has no joint pose (build it with ctx.lib.t2.scene3d({ k, parts }) from ctx.lib.rigs.parts3d)");
+  if (!pose.bind) throw new Error(`parts: the scene was built in ${pose.state} at t = ${pose.t}, not the bind pose (every joint at 0)`);
+  const parts = pose.parts, joints = parts.joints.map((j) => j.name), { geometry, unknown } = partGeometry(scene, parts);
+  if (!geometry.size) throw new Error("mesh: the scene is empty");
+  const surface = Object.fromEntries([...geometry.values()].map((g) => [g.joint, g.surface.length])), budget = o.budget ?? 2e3, texels = o.texels ?? 4, lods = [];
+  for (let i = 0; i < Math.max(1, Math.min(4, o.lods ?? 3)); i++) {
+    const b = i ? Math.max(MIN_PART * geometry.size, Math.floor(budget / 4 ** i)) : budget;
+    if (i && b >= lods[i - 1].budget) break;
+    const budgets = partBudgets(surface, b);
+    const { result, joint } = meshParts(scene, joints, geometry, budgets, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i) });
+    if (i && (result.mesh.indices.length / 3 > b || [...geometry.keys()].some((n) => !joint.includes(joints.indexOf(n))))) break;
+    lods.push({ result, joint, budget: b, budgets });
+  }
+  const keys = Math.max(2, o.keys ?? 16);
+  const clips2 = o.clips.map((c) => {
+    const times = [], values = [];
+    for (let j = 0; j < keys; j++) {
+      const u = j / (keys - 1);
+      times.push(Math.round(u * c.duration * 1e6) / 1e6);
+      values.push(parts.pose(c.state, c.loop && j === keys - 1 ? 0 : u).values);
+    }
+    return { ...c, times, values };
+  });
+  const root = parts.joints.find((j) => j.parent === void 0)?.name, rb = root && geometry.get(root)?.bounds || lods[0].result.bounds;
+  return { parts, joints, geometry, unknown, lods, clips: clips2, origin: [(rb[0] + rb[3]) / 2, (rb[1] + rb[4]) / 2], k: scene.k };
+}
+function partMesh(lod, j) {
+  const m = lod.result.mesh, map2 = /* @__PURE__ */ new Map(), idx = [], keep = [];
+  for (let t = 0; t < lod.joint.length; t++) {
+    if (lod.joint[t] !== j) continue;
+    keep.push(t);
+    for (let q = 0; q < 3; q++) {
+      const v = m.indices[t * 3 + q];
+      let n = map2.get(v);
+      if (n === void 0) map2.set(v, n = map2.size);
+      idx.push(n);
+    }
+  }
+  const vs = [...map2.keys()], pick4 = (A, w) => {
+    const out = new Float32Array(vs.length * w);
+    vs.forEach((v, i) => out.set(A.subarray(v * w, v * w + w), i * w));
+    return out;
+  };
+  return {
+    positions: pick4(m.positions, 3),
+    normals: pick4(m.normals, 3),
+    tangents: pick4(m.tangents, 4),
+    uvs: pick4(m.uvs, 2),
+    indices: Uint32Array.from(idx),
+    part: Uint16Array.from(keep.map((t) => m.part[t])),
+    parts: m.parts,
+    smooth: Uint8Array.from(keep.map((t) => m.smooth[t]))
+  };
+}
+function sweepValues(j) {
+  if (!j.limits) return Array.from({ length: 9 }, (_, i) => i * 40);
+  const [a, b] = j.limits;
+  return Array.from({ length: 9 }, (_, i) => clampJoint(j, a + (b - a) * i / 8));
+}
+function articulatedChecks(m, o) {
+  const lod0 = m.lods[0], r = lod0.result, base = meshChecks(r.mesh, { budget: o.budget, atlas: r.atlas, texels: r.texels, metresPerUnit: o.metresPerUnit, height: o.height });
+  const open = [];
+  let edges2 = 0;
+  m.joints.forEach((name, j) => {
+    if (!m.geometry.has(name)) return;
+    const c = meshChecks(partMesh(lod0, j), { budget: Infinity, atlas: r.atlas, texels: r.texels })[0];
+    if (c.status !== "pass") open.push(`${name}: ${c.detail}`);
+    else edges2 += Number(/(\d+) edges/.exec(c.detail)?.[1] ?? 0);
+  });
+  const out = base.map((c) => c.id === "mesh-closed" ? { id: c.id, status: open.length ? "fail" : "pass", detail: open.length ? open.join("; ") : `every part closed on its own: ${m.geometry.size} parts, ${edges2} edges, each matched` } : c);
+  const P2 = m.parts;
+  out.push({ id: "parts-tree", status: P2.problems.length ? "fail" : "pass", detail: P2.problems.length ? P2.problems.join("; ") : `${P2.joints.length} joints in one tree from ${P2.joints.find((j) => j.parent === void 0)?.name}` });
+  const empty = P2.joints.filter((j) => moving(j) && !m.geometry.has(j.name)).map((j) => j.name);
+  out.push({
+    id: "parts-bound",
+    status: m.unknown.length ? "fail" : empty.length ? "flag" : "pass",
+    detail: m.unknown.length ? `specs name parts that are not joints: ${m.unknown.join(", ")} (joints: ${m.joints.join(", ")})` : empty.length ? `moving joints with no geometry: ${empty.join(", ")}` : `every spec's part is a joint, and every moving joint has geometry`
+  });
+  const far = [], tol = 1 / m.k;
+  for (const j of P2.joints) {
+    const own = m.geometry.get(j.name), up = j.parent !== void 0 ? m.geometry.get(j.parent) : void 0;
+    if (!moving(j) || !own) continue;
+    const d = Math.min(outside(own.bounds, j.pivot), up ? outside(up.bounds, j.pivot) : Infinity);
+    if (d > tol) far.push(`${j.name} (${d.toFixed(2)} units outside)`);
+  }
+  out.push({ id: "parts-pivot", status: far.length ? "flag" : "pass", detail: far.length ? `pivots outside their part and its parent: ${far.join(", ")}` : "every moving part turns about a pivot on itself or its parent" });
+  const hits2 = partsSweep(m);
+  out.push({ id: "parts-sweep", status: hits2.length ? "flag" : "pass", detail: hits2.length ? hits2.join("; ") : "no part cuts another through its range" });
+  const over = m.lods.filter((l) => l.result.mesh.indices.length / 3 > l.budget);
+  out.push({ id: "parts-budget", status: over.length ? "fail" : "pass", detail: m.lods.map((l, i) => `LOD${i} ${l.result.mesh.indices.length / 3}/${l.budget}`).join(", ") });
+  const turns = P2.joints.filter((j) => moving(j) && m.geometry.has(j.name)).map((j) => j.name);
+  out.push({
+    id: "parts-baked-light",
+    status: r.look === "baked" && turns.length ? "flag" : "pass",
+    detail: r.look === "baked" && turns.length ? `light is baked into parts that move (${turns.join(", ")}): it turns with them; use the pbr look` : r.look === "baked" ? "baked light, and no part moves" : "the light is not baked in"
+  });
+  return out;
+}
+function partsSweep(m) {
+  const P2 = m.parts, half = 0.5 / m.k, out = [];
+  for (const j of P2.joints) {
+    const g = m.geometry.get(j.name);
+    if (!moving(j) || !g) continue;
+    for (const q of P2.joints) {
+      const h = m.geometry.get(q.name);
+      if (!h || q.name === j.name || q.name === j.parent || q.parent === j.name) continue;
+      const bad = [];
+      for (const v of sweepValues(j)) {
+        const M = jointMove(j, v), inv = invertRigid(M), moved = g.surface.map((p2) => applyRigid(M, p2));
+        const box2 = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+        for (const p2 of moved) for (let a = 0; a < 3; a++) {
+          box2[a] = Math.min(box2[a], p2[a]);
+          box2[a + 3] = Math.max(box2[a + 3], p2[a]);
+        }
+        if (outside(h.bounds, [(box2[0] + box2[3]) / 2, (box2[1] + box2[4]) / 2, (box2[2] + box2[5]) / 2]) > Math.hypot(box2[3] - box2[0], box2[4] - box2[1], box2[5] - box2[2]) / 2 + half) continue;
+        const cut2 = moved.some((p2) => outside(h.bounds, p2) <= 0 && h.field.sdf(p2[0], p2[1], p2[2]) < -half) || h.surface.some((p2) => outside(box2, p2) <= 0 && (() => {
+          const b = applyRigid(inv, p2);
+          return g.field.sdf(b[0], b[1], b[2]) < -half;
+        })());
+        if (cut2) bad.push(v);
+      }
+      if (bad.length) out.push(`${j.name} cuts ${q.name} at ${bad.map((v) => `${Math.round(v * 100) / 100}${j.kind === "slide" ? "" : "\xB0"}`).join(", ")}`);
+    }
+  }
+  return out;
+}
+function glJoint(j, s2, origin2) {
+  const a = unitOf(j.axis ?? DEFAULT_AXIS[j.kind]), g = [a[0], a[2], a[1]], turn = j.kind !== "slide" && j.kind !== "fixed";
+  const r6 = (v) => Math.round(v * 1e6) / 1e6;
+  return {
+    name: j.name,
+    parent: j.parent ?? null,
+    kind: j.kind,
+    axis: (turn ? g.map((v) => -v) : g).map(r6),
+    limits: j.limits ? j.kind === "slide" ? j.limits.map((v) => r6(v * s2)) : j.limits : null,
+    radius: j.radius !== void 0 ? r6(j.radius * s2) : null,
+    pivot: [r6((j.pivot[0] - origin2[0]) * s2), r6(j.pivot[2] * s2), r6((j.pivot[1] - origin2[1]) * s2)]
+  };
+}
+function glJointValue(j, v, s2) {
+  if (j.kind === "fixed") return {};
+  const a = unitOf(j.axis ?? DEFAULT_AXIS[j.kind]);
+  if (j.kind === "slide") return { t: [a[0] * v * s2, a[2] * v * s2, a[1] * v * s2] };
+  return { r: quatOf(mul32(S3, mul32(axisAngle(a, v), S3))) };
+}
+function articulatedGlb(m, o) {
+  const s2 = o.metresPerUnit, name = o.name ?? "articulated", kit2 = o.kit, [cx, cy] = kit2 ? [0, 0] : m.origin, P2 = m.parts;
+  const G = (p2) => [(p2[0] - cx) * s2, p2[2] * s2, (p2[1] - cy) * s2];
+  const w = binWriter(), accessors = [], acc = (a) => {
+    accessors.push(a);
+    return accessors.length - 1;
+  };
+  const nodes = kit2 ? [] : [{ name, children: [] }], roots = kit2 ? [] : [0], nodeOf = /* @__PURE__ */ new Map(), rest = /* @__PURE__ */ new Map();
+  const piece = (j) => !!kit2 && j.parent === KIT_ROOT;
+  for (const j of P2.joints) {
+    if (kit2 && j.name === KIT_ROOT) continue;
+    const up = j.parent !== void 0 ? P2.joints.find((x) => x.name === j.parent) : void 0, a = G(j.pivot), pa = up ? G(up.pivot) : [0, 0, 0];
+    const t = piece(j) ? [0, 0, 0] : [a[0] - pa[0], a[1] - pa[1], a[2] - pa[2]];
+    rest.set(j.name, t);
+    nodes.push({ name: j.name, translation: t, children: [] });
+    nodeOf.set(j.name, nodes.length - 1);
+    if (piece(j)) roots.push(nodes.length - 1);
+  }
+  for (const j of P2.joints) if (nodeOf.has(j.name) && !piece(j)) (j.parent !== void 0 && nodeOf.has(j.parent) ? nodes[nodeOf.get(j.parent)] : nodes[0]).children.push(nodeOf.get(j.name));
+  const meshes = [], materials = [], images = [], textures = [];
+  const height = (m.lods[0].result.bounds[5] - Math.min(0, m.lods[0].result.bounds[2])) * s2, dists = o.distances ?? [0, 4, 12, 30].map((k) => Math.round(k * height * 100) / 100);
+  const lodInfo = m.lods.map((l, i) => {
+    const r = l.result, first = textures.length;
+    for (const img of [r.textures.color, r.textures.normal, r.textures.orm]) {
+      images.push({ bufferView: w.view(encodePNG(img)), mimeType: "image/png" });
+      textures.push({ sampler: 0, source: images.length - 1 });
+    }
+    materials.push(materialOf(`${name}_LOD${i}`, r.look, first));
+    let triangles = 0;
+    m.joints.forEach((jn, ji) => {
+      const sub6 = partMesh(l, ji);
+      if (!sub6.indices.length || !nodeOf.has(jn)) return;
+      const pv = G(P2.joints[ji].pivot), g = glMeshArrays({ ...r, mesh: sub6 }, s2, [cx, cy]), n = g.n;
+      for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) g.pos[v * 3 + a] -= pv[a];
+      const min = [Infinity, Infinity, Infinity], max2 = [-Infinity, -Infinity, -Infinity];
+      for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) {
+        min[a] = Math.min(min[a], g.pos[v * 3 + a]);
+        max2[a] = Math.max(max2[a], g.pos[v * 3 + a]);
+      }
+      const attributes = {
+        POSITION: acc({ bufferView: w.view(typedBytes(g.pos), ARRAY_BUFFER), componentType: 5126, count: n, type: "VEC3", min, max: max2 }),
+        NORMAL: acc({ bufferView: w.view(typedBytes(g.nor), ARRAY_BUFFER), componentType: 5126, count: n, type: "VEC3" }),
+        TANGENT: acc({ bufferView: w.view(typedBytes(g.tan), ARRAY_BUFFER), componentType: 5126, count: n, type: "VEC4" }),
+        TEXCOORD_0: acc({ bufferView: w.view(typedBytes(g.uv), ARRAY_BUFFER), componentType: 5126, count: n, type: "VEC2" })
+      };
+      const indices = acc({ bufferView: w.view(typedBytes(g.idx), ELEMENT_ARRAY_BUFFER), componentType: 5125, count: g.idx.length, type: "SCALAR" });
+      meshes.push({ name: `${jn}_LOD${i}`, primitives: [{ attributes, indices, material: i }] });
+      nodes.push({ name: `${jn}_LOD${i}`, mesh: meshes.length - 1 });
+      nodes[nodeOf.get(jn)].children.push(nodes.length - 1);
+      triangles += g.idx.length / 3;
+    });
+    return { name: `_LOD${i}`, triangles, budget: l.budget, texelsPerUnit: r.texels, distance: dists[i] ?? dists[dists.length - 1] };
+  });
+  for (const n of nodes) if (n.children && !n.children.length) delete n.children;
+  const animated = P2.joints.filter(moving);
+  const animations = m.clips.map((c) => {
+    const input = acc({ bufferView: w.view(typedBytes(new Float32Array(c.times))), componentType: 5126, count: c.times.length, type: "SCALAR", min: [Math.fround(c.times[0])], max: [Math.fround(c.times[c.times.length - 1])] });
+    const samplers = [], channels = [];
+    for (const j of animated) {
+      const slide = j.kind === "slide", data = new Float32Array(c.times.length * (slide ? 3 : 4)), t0 = rest.get(j.name);
+      let prev;
+      c.values.forEach((vals, k) => {
+        const v = glJointValue(j, vals[j.name] ?? 0, s2);
+        if (slide) data.set([t0[0] + v.t[0], t0[1] + v.t[1], t0[2] + v.t[2]], k * 3);
+        else {
+          let q = v.r;
+          if (prev && q[0] * prev[0] + q[1] * prev[1] + q[2] * prev[2] + q[3] * prev[3] < 0) q = q.map((x) => -x);
+          data.set(q, k * 4);
+          prev = q;
+        }
+      });
+      samplers.push({ input, interpolation: "LINEAR", output: acc({ bufferView: w.view(typedBytes(data)), componentType: 5126, count: c.times.length, type: slide ? "VEC3" : "VEC4" }) });
+      channels.push({ sampler: samplers.length - 1, target: { node: nodeOf.get(j.name), path: slide ? "translation" : "rotation" } });
+    }
+    return { name: c.state, samplers, channels };
+  }).filter((a) => a.channels.length);
+  const lod0 = m.lods[0].result, unlit = lod0.look === "baked";
+  const json2 = {
+    asset: { version: "2.0", generator: "artgen" },
+    ...unlit && { extensionsUsed: ["KHR_materials_unlit"] },
+    scene: 0,
+    scenes: [{ nodes: roots }],
+    nodes,
+    meshes,
+    materials,
+    ...animations.length && { animations },
+    samplers: [{ magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP }],
+    textures,
+    images,
+    accessors,
+    bufferViews: w.views,
+    buffers: [{ byteLength: w.length }],
+    extras: {
+      artgen: {
+        form: kit2 ? "kit" : "articulated",
+        metresPerUnit: s2,
+        look: lod0.look,
+        mode: lod0.mode,
+        ...kit2 ? { kit: kitInfo(kit2, s2) } : { parts: P2.joints.map((j) => glJoint(j, s2, m.origin)) },
+        lods: lodInfo,
+        clips: Object.fromEntries(m.clips.map((c) => [c.state, { duration: c.duration, loop: c.loop, keys: c.times.length }]))
+      }
+    }
+  };
+  return glbBytes(json2, w.bin());
+}
+function kitInfo(kit2, s2) {
+  return {
+    ...kit2.dims,
+    pieces: kit2.pieces.map((p2) => ({
+      name: p2.name,
+      kind: p2.kind,
+      variant: p2.variant,
+      origin: KIT_ORIGINS[p2.kind],
+      leaves: p2.leaves.map((l) => glJoint({ ...l, parent: p2.name, pivot: [l.pivot[0], l.pivot[1], l.pivot[2] - p2.origin[2]] }, s2, [p2.origin[0], p2.origin[1]]))
+    }))
+  };
+}
+var MIN_PART, outside, moving, S3, mul32, unitOf;
+var init_articulated = __esm({
+  "../artgen-scene/src/mesh/articulated.ts"() {
+    "use strict";
+    init_png();
+    init_kit3d();
+    init_parts3d();
+    init_scene3d();
+    init_gltf();
+    init_bake();
+    init_checks();
+    init_contour();
+    init_field();
+    init_gltf2();
+    init_rigged();
+    init_uv();
+    MIN_PART = 60;
+    outside = (b, p2) => Math.hypot(Math.max(b[0] - p2[0], 0, p2[0] - b[3]), Math.max(b[1] - p2[1], 0, p2[1] - b[4]), Math.max(b[2] - p2[2], 0, p2[2] - b[5]));
+    moving = (j) => j.kind !== "fixed";
+    S3 = [1, 0, 0, 0, 0, 1, 0, 1, 0];
+    mul32 = (A, B) => {
+      const r = new Array(9).fill(0);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) r[i * 3 + j] += A[i * 3 + k] * B[k * 3 + j];
+      return r;
+    };
+    unitOf = (v) => {
+      const l = Math.hypot(...v);
+      return [v[0] / l, v[1] / l, v[2] / l];
+    };
+  }
+});
+
 // ../artgen-generate/src/version.ts
 var GENERATION, now;
 var init_version = __esm({
@@ -37179,8 +38034,16 @@ function modelBuild(recipe, direction2, request = {}, options = {}, label4) {
   const brief = recipe.entry.brief, id2 = recipe.entry.id, t0 = now();
   const { scene, form, cell: cell3 } = modelScene(recipe.module, direction2, brief, request, { form: options.form, cell: options.cell, label: label4 });
   const t1 = now(), set2 = meshSettings(brief, options), mpu = options.scale ?? metresPerUnit(scene, direction2), seed = request.seed ?? 1;
-  let glb, checks, mesh3, rigged, t2;
-  if (form === "rigged") {
+  let glb, checks, mesh3, rigged, articulated, t2;
+  if (form === "articulated" || form === "kit") {
+    const d = modelDefaults(brief, options);
+    articulated = buildArticulated(scene, { ...set2, seed, lods: d.lods, keys: d.keys, clips: clipSpecs(brief, direction2) });
+    mesh3 = articulated.lods[0].result;
+    t2 = now();
+    glb = articulatedGlb(articulated, { name: id2, metresPerUnit: mpu, kit: scene.kit });
+    checks = articulatedChecks(articulated, { budget: set2.budget, metresPerUnit: mpu, height: scene.kit ? void 0 : brief.height });
+    if (scene.kit) checks.push(...kitChecks(articulated, scene.kit, { look: set2.look, brief: brief.kit }));
+  } else if (form === "rigged") {
     const d = modelDefaults(brief, options);
     rigged = buildRigged(scene, { ...set2, seed, lods: d.lods, keys: d.keys, clips: clipSpecs(brief, direction2) });
     mesh3 = rigged.lods[0].result;
@@ -37193,17 +38056,20 @@ function modelBuild(recipe, direction2, request = {}, options = {}, label4) {
     glb = meshGlb(mesh3, { name: id2, metresPerUnit: mpu });
     checks = meshChecks(mesh3.mesh, { budget: set2.budget, atlas: mesh3.atlas, texels: mesh3.texels, metresPerUnit: mpu, height: brief.height });
   }
-  const t3 = now(), json2 = readGlb(glb).json, art = json2.extras.artgen, pos = json2.accessors[json2.meshes[0].primitives[0].attributes.POSITION];
+  const t3 = now(), json2 = readGlb(glb).json, art = json2.extras.artgen, levels = rigged || articulated;
+  const bounds2 = articulated ? ((b, [cx, cy]) => [(b[0] - cx) * mpu, b[2] * mpu, (b[1] - cy) * mpu, (b[3] - cx) * mpu, b[5] * mpu, (b[4] - cy) * mpu].map((v) => Math.fround(v)))(mesh3.bounds, scene.kit ? [0, 0] : articulated.origin) : ((pos) => [...pos.min, ...pos.max])(json2.accessors[json2.meshes[0].primitives[0].attributes.POSITION]);
   const info = {
     metresPerUnit: mpu,
     height: Math.round((mesh3.bounds[5] - mesh3.bounds[2]) * mpu * 1e3) / 1e3,
-    bounds: [...pos.min, ...pos.max],
-    lods: rigged ? art.lods.map((l) => ({ triangles: l.triangles, budget: l.budget, distance: l.distance })) : [{ triangles: art.triangles, budget: art.budget, distance: 0 }],
-    clips: rigged ? Object.fromEntries(Object.entries(art.clips).map(([k, c]) => [k, { duration: c.duration, loop: c.loop }])) : {}
+    bounds: bounds2,
+    lods: levels ? art.lods.map((l) => ({ triangles: l.triangles, budget: l.budget, distance: l.distance })) : [{ triangles: art.triangles, budget: art.budget, distance: 0 }],
+    clips: levels ? Object.fromEntries(Object.entries(art.clips).map(([k, c]) => [k, { duration: c.duration, loop: c.loop }])) : {},
+    ...art.parts && { parts: art.parts },
+    ...art.kit && { kit: art.kit }
   };
   const key3 = requestKey(recipe.entry, directionHash(direction2), "model", request, options);
   const ms = (a, b) => Math.round((b - a) * 10) / 10;
-  return { result: { glb, rigged: !!rigged, info, checks, key: key3, ms: { scene: ms(t0, t1), build: ms(t1, t2), encode: ms(t2, t3) } }, scene, cell: cell3, mesh: mesh3, rigged };
+  return { result: { glb, form, rigged: form === "rigged", info, checks, key: key3, ms: { scene: ms(t0, t1), build: ms(t1, t2), encode: ms(t2, t3) } }, scene, cell: cell3, mesh: mesh3, rigged, articulated };
 }
 var init_model2 = __esm({
   "../artgen-generate/src/model.ts"() {
@@ -37214,6 +38080,8 @@ var init_model2 = __esm({
     init_checks();
     init_gltf2();
     init_rigged();
+    init_articulated();
+    init_kit();
     init_key();
     init_vary();
     init_version();
@@ -37329,8 +38197,9 @@ async function recipeEntry(p2, row) {
   if (buildsScene(module, a.dir, b)) {
     model = generateModel({ entry: entry2, module }, a.dir);
     const i = model.info;
-    entry2.can = model.rigged ? ["model", "rigged", "sprites"] : ["model", "sprites"];
-    entry2.model = { height: i.height, bounds: i.bounds, clips: i.clips, lods: i.lods.map((l) => l.distance) };
+    entry2.can = model.form === "static" ? ["model", "sprites"] : ["model", model.form, "sprites"];
+    entry2.model = { height: i.height, bounds: i.bounds, clips: i.clips, lods: i.lods.map((l) => l.distance), ...i.parts && { parts: i.parts } };
+    if (i.kit) entry2.kit = i.kit;
   }
   return { entry: entry2, base, finish: finish3, model, module };
 }
@@ -37394,10 +38263,21 @@ async function exportModels(p2, rows3, o = {}) {
     const { module, source } = await loadBase(a, version);
     if (!buildsScene(module, a.dir, a.brief)) continue;
     const entry2 = { id: a.brief.id, kind: a.brief.kind, brief: a.brief, module: `${version}.js`, version, sourceHash: sourceHash(source), status: statusOf(row.status), can: [], params: {} };
-    const m = generateModel({ entry: entry2, module }, a.dir), file = `${a.brief.id}.${m.rigged ? "rigged" : "mesh"}.glb`;
+    const m = generateModel({ entry: entry2, module }, a.dir), file = `${a.brief.id}.${MODEL_SUFFIX[m.form]}.glb`;
     written.push({ file, glb: m.glb });
-    list6.push({ id: a.brief.id, file, version, rigged: m.rigged, clips: m.info.clips, height: m.info.height, bounds: m.info.bounds, lods: m.info.lods.map((l) => l.distance) });
-    out.push({ id: a.brief.id, file: rel2(p2, join12(dir, file)), version, rigged: m.rigged, triangles: m.info.lods[0].triangles });
+    list6.push({
+      id: a.brief.id,
+      file,
+      version,
+      rigged: m.rigged,
+      clips: m.info.clips,
+      height: m.info.height,
+      bounds: m.info.bounds,
+      lods: m.info.lods.map((l) => l.distance),
+      ...m.form === "articulated" && { form: m.form, parts: m.info.parts },
+      ...m.form === "kit" && { form: m.form, kit: m.info.kit }
+    });
+    out.push({ id: a.brief.id, file: rel2(p2, join12(dir, file)), version, rigged: m.rigged, form: m.form, triangles: m.info.lods[0].triangles });
   }
   const prev = readModelsManifest(p2), keep = new Set(written.map((w) => w.file));
   const removed = (prev?.models ?? []).map((m) => m.file).filter((f) => !keep.has(f) && existsSync12(join12(dir, f)));
@@ -37413,7 +38293,7 @@ function readModelsManifest(p2) {
 }
 function modelsTs(p2) {
   const m = readModelsManifest(p2), dir = recipePaths(p2).modelDir;
-  return m?.models.map(({ file, version: _, ...x }) => ({ id: x.id, url: siteUrl(dir, file), rigged: x.rigged, clips: x.clips, height: x.height, bounds: x.bounds, lods: x.lods }));
+  return m?.models.map(({ file, version: _, ...x }) => ({ id: x.id, url: siteUrl(dir, file), rigged: x.rigged, clips: x.clips, height: x.height, bounds: x.bounds, lods: x.lods, ...x.form && { form: x.form, ...x.parts && { parts: x.parts }, ...x.kit && { kit: x.kit } } }));
 }
 function packsOnDisk(p2) {
   const cfg = projectConfig(p2), out = [];
@@ -37423,7 +38303,7 @@ function packsOnDisk(p2) {
   }
   return out;
 }
-var rel2, refuse, PREV, EXPORT_DECL, statusOf, ident2;
+var rel2, refuse, PREV, EXPORT_DECL, statusOf, ident2, MODEL_SUFFIX;
 var init_recipes2 = __esm({
   "../artgen-cli/src/recipes.ts"() {
     "use strict";
@@ -37440,6 +38320,7 @@ var init_recipes2 = __esm({
     EXPORT_DECL = /^(\s*)export\s+((?:async\s+)?function\s*\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/;
     statusOf = (s2) => s2 === "approved" || s2 === "exported" ? "approved" : s2 === "final" ? "final" : "draft";
     ident2 = (s2) => /^[A-Za-z_$][\w$]*$/.test(s2) ? s2 : JSON.stringify(s2);
+    MODEL_SUFFIX = { static: "mesh", rigged: "rigged", articulated: "parts", kit: "kit" };
   }
 });
 
@@ -37776,9 +38657,9 @@ async function writeTile(p2, names) {
 function writeMix(p2, base, take, name) {
   const n = name ?? `mix${candidateNames(p2).filter((c) => c.startsWith("mix")).length + 1}`;
   const parts = {};
-  for (const [part, src] of Object.entries(take)) {
-    if (!MIX_PARTS.includes(part)) throw new Error(`unknown part ${part} (have: ${MIX_PARTS.join(", ")})`);
-    parts[part] = loadCandidate(p2, src);
+  for (const [part2, src] of Object.entries(take)) {
+    if (!MIX_PARTS.includes(part2)) throw new Error(`unknown part ${part2} (have: ${MIX_PARTS.join(", ")})`);
+    parts[part2] = loadCandidate(p2, src);
   }
   const b = loadCandidate(p2, base), d = mixDirections(b, parts, `${b.id.replace(/-[a-z]$/, "")}-${n}`);
   d.theme.notes = `mix ${n}: ${base.toUpperCase()} as the base${Object.entries(take).map(([k, v]) => `, ${k} from ${String(v).toUpperCase()}`).join("")}`;
@@ -37799,7 +38680,7 @@ async function writeAnchors(p2) {
   const dir = lockedDirection(p2);
   if (!dir) throw new Error("art/direction.json is not locked yet \u2014 run `artgen direction lock <candidate>`");
   const { renders, images } = await renderProbes(p2, dir), files = [], list6 = [];
-  const strip2 = (fs) => {
+  const strip3 = (fs) => {
     const g = new Grid(fs.reduce((n, f) => n + f.w, 0) + fs.length - 1, Math.max(...fs.map((f) => f.h)));
     let x = 0;
     for (const f of fs) {
@@ -37809,7 +38690,7 @@ async function writeAnchors(p2) {
     return g;
   };
   for (const kind of PROBE_KINDS) {
-    const g = kind === "effect" ? strip2(images.effect) : images[kind];
+    const g = kind === "effect" ? strip3(images.effect) : images[kind];
     const f = join15(p2.art, "anchors", `${kind}.png`);
     writeGrid(f, g);
     files.push(relative9(p2.art, f).split("\\").join("/"));
@@ -37909,6 +38790,7 @@ function templateFor(b, dir) {
     return t.kind === "character-rigged" ? t : { ...findTemplate("fp", "character-rigged"), fallback: view !== "fp" };
   }
   if (figure && b.body && b.body !== "humanoid") return findTemplate(view, `creature-${b.body}`);
+  if (b.kind === "kit") return findTemplate("fp", "kit");
   const walker = figure && ((b.directions ?? 1) > 1 || !!b.anims?.walk);
   return walker ? findTemplate(view, "character-walk") : findTemplate(view, b.kind);
 }
@@ -38042,7 +38924,7 @@ function earlyRoster(p2, rows3) {
 }
 function thumb(r) {
   const f = r.facings[0], cells = r.cells.filter((c) => c.facing === f);
-  return cells.length > 1 ? strip({ ...r, cells }) : cells[0].grid;
+  return cells.length > 1 ? strip2({ ...r, cells }) : cells[0].grid;
 }
 function reviewOf(a, final) {
   const ledger = ledgerFor(a), own = [...ledger].reverse().find((e) => e.type === "score" && !e.blind && e.version === final);
@@ -38536,7 +39418,7 @@ var init_version2 = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "2e188d3" : void 0;
+    BUILD_SHA = true ? "639ff8f" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -38837,15 +39719,15 @@ function exportsIn(paths) {
     if (schema2 !== 1 && schema2 !== METRICS_SCHEMA || typeof j.repo !== "string") throw new Error(`${f}: not an artgen metrics export (schema 1 or ${METRICS_SCHEMA})`);
     out.push(j);
   };
-  const walk = (x) => {
+  const walk2 = (x) => {
     if (!existsSync18(x)) throw new Error(`${x}: no such file or folder`);
     if (statSync2(x).isDirectory()) for (const e of readdirSync12(x).sort()) {
       const f = join18(x, e);
-      if (statSync2(f).isDirectory() ? e !== "node_modules" && e !== ".git" : e.endsWith(".json")) walk(f);
+      if (statSync2(f).isDirectory() ? e !== "node_modules" && e !== ".git" : e.endsWith(".json")) walk2(f);
     }
     else add2(x);
   };
-  for (const x of paths) walk(x);
+  for (const x of paths) walk2(x);
   return out;
 }
 var pool;
@@ -39143,8 +40025,8 @@ var init_ui_server = __esm({
        */
       at(parts) {
         let cur = this.art;
-        for (const part of parts) {
-          cur = join20(cur, part);
+        for (const part2 of parts) {
+          cur = join20(cur, part2);
           const l = lstatSync(cur, { throwIfNoEntry: false });
           if (!l) break;
           if (l.isSymbolicLink()) {
@@ -40073,10 +40955,10 @@ next: artgen trace-base <asset> <image> turns it into an asset's base; artgen ma
         if (i.steps !== void 0 && (!Number.isInteger(i.steps) || i.steps < 1 || i.steps > 360)) throw new Error("rotate: --steps is a whole number from 1 to 360");
         const pivot = pv && [pv[0], pv[1]], n = i.steps ?? 1, start = i.deg ?? 0;
         const degs = Array.from({ length: n }, (_, k) => start + (i.steps === void 0 ? 0 : 360 * k / n));
-        const strip2 = new Grid(img.w * n, img.h);
-        degs.forEach((d, k) => strip2.blit(rotsprite(img, d, { pivot }), k * img.w, 0));
-        writePicture(out, strip2);
-        return { out, width: strip2.w, height: strip2.h, frames: n, degrees: degs, frameWidth: img.w };
+        const strip3 = new Grid(img.w * n, img.h);
+        degs.forEach((d, k) => strip3.blit(rotsprite(img, d, { pivot }), k * img.w, 0));
+        writePicture(out, strip3);
+        return { out, width: strip3.w, height: strip3.h, frames: n, degrees: degs, frameWidth: img.w };
       },
       cli: {
         usage: "       artgen rotate <image.png> --deg n | --steps k [--deg start] [--pivot x,y] [--out file.png]",
@@ -43547,16 +44429,16 @@ async function scene3dOf(a, o = {}) {
 async function rigExport(a, o = {}) {
   const version = baseOf2(a, o.version), id2 = a.brief.id;
   const { result, rigged: m } = modelBuild(await recipeOf(a, version), a.dir, {}, { budget: o.budget, mode: o.mode, texels: o.texels, look: o.look, lods: o.lods, keys: o.keys, scale: o.scale, form: "rigged" }, `${id2} ${version}`);
-  const out = o.out ?? join27(a.path, "out"), glb = join27(out, `${id2}.rigged.glb`), strip2 = join27(out, `${id2}-clips.png`);
+  const out = o.out ?? join27(a.path, "out"), glb = join27(out, `${id2}.rigged.glb`), strip3 = join27(out, `${id2}-clips.png`);
   mkdirSync20(out, { recursive: true });
   writeFileSync23(glb, result.glb);
-  writeGrid(strip2, clipStrip(m, { light: worldLight(a.dir).light, background: background(a) }));
+  writeGrid(strip3, clipStrip(m, { light: worldLight(a.dir).light, background: background(a) }));
   const r0 = m.lods[0].result;
   return {
     asset: id2,
     version,
     glb: relative13(process.cwd(), glb),
-    clips: relative13(process.cwd(), strip2),
+    clips: relative13(process.cwd(), strip3),
     plan: m.rig.set,
     bones: m.skeleton.bones,
     states: m.clips.map((c) => ({ state: c.state, duration: c.duration, loop: c.loop })),
@@ -43571,9 +44453,10 @@ async function rigExport(a, o = {}) {
   };
 }
 async function meshExport(a, o = {}) {
-  const version = baseOf2(a, o.version), id2 = a.brief.id, set2 = settingsOf(a, o);
-  const { result, mesh: r, cell: cell3 } = modelBuild(await recipeOf(a, version), a.dir, {}, { ...set2, cell: o.cell, scale: o.scale, form: "static" }, `${id2} ${version}`);
-  const out = o.out ?? join27(a.path, "out"), glb = join27(out, `${id2}.mesh.glb`), tt = join27(out, `${id2}-turntable.png`);
+  const version = baseOf2(a, o.version), id2 = a.brief.id, set2 = settingsOf(a, o), recipe = await recipeOf(a, version);
+  const found = o.cell ? "static" : modelScene(recipe.module, a.dir, a.brief, {}, { label: `${id2} ${version}` }).form, form = found === "articulated" || found === "kit" ? found : "static";
+  const { result, mesh: r, cell: cell3, articulated: m } = modelBuild(recipe, a.dir, {}, { ...set2, cell: o.cell, scale: o.scale, form, lods: o.lods, keys: o.keys }, `${id2} ${version}`);
+  const out = o.out ?? join27(a.path, "out"), glb = join27(out, `${id2}.${{ articulated: "parts", kit: "kit", static: "mesh" }[form]}.glb`), tt = join27(out, `${id2}-turntable.png`);
   mkdirSync20(out, { recursive: true });
   writeFileSync23(glb, result.glb);
   writeGrid(tt, turntable(viewOfMesh(r), { light: worldLight(a.dir).light, background: background(a) }));
@@ -43594,7 +44477,12 @@ async function meshExport(a, o = {}) {
     metresPerUnit: result.info.metresPerUnit,
     height: result.info.height,
     checks: result.checks,
-    result: r
+    result: r,
+    ...m && {
+      form,
+      parts: m.parts.joints.map((j, ji) => ({ name: j.name, kind: j.kind, parent: j.parent ?? null, triangles: [...m.lods[0].joint].filter((x) => x === ji).length })),
+      lods: m.lods.map((l) => ({ triangles: l.result.mesh.indices.length / 3, budget: l.budget, texels: l.result.texels }))
+    }
   };
 }
 async function turntableOf(a, o = {}) {
@@ -43805,10 +44693,10 @@ function fxRun(dir, name, o) {
   const layers = preset(name, { w, h, duration });
   const frames = Array.from({ length: o.frames }, (_, i) => particles(dc, { w, h, t: i / o.frames, duration, layers, seed: o.seed ?? 1, line: line3 }));
   mkdirSync21(o.out, { recursive: true });
-  const strip2 = new Grid(o.frames * (w + 1) - 1, h);
-  frames.forEach((f, i) => strip2.blit(f, i * (w + 1), 0));
+  const strip3 = new Grid(o.frames * (w + 1) - 1, h);
+  frames.forEach((f, i) => strip3.blit(f, i * (w + 1), 0));
   const files = [join28(o.out, `${name}.png`), join28(o.out, `${name}-onion@${sc}x.png`), join28(o.out, `${name}.gif`), join28(o.out, `${name}.apng`)];
-  writeGrid(files[0], strip2);
+  writeGrid(files[0], strip3);
   writeGrid(files[1], onionSkin(frames).scale(sc));
   const big = frames.map((f) => f.scale(sc)), d = frames.map(() => Math.round(1e3 / fps));
   writeFileSync24(files[2], encodeGIF(big, d));
@@ -43836,7 +44724,7 @@ function placeholderRun(a, o = {}) {
   const ph = { ...defaultPlaceholder(a.brief, a.dir), ...o.size && { size: o.size }, ...o.pivot && { pivot: o.pivot }, ...o.ramp && { ramp: o.ramp } };
   writeFileSync25(file, JSON.stringify(ph, null, 2) + "\n");
   const r = renderAsset(placeholderModule(ph), { dir: a.dir, brief: a.brief }), png = join29(outDir(a), "placeholder.png"), sc = a.brief.review?.scale ?? 4;
-  writeGrid(png, strip(r).scale(sc));
+  writeGrid(png, strip2(r).scale(sc));
   const key3 = placeholderKey(ph);
   appendLedger(a.ledgerPath, { type: "stage", asset: a.brief.id, stage: "placeholder", event: "written", key: key3, by: "agent" });
   return { file, png, key: key3, placeholder: ph, checks: placeholderChecks(ph, a.brief, a.dir) };
@@ -44488,12 +45376,12 @@ var init_art_direction = __esm({
       summary: "Mix a new candidate from parts of existing ones.",
       params: {
         base: p.str("the candidate to start from", { positional: true, required: true }),
-        ...Object.fromEntries(MIX_PARTS.map((part) => [part, p.str(`take the ${part} from this candidate`)])),
+        ...Object.fromEntries(MIX_PARTS.map((part2) => [part2, p.str(`take the ${part2} from this candidate`)])),
         name: p.str("the new candidate's name")
       },
       run(i, ctx) {
         const take = {};
-        for (const part of MIX_PARTS) if (i[part]) take[part] = i[part];
+        for (const part2 of MIX_PARTS) if (i[part2]) take[part2] = i[part2];
         return writeMix(ctx.project(), i.base, take, i.name);
       },
       cli: {
@@ -44700,7 +45588,7 @@ var init_art_production = __esm({
       description: "Add a brief to art/briefs.yaml (the asset to make: id, kind, view, size, states, directions, animations, swaps, importance, notes, and vary: the variants a game may generate), as `artgen brief add` does. Returns the brief and warnings about materials its kind can't colour. An effect needs `object`, the drawable thing.",
       params: {
         id: p.str("the asset id", { positional: true, required: true }),
-        kind: p.str("character, creature, prop, tile, effect, \u2026", { required: "brief add: --kind is required" }),
+        kind: p.str("character, creature, prop, tile, effect, kit (modular 3D dungeon pieces), \u2026", { required: "brief add: --kind is required" }),
         view: p.str("topdown or iso (default: the locked direction's view)"),
         size: p.str("a size key or WxH"),
         states: p.list("string", "animation states, a,b"),
@@ -45076,7 +45964,7 @@ note for the user: ${warn.join("; ")}` : ""}`;
           return [
             ...r.packs.map((x) => `pack ${x.pack}: ${x.assets.length} assets \u2192 ${x.atlases.join(", ")} + ${x.dir}/pack.json${x.drafts.length ? ` (drafts: ${x.drafts.join(", ")})` : ""}${x.placeholders?.length ? ` (placeholders: ${x.placeholders.join(", ")})` : ""}`),
             ...rc ? [
-              `recipes: ${rc.recipes.length} \u2192 ${rc.file} + ${rc.ts}${rc.recipes.length ? ` (${rc.recipes.map((x) => `${x.id} ${x.version}${x.finish ? `+${x.finish}` : ""}${x.status === "approved" ? "" : ` ${x.status}`}${x.can.includes("rigged") ? " rigged" : x.can.includes("model") ? " model" : ""}`).join(", ")})` : ""}`,
+              `recipes: ${rc.recipes.length} \u2192 ${rc.file} + ${rc.ts}${rc.recipes.length ? ` (${rc.recipes.map((x) => `${x.id} ${x.version}${x.finish ? `+${x.finish}` : ""}${x.status === "approved" ? "" : ` ${x.status}`}${x.can.includes("rigged") ? " rigged" : x.can.includes("articulated") ? " articulated" : x.can.includes("model") ? " model" : ""}`).join(", ")})` : ""}`,
               ...rc.skipped.length ? [`recipes not exported: ${rc.skipped.map((s2) => `${s2.id} (${s2.status})`).join(", ")}`] : [],
               ...rc.removed.length ? [`removed old modules: ${rc.removed.join(", ")}`] : []
             ] : [],
@@ -45692,7 +46580,8 @@ var init_art_mesh = __esm({
       name: "mesh",
       module: "art",
       effect: "render",
-      summary: "Export a 3D-mode asset as a true 3D mesh: a textured .glb under a triangle budget, its turntable and the mesh checks.",
+      summary: "Export a 3D-mode asset as a true 3D mesh: a textured .glb under a triangle budget (.mesh.glb; .parts.glb for parts on pivots; .kit.glb for a kit of modular pieces), its turntable and the checks.",
+      description: "The 3D-mode scene behind a render as a textured .glb under the triangle budget (out/<id>.mesh.glb), its turntable (out/<id>-turntable.png) and the mesh checks; exit 1 on a failing check. A scene built in a ctx.lib.rigs.parts3d joint pose (a tank's turret and wheels, a chest's lid) is an articulated model: out/<id>.parts.glb with each part meshed on its own under a node per joint at its pivot, one clip per state that has one, levels of detail, and the parts checks (parts-tree, parts-bound, parts-pivot, parts-sweep, parts-budget, parts-baked-light). The runtime's articulatedModel loads it. A scene built with a ctx.lib.kit layout (A4d) is a kit: out/<id>.kit.glb with each piece (floor, wall, wall_2, door, \u2026) a root node at its own origin, a door's leaf a hinge under it, one material for the whole kit, and the kit checks too (kit-pieces, kit-look, kit-cell, kit-seams).",
       params: {
         asset: assetParam(),
         version: p.str("the base version; default the latest"),
@@ -45700,17 +46589,23 @@ var init_art_mesh = __esm({
         ...meshParams(),
         scale: p.num("metres per model unit (default: as the sprite is drawn, at the direction's pixels per metre)"),
         out: p.str("the output folder (default the asset's out/)"),
+        lods: p.int("articulated models: levels of detail (default 3)"),
+        keys: p.int("articulated models: samples per clip (default 16)"),
         direction: directionParam(),
         ledger: ledgerParam()
       },
       async run(i, ctx) {
-        const { result: _, ...r } = await meshExport(assetOf(ctx, i), { ...settings(i), version: i.version, cell: i.cell, out: i.out, scale: i.scale });
+        const { result: _, ...r } = await meshExport(assetOf(ctx, i), { ...settings(i), version: i.version, cell: i.cell, out: i.out, scale: i.scale, lods: i.lods, keys: i.keys });
         return r;
       },
       cli: {
-        usage: "       artgen mesh <asset> [--version v] [--cell s/f/n] [--budget n] [--mode auto|smooth|faceted] [--texels n] [--look pbr|baked] [--scale m] [--out dir]",
+        usage: "       artgen mesh <asset> [--version v] [--cell s/f/n] [--budget n] [--mode auto|smooth|faceted] [--texels n] [--look pbr|baked] [--scale m] [--lods n] [--keys n] [--out dir]",
         text: (r) => [
           `${r.asset} ${r.version} ${r.cell}: ${r.triangles} triangles (budget ${r.budget}), ${r.vertices} vertices, ${r.mode} ${r.look}, ${r.atlas.join("x")} atlas at ${r.texels} texels a unit, ${r.height} m tall`,
+          ...r.form ? [
+            `  ${r.form}: ${r.parts.map((q) => `${q.name} (${q.kind}${q.parent ? ` on ${q.parent}` : ""}, ${q.triangles})`).join(", ")}`,
+            `  levels: ${r.lods.map((l, n) => `LOD${n} ${l.triangles}/${l.budget}`).join(", ")}`
+          ] : [],
           ...checkLines2(r.checks),
           `  ${r.glb}`,
           `  ${r.turntable}`
