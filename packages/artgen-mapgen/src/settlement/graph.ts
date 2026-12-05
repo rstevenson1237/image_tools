@@ -23,6 +23,7 @@ import {
   type AreaKind, type Building, type BuildingKind, type BuildingShape, type GateKind, type Ground, type Road, type RoadKind, type SettlementKind, type SettlementSpec,
   type SWall, type Towers, type WallKind,
 } from './spec.ts';
+import { SIZE_FT } from './generate.ts';
 
 // ---- the graph ---------------------------------------------------------------------------------------------------------
 
@@ -69,7 +70,17 @@ export interface GraphStreet {
   from?: StreetEnd;
   to?: StreetEnd;
   label?: string;
+  /** Streets it may cross: a crossing with one of these is a junction, not a fault (either street naming the other is enough). */
+  crosses?: string[];
+  /**
+   * Line it with unkeyed buildings of one kind, round what is placed: lots along each side (or one) at `share` of its frontage,
+   * each `w` along its front and `h` deep (cells; default the kind's middle size), facing it at the setback. A lot that would
+   * come closer than the least gap to a building, or stand across a street, is left empty, so the share is at most `share`.
+   */
+  fill?: StreetFill;
 }
+
+export interface StreetFill { kind?: BuildingKind; share: number; w?: number; h?: number; side?: 'left' | 'right' | 'both' }
 
 export interface GraphGate {
   id: string;
@@ -127,7 +138,7 @@ export interface SettlementGraphReport {
   /** Each building's gap to its nearest neighbour: the median, the least, and the target. */
   spacing: { median: number; least: number; target: number };
   ties: { a: string; b: string; distance?: number; want?: number; bearing?: number; wantBearing?: number; off: number }[];
-  streets: { id: string; length: number; buildings: number; turn: number }[];
+  streets: { id: string; length: number; buildings: number; turn: number; /** Buildings its `fill` lined it with. */ filled?: number }[];
   /** Ties more than a quarter off their distance or 45° off their bearing; buildings closer than the least gap; buildings across a street. */
   faults: string[];
 }
@@ -196,6 +207,20 @@ export function validateSettlementGraph(g: SettlementGraph): string[] {
       else e.push(`${at}.${k}: {gate}, {street} or {building}`);
     }
     if (!s.past.length && !(s.from && s.to)) e.push(`${at}: a street that runs past no building needs both ends`);
+    if (s.crosses !== undefined) {
+      if (!Array.isArray(s.crosses)) e.push(`${at}.crosses: a list of street ids`);
+      else s.crosses.forEach((c, j) => { if (!streets.has(c)) e.push(`${at}.crosses[${j}]: no street ${JSON.stringify(c)}`); else if (streets.get(c) === i) e.push(`${at}.crosses[${j}]: a street cannot cross itself`); });
+    }
+    if (s.fill !== undefined) {
+      const f = s.fill;
+      if (!f || typeof f !== 'object') e.push(`${at}.fill: {kind?, share, w?, h?, side?}`);
+      else {
+        if (!(isNum(f.share) && f.share > 0 && f.share <= 1)) e.push(`${at}.fill.share: the share of its frontage, above 0 and at most 1`);
+        if (f.kind !== undefined && !BUILDING_KINDS.includes(f.kind)) e.push(`${at}.fill.kind: a building kind`);
+        for (const k of ['w', 'h'] as const) if (f[k] !== undefined && !(isNum(f[k]) && f[k]! > 0)) e.push(`${at}.fill.${k}: cells, above 0`);
+        if (f.side !== undefined && !['left', 'right', 'both'].includes(f.side)) e.push(`${at}.fill.side: left, right or both`);
+      }
+    }
   });
   // a street ends on another only once that one is placed: no cycles of street ends
   const deps = (i: number) => [g.streets![i].from, g.streets![i].to].flatMap(end => (end && 'street' in end && streets.has(end.street) ? [streets.get(end.street)!] : []));
@@ -451,6 +476,7 @@ function* streetCrossings(m: Model): Generator<[number, number]> {
   const joinEnd = (S: MStreet, T: MStreet, k: number) => (k === 0 && S.s.from && 'street' in S.s.from && S.s.from.street === T.id) || (k === S.pts.length - 2 && S.s.to && 'street' in S.s.to && S.s.to.street === T.id);
   for (let a = 0; a < m.ss.length; a++) for (let b = a + 1; b < m.ss.length; b++) {
     const A = m.ss[a], B = m.ss[b];
+    if (A.s.crosses?.includes(B.id) || B.s.crosses?.includes(A.id)) continue;   // a junction the graph asks for
     for (let i = 0; i + 1 < A.pts.length; i++) for (let j = 0; j + 1 < B.pts.length; j++) {
       if (joinEnd(A, B, i) || joinEnd(B, A, j)) continue;
       if (segmentCross(A.pts[i], A.pts[i + 1], B.pts[j], B.pts[j + 1])) yield [a, b];
@@ -730,6 +756,44 @@ function wallOutline(boxes: Box[], gap: number, shape: 'hull' | 'box'): P[] {
   return out.length >= 3 ? out : h;
 }
 
+/**
+ * The lots of each street with a `fill`: along each side it asks for, one every `w / share` cells of its length, centred on
+ * that point, facing the street at the setback and turned with its run. A lot closer than the least gap to a building (keyed
+ * or a lot already laid) or that a street runs across is left empty.
+ */
+function fillStreets(m: Model, boxes: Box[], perCell: number): { id: string; kind: BuildingKind; box: Box; street: number }[] {
+  const out: { id: string; kind: BuildingKind; box: Box; street: number }[] = [];
+  const taken = boxes; // keyed buildings and open areas alike
+  for (const st of m.ss) {
+    const f = st.s.fill;
+    if (!f) continue;
+    const kind = f.kind ?? 'house', ft = SIZE_FT[kind], w = f.w ?? (ft[0] + ft[1]) / 2 / perCell, h = f.h ?? (ft[2] + ft[3]) / 2 / perCell;
+    const pitch = w / f.share, sides = f.side === 'left' ? [-1] : f.side === 'right' ? [1] : [-1, 1];
+    // the street by length: each run's start, length and direction
+    const runs: { a: P; len: number; ux: number; uy: number; at: number }[] = [];
+    let total = 0;
+    for (let k = 0; k + 1 < st.pts.length; k++) {
+      const a = st.pts[k], b = st.pts[k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 1e-9) continue;
+      runs.push({ a, len, ux: (b[0] - a[0]) / len, uy: (b[1] - a[1]) / len, at: total }); total += len;
+    }
+    let n = 0;
+    for (const side of sides) for (let t = w / 2; t + w / 2 <= total + 1e-9; t += pitch) {
+      const r = runs.find(q => t <= q.at + q.len + 1e-9) ?? runs[runs.length - 1], along = t - r.at;
+      // the lot's front lies along the run; it stands `side` of it (right is +1, walking from the start: y down)
+      const nx = -r.uy * side, ny = r.ux * side, off = st.width / 2 + m.setback + h / 2;
+      const cx = r.a[0] + r.ux * along + nx * off, cy = r.a[1] + r.uy * along + ny * off;
+      const box = boxOf(cx, cy, w, h, Math.atan2(r.uy, r.ux) / DEG);
+      // whole along its run (not round a bend), clear of every building and street
+      if (along - w / 2 < -1e-6 || along + w / 2 > r.len + 1e-6) continue;
+      if ([...taken, ...out.map(o => o.box)].some(b => boxGap(box, b) < m.least - 1e-6)) continue;
+      if (m.ss.some(o => o.pts.some((p, k) => k + 1 < o.pts.length && segBoxDist(box, p, o.pts[k + 1]) < o.width / 2 - 1e-6))) continue;
+      out.push({ id: `${st.id.replace(/[^\w-]+/g, '-')}-f${++n}`, kind, box, street: st.i });
+    }
+  }
+  return out;
+}
+
 function writeFile(m: Model, g: SettlementGraph, energyTotal: number, seed: number, tries: number): { spec: SettlementSpec; report: SettlementGraphReport } {
   const terms: Record<string, number> = {}, { boxes, nearest } = energy(m, terms);
   const perCell = g.scale?.perCell ?? 5, unit = g.scale?.unit ?? 'ft';
@@ -740,8 +804,10 @@ function writeFile(m: Model, g: SettlementGraph, energyTotal: number, seed: numb
       if (end && 'street' in end) { const o = m.ss.find(s => s.id === end.street)!, q = nearestOn(o.pts, st.pts[k][0], st.pts[k][1]); st.pts[k] = [q.x, q.y]; }
     }
   }
+  // streets lined with unkeyed buildings (fill), round what is placed: before the wall, which goes round them too
+  const filled = fillStreets(m, boxes, perCell);
   // the wall, and each gate where its street meets it
-  const inside = m.bs.filter(b => !b.g.outside).map(b => boxes[b.i]);
+  const inside = [...m.bs.filter(b => !b.g.outside).map(b => boxes[b.i]), ...filled.map(f => f.box)];
   const wallKind: WallKind = (g.wall && g.wall.kind) || 'stone';
   const thick = WALL_THICK_FT[wallKind] / perCell;
   const outline = m.walled && inside.length ? wallOutline(inside, m.wallGap + thick / 2, (g.wall && g.wall.shape) || 'hull') : null;
@@ -769,7 +835,7 @@ function writeFile(m: Model, g: SettlementGraph, energyTotal: number, seed: numb
   }
   // the sheet: everything drawn, a margin round it
   const margin = g.margin ?? DEFAULT_MARGIN;
-  const all: P[] = [...boxes.flatMap(corners), ...m.ss.flatMap(s => s.pts), ...(outline ?? []), ...gatePts];
+  const all: P[] = [...boxes.flatMap(corners), ...filled.flatMap(f => corners(f.box)), ...m.ss.flatMap(s => s.pts), ...(outline ?? []), ...gatePts];
   const x0 = Math.min(...all.map(p => p[0])) - margin, y0 = Math.min(...all.map(p => p[1])) - margin;
   const x1 = Math.max(...all.map(p => p[0])) + margin, y1 = Math.max(...all.map(p => p[1])) + margin;
   const ox = Math.floor(x0), oy = Math.floor(y0), cols = Math.ceil(x1 - ox), rows = Math.ceil(y1 - oy);
@@ -818,6 +884,13 @@ function writeFile(m: Model, g: SettlementGraph, energyTotal: number, seed: numb
       x: sx(bx.cx - w / 2), y: sy(bx.cy - h / 2), w: r1(w), h: r1(h), ...(angle && { angle }), label, ...b.g.draw, origin: 'graph',
     });
   });
+  for (const f of filled) {
+    const w = f.box.hw * 2, h = f.box.hh * 2;
+    let angle = Math.atan2(f.box.s, f.box.c) / DEG;
+    while (angle > 90) angle -= 180; while (angle <= -90) angle += 180;
+    angle = r1(angle);
+    spec.buildings.push({ id: f.id, kind: f.kind, shape: 'rect', x: sx(f.box.cx - w / 2), y: sy(f.box.cy - h / 2), w: r1(w), h: r1(h), ...(angle && { angle }), number: false, origin: 'graph' });
+  }
   for (const gt of m.gates) if (gt.g.label) { const i = gt.i; spec.overlay.labels.push({ text: gt.g.label, x: sx(gatePts[i][0]), y: sy(gatePts[i][1] - 2), kind: 'note', origin: 'graph' }); }
   // the report
   const gaps = m.bs.map((_, i) => nearest[i]).filter(Number.isFinite).sort((a, b) => a - b);
@@ -848,7 +921,8 @@ function writeFile(m: Model, g: SettlementGraph, energyTotal: number, seed: numb
     let len = 0, turn = 0;
     for (let k = 0; k + 1 < st.pts.length; k++) len += Math.hypot(st.pts[k + 1][0] - st.pts[k][0], st.pts[k + 1][1] - st.pts[k][1]);
     for (let k = 1; k + 1 < st.pts.length; k++) turn = Math.max(turn, angleDiff(bearingOf(st.pts[k][0] - st.pts[k - 1][0], st.pts[k][1] - st.pts[k - 1][1]), bearingOf(st.pts[k + 1][0] - st.pts[k][0], st.pts[k + 1][1] - st.pts[k][1])));
-    return { id: st.id, length: r1(len), buildings: st.stops.length, turn: Math.round(turn) };
+    const nFill = filled.filter(f => f.street === st.i).length;
+    return { id: st.id, length: r1(len), buildings: st.stops.length, turn: Math.round(turn), ...(st.s.fill && { filled: nFill }) };
   });
   const median = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
   const report: SettlementGraphReport = {

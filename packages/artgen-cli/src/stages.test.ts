@@ -238,6 +238,19 @@ describe('stages in a scratch game repo', () => {
     expect(assetStatus({ ledger: base, next, direction: { id: 'd', version: 1 }, finalHash: 'h' })).toMatchObject({ status: 'approved' });
     expect(assetStatus({ ledger: [...base, ...l([{ type: 'export', version: 'base.v2', sourceHash: 'h', pack: 'main' }])], next, direction: { id: 'd', version: 1 }, finalHash: 'h' })).toMatchObject({ status: 'exported' });
   });
+  // (last: it reopens goblin, which the tests above share)
+  test('#68 feedback --force reaches an asset that is not finished (held at a gate); without it, it waits for final', async () => {
+    // goblin is approved (the gate flow above); the user's feedback opens a new base, so it is no longer finished
+    const before = await json('status', 'goblin', ...R);
+    expect(['final', 'approved', 'exported']).toContain(before[0].status);
+    await run('feedback', 'goblin', '--route', 'base', '--note', 'meaner', ...R);
+    const held = (await json('status', 'goblin', ...R))[0].status;
+    expect(['final', 'approved', 'exported', 'stale']).not.toContain(held);
+    await expect(run('feedback', 'goblin', '--route', 'base', '--note', 'meaner still', ...R)).rejects.toThrow(/feedback applies to finished assets \(wait for final, or pass --force/);
+    await run('feedback', 'goblin', '--route', 'base', '--note', 'meaner still', '--force', ...R);
+    expect(ledger().filter(e => e.type === 'feedback' && e.asset === 'goblin').map(e => e.note)).toEqual(['meaner', 'meaner still']);
+  }, 60_000);
+
 });
 
 describe('templates and the placeholder anchors', () => {

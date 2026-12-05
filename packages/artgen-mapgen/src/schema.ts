@@ -300,6 +300,12 @@ export const SETTLEMENT_GRAPH_SCHEMA: Schema = {
       id: str('its id (default s1, s2, …)'), kind: oneOf('the road kind (default street)', St.ROAD_KINDS), width: num('cells (default: the kind\'s width)'),
       past: arr('the buildings it runs past, in order from its start: an id, or {id, side}; a building lines the first street that names it, and a later one runs past its front', anyOf('', { type: 'string' }, obj('a building and its side', { id: str('the building'), side: oneOf('left or right, walking from its start (default: alternating)', ['left', 'right']) }, ['id']))),
       from: streetEnd('starts'), to: streetEnd('ends'), label: str('its name, drawn along it'),
+      crosses: arr('streets it may cross: a crossing with one of these is a junction, not a fault (either street naming the other is enough)', { type: 'string' }),
+      fill: obj('line it with unkeyed buildings of one kind round what is placed: lots at a share of its frontage, facing it at the setback; a lot too close to a building or across a street is left empty', {
+        kind: oneOf('the building kind (default house)', St.BUILDING_KINDS), share: num('the share of its frontage built on, above 0 and at most 1'),
+        w: num('cells along a lot\'s front (default: the kind\'s middle size)'), h: num('cells deep (default: the kind\'s middle size)'),
+        side: oneOf('which sides, walking from its start (default both)', ['left', 'right', 'both']),
+      }, ['share']),
     }, ['past'])),
     gates: arr('gates in the wall', obj('a gate', {
       id: str('its id'), kind: oneOf('the gate kind (default gate)', St.GATE_KINDS), bearing: num('degrees clockwise from north: the side of the settlement it stands on'), label: str('a note by it'),

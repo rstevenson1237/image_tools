@@ -2684,7 +2684,8 @@ text: {
     "unit": "px"
   },
   "pageScale": null,
-  "unplaced": []
+  "unplaced": [],
+  "warnings": []
 }
 image image/png: 947x408 sha256:f512ecce92defc6d
 
@@ -2714,7 +2715,8 @@ text: {
     "unit": "px"
   },
   "pageScale": null,
-  "unplaced": []
+  "unplaced": [],
+  "warnings": []
 }
 image image/png: 72x72 sha256:959ea0d89b9c2102
 
@@ -2885,7 +2887,8 @@ text: {
     "fence",
     "hedge",
     "drystone",
-    "ruined"
+    "ruined",
+    "cavern"
   ],
   "gates": [
     "gatehouse",
@@ -3900,7 +3903,8 @@ text: {
     "fence",
     "hedge",
     "drystone",
-    "ruined"
+    "ruined",
+    "cavern"
   ],
   "gates": [
     "gatehouse",

@@ -1,7 +1,7 @@
 // `--crop`, `--room` and `--fit` on `map render` and `dungeon render` (artgen A4): a crop is a window on the full render,
 // so every sheet layer inside it is the full render's own drawing, and the furniture sits inside the window. Checked on
 // the SVG's structure, on the setting_builder fixtures.
-import { cpSync, mkdtempSync, readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -200,5 +200,49 @@ describe('keep-flat: --room A.9 --room A.13', () => {
     const spec = readDungeon(null, { file: join(FIXTURES, 'keep-flat', 'dungeon.json') });
     expect(() => dungeon.roomCrop(spec, ['A.99'])).toThrow(/no room A\.99/);
     expect(() => dungeon.roomCrop(spec, [])).toThrow(/at least one room/);
+  });
+});
+
+describe('#64 --fit with a furniture band on the right and a legend', () => {
+  // a level like the report's: 56 × 62 cells, nine kinds of symbol in the legend, the furniture outside on the right
+  const file = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'artgen-fit-band-')), f = join(dir, 'dungeon.json');
+    const kinds = ['stairs-up', 'stairs-down', 'curtain', 'dais', 'ladder', 'pillar', 'statue', 'altar', 'chest'];
+    const spec = dungeon.newDungeon('G-a', { cols: 56, rows: 62, legend: true, furniture: { place: 'outside', side: 'right' } });
+    spec.rooms.push({ id: 'a', shape: 'rect', x: 4, y: 4, w: 48, h: 54 });
+    spec.overlay.symbols.push(...kinds.map((kind, i) => ({ kind, x: 6 + i * 5, y: 8 })));
+    writeFileSync(f, JSON.stringify(spec));
+    return f;
+  };
+
+  test('a box the band cannot share beside the map: the band is drawn below it instead, with a warning; the file is unchanged', async () => {
+    const f = file(), before = readFileSync(f, 'utf8');
+    const r = JSON.parse((await cli('dungeon', 'render', '--file', f, '--format', 'svg', '--fit', '110x150mm', '--json')).out);
+    expect(r.warnings).toEqual([expect.stringMatching(/does not fit right of the map at any scale, so it is drawn below it/)]);
+    expect(r.svg.width).toBeLessThanOrEqual(110.01); expect(r.svg.height).toBeLessThanOrEqual(150.01);
+    expect(Math.max(r.svg.width / 110, r.svg.height / 150)).toBeGreaterThan(0.97);
+    const svg = readFileSync(r.files[0], 'utf8'), [, , w, h] = svg.match(/viewBox="([^"]+)"/)![1].split(' ').map(Number);
+    const leg = svg.match(/<g id="legend"><rect x="([\d.]+)" y="([\d.]+)"/)!;
+    expect(+leg[2]).toBeGreaterThan(h * 0.5); expect(+leg[1]).toBeLessThan(w); // below the map, not beside it
+    expect(readFileSync(f, 'utf8')).toBe(before);
+    expect((await cli('dungeon', 'render', '--file', f, '--format', 'svg', '--fit', '110x150mm')).out).toMatch(/warning: --fit 110x150mm: the furniture band/);
+  });
+
+  test('a box the band fits on neither side fails with a reason, never a render with no size', async () => {
+    await expect(cli('dungeon', 'render', '--file', file(), '--format', 'svg', '--fit', '30x30mm', '--json')).rejects.toThrow(/no scale fits the map and its furniture band .* on either side/);
+  });
+
+  test('a box they can share is filled, and the render stays inside it', async () => {
+    for (const [fit, w, h, unit] of [['180x150mm', 180, 150, 'mm'], ['880x680px', 880, 680, 'px']] as const) {
+      const r = JSON.parse((await cli('dungeon', 'render', '--file', file(), '--format', 'svg', '--fit', fit, '--json')).out);
+      expect(r.ppu).toBeGreaterThan(1);
+      expect(r.svg.unit).toBe(unit);
+      expect(Number.isFinite(r.svg.width) && Number.isFinite(r.svg.height)).toBe(true);
+      expect(r.svg.width).toBeLessThanOrEqual(w + 0.01);
+      expect(r.svg.height).toBeLessThanOrEqual(h + 0.01);
+      // filled: one side of the box is (nearly) reached
+      expect(Math.max(r.svg.width / w, r.svg.height / h)).toBeGreaterThan(0.97);
+      expect(r.warnings).toEqual([]); // the band fits where the file puts it
+    }
   });
 });

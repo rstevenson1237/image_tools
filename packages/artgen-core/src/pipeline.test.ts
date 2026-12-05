@@ -253,6 +253,33 @@ describe('stage gates (docs/STAGES.md §5.4)', () => {
     expect(gated(bases, rej, { stageKeys: keys })).toMatchObject({ action: 'write-base', version: 'base.v4', from: 'base.v2' });
   });
 
+  test('#68 after a user iteration, a shape reject and a redraw, the gate follows the redraw and its passes, never the rejected base', () => {
+    // shipped: v1–v3, finish.v1 on v2, shape s1 approved, the final approved by the user
+    const shipped = [stage('shape', 'approve', 's1'), sc('base.v1', 5), sc('base.v2', 7), sc('base.v3', 6), sc('finish.v1', 8), { ts: 't', type: 'approve', asset: 'a', version: 'finish.v1', by: 'user' } as LedgerEntry];
+    const feedback = [{ route: 'base' as const, opens: 'base.v4', on: 'finish.v1', note: 'meaner', by: 'user' as const }];
+    const finishBase: Record<string, string> = { 'finish.v1': 'base.v2' };
+    const keys: Record<string, { shape: string }> = { 'base.v1': { shape: 's1' }, 'base.v2': { shape: 's1' }, 'base.v3': { shape: 's1' }, 'base.v4': { shape: 's4' }, 'base.v5': { shape: 's5' }, 'base.v6': { shape: 's6' }, 'base.v7': { shape: 's6' } };
+    const go = (versions: string[], ledger: LedgerEntry[], fbase = finishBase) => gated([...bases, 'finish.v1', ...versions], [...shipped, ...ledger], { feedback, finishBase: fbase, stageKeys: keys });
+    // v4, the user's iteration, is shown at the gate; the user rejects its shape: redraw from it
+    expect(go(['base.v4'], [sc('base.v4', 6)])).toMatchObject({ action: 'stage-gate', version: 'base.v4' });
+    const rejected = [sc('base.v4', 6), stage('shape', 'reject', 's4', { note: 'too round' })];
+    expect(go(['base.v4'], rejected)).toMatchObject({ action: 'write-base', version: 'base.v5', from: 'base.v4' });
+    // the redraw v5 is the one at the gate now, not the rejected v4
+    expect(go(['base.v4', 'base.v5'], [...rejected, sc('base.v5', 6.5)])).toMatchObject({ action: 'stage-gate', version: 'base.v5', key: 's5' });
+    // v5's shape approved: it is finished (the user's iteration goes on in it)
+    const v5ok = [...rejected, sc('base.v5', 6.5), stage('shape', 'approve', 's5', { version: 'base.v5' })];
+    expect(go(['base.v4', 'base.v5'], v5ok)).toMatchObject({ action: 'write-finish', base: 'base.v5' });
+    // decoration passes v6 and v7 moved the shape key: the gate asks about v7, their newest, not v4
+    const decorated = [...v5ok, sc('base.v6', 7), sc('base.v7', 7.2)];
+    const g = go(['base.v4', 'base.v5', 'base.v6', 'base.v7'], decorated) as { action: string; version: string; why: string };
+    expect(g).toMatchObject({ action: 'stage-gate', version: 'base.v7', key: 's6' });
+    expect(g.why).not.toContain('base.v4');
+    // approved on sight: finished, and the final is v7's finish, never the rejected outline
+    const seen = [...decorated, stage('shape', 'approve', 's6', { version: 'base.v7' })];
+    expect(go(['base.v4', 'base.v5', 'base.v6', 'base.v7'], seen)).toMatchObject({ action: 'write-finish', version: 'finish.v2', base: 'base.v7' });
+    expect(go(['base.v4', 'base.v5', 'base.v6', 'base.v7', 'finish.v2'], [...seen, sc('finish.v2', 7.5)], { ...finishBase, 'finish.v2': 'base.v7' })).toMatchObject({ action: 'ready', final: 'finish.v2' });
+  });
+
   test('a final the user approved stays final; a gate does not reopen it', () => {
     const s = [sc('base.v1', 5), sc('base.v2', 7), sc('base.v3', 6), sc('finish.v1', 8), { ts: 't', type: 'approve', asset: 'a', version: 'finish.v1', by: 'user' } as LedgerEntry];
     expect(gated([...bases, 'finish.v1'], s, { finishBase: { 'finish.v1': 'base.v2' } })).toMatchObject({ action: 'ready', final: 'finish.v1' });
