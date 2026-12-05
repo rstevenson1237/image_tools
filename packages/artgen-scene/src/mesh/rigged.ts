@@ -47,6 +47,8 @@ export interface RiggedClip extends ClipSpec {
 
 export interface RiggedModel {
   rig: BodyRig3D;
+  /** The named parts with geometry that show on the voxels' surface (A4b `part-lost`: each should paint triangles in every level). */
+  partNames: string[];
   skeleton: Skeleton;
   lods: RiggedLod[];
   clips: RiggedClip[];
@@ -77,7 +79,11 @@ export function buildRigged(scene: Scene3D, o: RiggedOptions): RiggedModel {
     }
     return { ...c, times, poses };
   });
-  return { rig: pose.rig, skeleton, lods, clips };
+  // the parts the voxels show on the surface (a part hidden inside another, a neck under a head, is not expected in the mesh)
+  const vs = scene.voxelSet(), filled = new Set(vs.cells.map(c => c.v.join(','))), shown = new Set<string>();
+  for (const c of vs.cells) { const [x, y, z] = c.v; if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, d]) => !filled.has(`${x + a},${y + b},${z + d}`))) shown.add(vs.parts[c.part]); }
+  const partNames = [...new Set(field.solids.filter(x => x.geometry && shown.has(x.part)).map(x => x.part))];
+  return { rig: pose.rig, partNames, skeleton, lods, clips };
 }
 
 // ---- checks
@@ -133,6 +139,13 @@ export function riggedChecks(m: RiggedModel, o: RiggedCheckOptions): MeshCheck[]
     }
   }
   out.push({ id: 'skin-stretch', status: most > limit ? 'flag' : 'pass', detail: `an edge stretches at most ${most.toFixed(2)}×${at ? ` (${at})` : ''}${most > limit ? `, over ${limit}×: blend the joint wider or split the part at it` : ''}` });
+  // A4b: a named part with geometry that paints no triangle in a level was lost by the contour (too thin for its grid)
+  const lost = m.lods.map(l => { const has = new Set([...l.result.mesh.part].map(p => l.result.mesh.parts[p])); return (m.partNames ?? []).filter(n => !has.has(n)); });
+  out.push({
+    id: 'part-lost', status: lost[0].length ? 'fail' : lost.some(x => x.length) ? 'flag' : 'pass',
+    detail: lost.some(x => x.length) ? lost.map((x, i) => (x.length ? `LOD${i} lost ${x.join(', ')}` : '')).filter(Boolean).join('; ') + ': make the part thicker than a grid cell (ctx.lib.meshCell), or hide it inside another part'
+      : `every named part (${(m.partNames ?? []).length}) is in every level`,
+  });
   const over = m.lods.filter(l => l.result.mesh.indices.length / 3 > l.budget);
   out.push({ id: 'lod-budget', status: over.length ? 'fail' : 'pass', detail: m.lods.map((l, i) => `LOD${i} ${l.result.mesh.indices.length / 3}/${l.budget}`).join(', ') });
   return out;

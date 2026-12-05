@@ -33,6 +33,7 @@ import { KIT_DEFAULT, KIT_ORIGINS, KIT_PIECES, kitFromBrief, kitPieceNames } fro
 import { colorRun, flame, paletteCycle, particles, preset, PRESET_NAMES, simulate, drawParticles, type Emitter, type FlameOptions, type PresetOptions } from 'artgen-scene/fx/particles.ts';
 import { Scene2D, type Scene2DOptions } from 'artgen-scene/t2/scene.ts';
 import { Scene3D, type Scene3DOptions, type Spec3 } from 'artgen-scene/t2/scene3d.ts';
+import { meshCell } from 'artgen-scene/mesh/build.ts';
 import { decodeVox } from 'artgen-scene/voxel/vox.ts';
 
 export interface Brief {
@@ -129,6 +130,11 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
     Grid,
     /** Pixels per metre of world height (rev 9): a brief's `height` × this is how tall the body is drawn. Read when asked (a direction without a character scale has none). */
     get pxPerMetre(): number { return pxPerMetre(dir); },
+    /**
+     * A4b: the side of a mesh grid cell (model units) a triangle budget gives a model `extent` units across, about: a part
+     * thinner than a cell can vanish from the mesh (`part-lost`), so make thin parts (a wing membrane) 1.5 cells thick.
+     */
+    meshCell: (budget: number, extent: number): number => meshCell(budget, extent),
     line,
     post: {
       ...post,

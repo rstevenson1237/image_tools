@@ -87,13 +87,18 @@ export function resolveAssetArg(p: Project | null, arg: string): string {
 }
 
 /**
- * The template a brief starts from: a `rigged` figure the rigged 3D biped (`character-rigged`, any view: it draws in the
+ * The template a brief starts from: a `rigged` figure the rigged 3D biped (`character-rigged`) or its body's rigged
+ * template (`creature-rigged-quadruped` for quadruped and large, `-flyer`, `-serpent`), any view: these draw in the
  * brief's); a non-humanoid `body` its rig (`creature-quadruped`, `-serpent`, `-flyer`, `-large`); figures that turn or
  * walk the walker (facings + walk cycle, `character-walk`); else the kind's template.
  */
 export function templateFor(b: BriefEntry, dir: Direction): TemplateRef {
   const view = b.view ?? dir.camera.view, figure = ['character', 'creature'].includes(b.kind);
-  if (figure && b.rigged) { const t = findTemplate(view, 'character-rigged'); return t.kind === 'character-rigged' ? t : { ...findTemplate('fp', 'character-rigged'), fallback: view !== 'fp' }; }
+  if (figure && b.rigged) {
+    // A4b: a rigged non-humanoid starts from its body's rigged template (large: the quadruped's, with the large proportions)
+    const kind = b.body && b.body !== 'humanoid' ? `creature-rigged-${b.body === 'large' ? 'quadruped' : b.body}` : 'character-rigged', t = findTemplate(view, kind);
+    return t.kind === kind ? t : { ...findTemplate('fp', kind), fallback: view !== 'fp' };
+  }
   if (figure && b.body && b.body !== 'humanoid') return findTemplate(view, `creature-${b.body}`);
   // a kit (A4d) is built in 3D mode and draws in the brief's view: its template lives under fp/
   if (b.kind === 'kit') return findTemplate('fp', 'kit');
