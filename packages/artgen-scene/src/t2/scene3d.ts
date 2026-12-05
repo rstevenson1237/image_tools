@@ -64,6 +64,8 @@ export interface Spec3 {
   metal?: number;
   /** Rigged meshes (R7b): the bone of the scene's pose this part moves with; inherited. Parts without one follow the nearest bone. */
   bone?: string;
+  /** Plants (A4c, docs/BREADTH3D.md §4.6): stiffness 0–1 for the wind (trunk 0.2, branches 0.6, leaves 1); inherited. A mesh with any sway gets a `_SWAY` weight per vertex. */
+  sway?: number;
   name?: string;
 }
 

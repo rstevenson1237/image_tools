@@ -8,7 +8,7 @@ import { GATEABLE, type GateStage } from 'artgen-workflow/stages.ts';
 import { KIT_PIECES, type KitBrief } from 'artgen-scene/anim/kit3d.ts';
 import { FACINGS, type Brief } from '../render.ts';
 
-export const BRIEF_KINDS = ['character', 'creature', 'prop', 'tile', 'tileset', 'texture', 'effect', 'viewmodel', 'ui-icon', 'layer', 'kit'] as const;
+export const BRIEF_KINDS = ['character', 'creature', 'prop', 'tile', 'tileset', 'texture', 'effect', 'viewmodel', 'ui-icon', 'layer', 'kit', 'vehicle', 'building', 'plant'] as const;
 /** Importance tier (D19): hero assets may get more passes, filler fewer (`budget.tiers` in artgen.config.json). */
 export const IMPORTANCE = ['hero', 'standard', 'filler'] as const;
 export type Importance = (typeof IMPORTANCE)[number];
@@ -44,6 +44,50 @@ export interface BriefEntry extends Brief {
   vary?: BriefVary;
   /** A kit of modular pieces (A4d, docs/BREADTH3D.md §4.7): `kind: kit` only; without it, `KIT_DEFAULT` (a stone crypt). */
   kit?: KitBrief;
+  /** A vehicle (A4c, docs/BREADTH3D.md §4.4): `kind: vehicle` only; the template's layout. */
+  vehicle?: VehicleBrief;
+  /** A vehicle as an articulated model (true, the default: `artgen mesh` writes `<id>.parts.glb`) or one static mesh (false). */
+  parts?: boolean;
+  /** A building (A4c, §4.5): `kind: building` only; its footprint in grid cells fills `footprint × cell` metres exactly (without it, the template's 3 × 2 cells of 2 m). */
+  building?: BuildingBrief;
+  /** A plant (A4c, §4.6): `kind: plant` only; the template's family. */
+  plant?: PlantBrief;
+}
+
+export const VEHICLE_DRIVES = ['tracks', 'wheels', 'hover', 'none'] as const;
+export interface VehicleBrief { drive?: (typeof VEHICLE_DRIVES)[number]; wheels?: number; turret?: boolean; barrels?: number }
+export const ROOFS = ['gable', 'hip', 'flat', 'dome'] as const;
+export interface BuildingBrief { footprint: [number, number]; cell?: number; storeys?: number; roof?: (typeof ROOFS)[number]; door?: 'n' | 'e' | 's' | 'w' }
+export const PLANT_FORMS = ['tree', 'bush', 'grass', 'rock'] as const;
+export interface PlantBrief { form?: (typeof PLANT_FORMS)[number] }
+
+/** The problems with a brief's `vehicle`, `parts`, `building` and `plant` blocks (A4c); empty when they hold. */
+export function breadthBriefIssues(b: Record<string, unknown>): string[] {
+  const e: string[] = [], whole = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+  const only = (key: string, kind: string) => { if (b[key] !== undefined && b.kind !== kind) e.push(`${key} applies to kind ${kind}`); return b[key] !== undefined && b.kind === kind; };
+  const keys = (v: unknown, key: string, allowed: string[]) => { const ok = isObj(v) && Object.keys(v).every(k => allowed.includes(k)); if (!ok) e.push(`${key} takes ${allowed.join(', ')}`); return ok; };
+  if (only('vehicle', 'vehicle') && keys(b.vehicle, 'vehicle', ['drive', 'wheels', 'turret', 'barrels'])) {
+    const v = b.vehicle as Record<string, unknown>;
+    if (v.drive !== undefined && !(VEHICLE_DRIVES as readonly unknown[]).includes(v.drive)) e.push(`vehicle.drive must be ${VEHICLE_DRIVES.join(', ')}`);
+    if (v.wheels !== undefined && !whole(v.wheels, 2, 8)) e.push('vehicle.wheels must be 2 to 8 per side');
+    if (v.turret !== undefined && typeof v.turret !== 'boolean') e.push('vehicle.turret must be true or false');
+    if (v.barrels !== undefined && !whole(v.barrels, 0, 2)) e.push('vehicle.barrels must be 0, 1 or 2');
+    if (v.turret === false && (v.barrels as number) > 0) e.push('vehicle.barrels need a turret');
+  }
+  if (only('parts', 'vehicle') && typeof b.parts !== 'boolean') e.push('parts must be true or false');
+  if (only('building', 'building') && keys(b.building, 'building', ['footprint', 'cell', 'storeys', 'roof', 'door'])) {
+    const v = b.building as Record<string, unknown>;
+    if (!(Array.isArray(v.footprint) && v.footprint.length === 2 && v.footprint.every(n => whole(n, 1, 16)))) e.push('building.footprint must be [w, d] grid cells (1 to 16 each)');
+    if (v.cell !== undefined && !(typeof v.cell === 'number' && v.cell > 0 && v.cell <= 50)) e.push('building.cell must be metres (> 0)');
+    if (v.storeys !== undefined && !whole(v.storeys, 1, 3)) e.push('building.storeys must be 1, 2 or 3');
+    if (v.roof !== undefined && !(ROOFS as readonly unknown[]).includes(v.roof)) e.push(`building.roof must be ${ROOFS.join(', ')}`);
+    if (v.door !== undefined && !['n', 'e', 's', 'w'].includes(v.door as string)) e.push('building.door must be n, e, s or w');
+  }
+  if (only('plant', 'plant') && keys(b.plant, 'plant', ['form'])) {
+    const v = b.plant as Record<string, unknown>;
+    if (v.form !== undefined && !(PLANT_FORMS as readonly unknown[]).includes(v.form)) e.push(`plant.form must be ${PLANT_FORMS.join(', ')}`);
+  }
+  return e;
 }
 
 /** The problems with a brief's `kit` block (A4d); empty when it holds. A kit must use the pbr look. */
@@ -217,6 +261,7 @@ export function validateBrief(b: unknown, where = 'brief'): string[] {
   }
   if (b.vary !== undefined) for (const m of varyIssues(b.vary)) e.push(`${at}: ${m}`);
   for (const m of kitBriefIssues(b)) e.push(`${at}: ${m}`);
+  for (const m of breadthBriefIssues(b)) e.push(`${at}: ${m}`);
   if (b.rotate !== undefined) {
     const facings = FACINGS[(b.directions as number | undefined) ?? 1] ?? [];
     if (b.rotate !== 'rotsprite') e.push(`${at}: rotate must be rotsprite`);

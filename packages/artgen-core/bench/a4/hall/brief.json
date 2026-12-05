@@ -1,0 +1,13 @@
+{
+  "id": "hall",
+  "kind": "building",
+  "view": "iso",
+  "size": [96, 96],
+  "states": ["idle"],
+  "directions": 4,
+  "building": { "footprint": [3, 2], "cell": 2, "storeys": 2, "roof": "gable", "door": "s" },
+  "vary": { "variants": 1, "open": { "stage": ["site", "frame", "done", "ruin"] } },
+  "notes": "A4c benchmark: the building template, three by two cells of 2 m, two storeys under a gable roof, in its four build stages (artgen mesh, and generateModel with params.stage)",
+  "direction": "../../p6/direction.json",
+  "review": { "scale": 4, "sym": "none", "label": "A4c: building template (footprint 3 × 2, two storeys)" }
+}

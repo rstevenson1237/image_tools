@@ -257,7 +257,8 @@ export function resolveSize(dir: Direction, size: string | Size | undefined, kin
   // kinds without their own scale key borrow a related one (P3 brief kinds)
   const ALIAS: Record<string, string> = { creature: 'character', tileset: 'tile', texture: 'tile', viewmodel: 'large', 'ui-icon': 'prop' };
   // a kit (A4d) has a real size; its sprite is a sample room, drawn on the large frame (or the prop one)
-  const MORE: Record<string, string[]> = { kit: ['large', 'prop'] };
+  // vehicles, buildings and plants (A4c) borrow the large frame or the prop one
+  const MORE: Record<string, string[]> = { kit: ['large', 'prop'], vehicle: ['large', 'prop'], building: ['large', 'prop'], plant: ['prop', 'large'] };
   const v = key ? dir.scale[key] ?? (dir.scale[ALIAS[key]] as number | Size | undefined) ?? (MORE[key] ?? []).map(k => dir.scale[k] as number | Size | undefined).find(x => x !== undefined) : undefined;
   if (typeof v === 'number') return [v, v];
   if (Array.isArray(v)) return v;

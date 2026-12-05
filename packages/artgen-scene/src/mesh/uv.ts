@@ -20,6 +20,8 @@ export interface TriMesh {
   parts: string[];
   /** Per triangle: 1 when its normals are smooth, 0 when faceted. */
   smooth: Uint8Array;
+  /** Per triangle: the painting solid's wind stiffness (A4c), only when some solid of the scene has `sway`. */
+  sway?: Float32Array;
 }
 
 export interface UvLayout { mesh: TriMesh; width: number; height: number; texels: number; charts: number }
@@ -30,6 +32,7 @@ export interface UvInput {
   part: Uint16Array;
   parts: string[];
   smooth: Uint8Array;
+  sway?: Float32Array;
   /** Smooth normal at a vertex position. */
   normal(p: V3): V3;
 }
@@ -167,7 +170,7 @@ export function layoutUvs(m: UvInput, texels: number): UvLayout {
       }
     }));
     return {
-      mesh: { positions: new Float32Array(pos), normals: new Float32Array(nor), uvs: new Float32Array(uvs), tangents: new Float32Array(tan), indices: idx, part: m.part, parts: m.parts, smooth: m.smooth },
+      mesh: { positions: new Float32Array(pos), normals: new Float32Array(nor), uvs: new Float32Array(uvs), tangents: new Float32Array(tan), indices: idx, part: m.part, parts: m.parts, smooth: m.smooth, ...(m.sway && { sway: m.sway }) },
       width: W, height: H, texels: tex, charts: charts.length,
     };
   }

@@ -20,11 +20,12 @@ Turn the user's list into briefs, one per asset, in `art/briefs.yaml`:
 {{ARTGEN}} brief add crate --kind prop --variants 3 --notes "half-sunk, iron bands"
 {{ARTGEN}} brief add mud --kind tile
 {{ARTGEN}} brief add crypt-kit --kind kit   # every dungeon piece in one model; its kit block in briefs.yaml (artgen skill, references/breadth.md)
+{{ARTGEN}} brief add tank --kind vehicle   # 3D models: vehicle (articulated), building (--footprint 3x2), plant (--form tree|bush|grass|rock)
 {{ARTGEN}} brief add wisp --kind effect --object "will-o'-wisp flame with orbiting sparks" --anims idle:6 --importance filler
 {{ARTGEN}} brief list
 ```
 A brief may list reference images (`refs: [refs/goblin-1.png]` in `art/briefs.yaml`: PNGs under `art/refs/`). Every review sheet shows them in a REFERENCES row under the anchors (a missing one, or one that isn't a PNG, is skipped with a warning), and `{{ARTGEN}} sheet <id>` writes the asset's one-page data sheet (kind, size and px per metre, states, facings, frames, template, budget, palette, the animation contract, the references) to `out/sheet.png` and `sheet.json`, which the user reads in **Asset Review**.
-Kinds: `character creature prop tile tileset texture effect viewmodel ui-icon`. `--size` takes a direction scale key or
+Kinds: `character creature prop tile tileset texture effect viewmodel ui-icon`, and the 3D models `kit vehicle building plant`. `--size` takes a direction scale key or
 `WxH`. `--swaps red:cloth=accent` adds a palette-swap variant (ramp → ramp, exported for the runtime). `--importance
 hero|standard|filler` picks the pass budget tier. `--height <metres>` gives the thing's real-world height (a barrel
 1, a rat 0.25, a pillar 3): every render then reports `height` against the direction's world scale, so props and
@@ -269,7 +270,7 @@ Reference: `tools/artgen/runtime/` (the README-level docs are the comments at th
 
 **Models and recipes for a 3D game.** `{{ARTGEN}} export --models` writes every asset whose latest base builds a 3D scene
 as `<id>.rigged.glb`, `<id>.parts.glb` (articulated: rigid parts on pivots, built with `ctx.lib.rigs.parts3d`),
-`<id>.kit.glb` (a kit of modular dungeon pieces, `kind: kit`) or
+`<id>.kit.glb` (a kit of modular dungeon pieces, `kind: kit`; a vehicle is a `.parts.glb`, a building or a plant a `.mesh.glb`) or
 `<id>.mesh.glb` in `export.modelDir` (default `public/assets/models`; the bytes `rig` or `mesh` writes, variant 0) and
 lists them in `assets.ts` as `Models` (address, rigged, clips with lengths, height, bounds, level distances; an
 articulated model adds `form` and its `parts`, a kit `form` and its `kit`); later exports keep that list. `{{ARTGEN}} export --recipes` writes the recipe bundle a game generates from while

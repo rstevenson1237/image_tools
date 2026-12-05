@@ -1,0 +1,14 @@
+{
+  "id": "oak",
+  "kind": "plant",
+  "view": "iso",
+  "size": [64, 64],
+  "states": ["idle"],
+  "directions": 1,
+  "plant": { "form": "tree" },
+  "height": 4,
+  "vary": { "variants": 16 },
+  "notes": "A4c benchmark: the plant template's tree, 4 m tall — oak.mesh.glb with a _SWAY weight on every vertex (artgen mesh), and 16 variants for the sweep",
+  "direction": "../../p6/direction.json",
+  "review": { "scale": 4, "sym": "none", "label": "A4c: plant template (tree, with sway)" }
+}

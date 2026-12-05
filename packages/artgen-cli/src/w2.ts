@@ -102,6 +102,8 @@ export function templateFor(b: BriefEntry, dir: Direction): TemplateRef {
   if (figure && b.body && b.body !== 'humanoid') return findTemplate(view, `creature-${b.body}`);
   // a kit (A4d) is built in 3D mode and draws in the brief's view: its template lives under fp/
   if (b.kind === 'kit') return findTemplate('fp', 'kit');
+  // vehicles, buildings and plants (A4c) are 3D-mode models too, with templates under fp/
+  if (b.kind === 'vehicle' || b.kind === 'building' || b.kind === 'plant') return findTemplate('fp', b.kind);
   const walker = figure && ((b.directions ?? 1) > 1 || !!b.anims?.walk);
   return walker ? findTemplate(view, 'character-walk') : findTemplate(view, b.kind);
 }

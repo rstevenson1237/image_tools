@@ -68,12 +68,15 @@ export function meshGlb(r: MeshResult, o: MeshGlbOptions): Uint8Array {
     { bufferView: view(bytes(uv), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC2' },
     { bufferView: view(bytes(idx), ELEMENT_ARRAY_BUFFER), componentType: 5125, count: idx.length, type: 'SCALAR' },
   ];
+  // plants (A4c): the wind weight per vertex, after the others so a mesh without sway keeps its bytes
+  const sway = swayWeights(r), attributes: Record<string, number> = { POSITION: 0, NORMAL: 1, TANGENT: 2, TEXCOORD_0: 3 };
+  if (sway) { attributes._SWAY = accessors.length; accessors.push({ bufferView: view(bytes(sway), ARRAY_BUFFER), componentType: 5126, count: n, type: 'SCALAR', min: [sway.reduce((a, b) => Math.min(a, b), Infinity)], max: [sway.reduce((a, b) => Math.max(a, b), -Infinity)] } as any); }
   const images = [r.textures.color, r.textures.normal, r.textures.orm].map(g => ({ bufferView: view(encodePNG(g)), mimeType: 'image/png' }));
   const unlit = r.look === 'baked', name = o.name ?? 'mesh';
   const json = {
     asset: { version: '2.0', generator: 'artgen' }, ...(unlit && { extensionsUsed: ['KHR_materials_unlit'] }),
     scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name }],
-    meshes: [{ name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TANGENT: 2, TEXCOORD_0: 3 }, indices: 4, material: 0 }] }],
+    meshes: [{ name, primitives: [{ attributes, indices: 4, material: 0 }] }],
     materials: [materialOf(name, r.look, 0)],
     samplers: [{ magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP }],
     textures: [0, 1, 2].map(source => ({ sampler: 0, source })), images, accessors, bufferViews: w.views,
@@ -81,6 +84,20 @@ export function meshGlb(r: MeshResult, o: MeshGlbOptions): Uint8Array {
     extras: { artgen: { budget: r.budget, triangles: idx.length / 3, mode: r.mode, look: r.look, texelsPerUnit: r.texels, atlas: r.atlas, metresPerUnit: s } },
   };
   return glbBytes(json, w.bin());
+}
+
+/**
+ * The wind weight of each vertex (A4c, docs/BREADTH3D.md §4.6), or undefined when no part of the scene has `sway`: its
+ * height above the ground (z = 0) as a share of the model's top, times the stiffness of the stiffest part it lies on,
+ * from 0 (rooted) to 1 (moves most). The engine's vertex shader reads it as `_sway` and adds the wind.
+ */
+export function swayWeights(r: MeshResult): Float32Array | undefined {
+  const { positions: P, indices: I, sway } = r.mesh;
+  if (!sway) return undefined;
+  const n = P.length / 3, stiff = new Float32Array(n), top = r.bounds[5] > 0 ? r.bounds[5] : 1, out = new Float32Array(n);
+  for (let t = 0; t < I.length / 3; t++) for (let k = 0; k < 3; k++) { const v = I[t * 3 + k]; stiff[v] = Math.max(stiff[v], sway[t]); }
+  for (let i = 0; i < n; i++) out[i] = stiff[i] * Math.max(0, Math.min(1, P[i * 3 + 2] / top));
+  return out;
 }
 
 /** The material of a baked mesh whose colour, normal and roughness-metal textures are `first`, `first + 1` and `first + 2`. */

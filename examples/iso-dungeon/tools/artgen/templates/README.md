@@ -39,3 +39,11 @@ bone. A brief with `rigged: true` and `body` quadruped, large (the quadruped tem
 or serpent starts from the matching one. The quadruped's body is an ellipsoid along the spine that ends at the hips and
 shoulders, so its slim legs bend cleanly; the flyer's wings are membranes over the wing bones' capsules, as thick as
 1.5 of the mesh's grid cells (`ctx.lib.meshCell`); the serpent is a capsule per segment, tapering to the tail.
+
+`fp/vehicle/`, `fp/building/`, `fp/plant/` and `fp/prop/` are the 3D models of A4c (`docs/BREADTH3D.md` §4.4 to §4.8),
+each built once in 3D mode and drawn in the brief's own view; briefs of kind vehicle, building and plant start from
+theirs in any view, and a prop in the fp view from `fp/prop`. The vehicle is an articulated model (hull, turret, barrels,
+road wheels; its layout from the brief's `vehicle` block). The building fills its `building.footprint × cell` metres
+exactly and draws its `stage` parameter as a site, a frame, done or a ruin. The plant (`plant.form` tree, bush, grass or
+rock) gives each part a `sway` stiffness, so its mesh carries a `_SWAY` weight per vertex. The prop is a barrel whose
+comments list the spec fields a prop uses.
