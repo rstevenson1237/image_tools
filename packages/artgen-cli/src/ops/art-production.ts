@@ -34,7 +34,7 @@ export const briefAdd = defineOp({
     notes: p.str('notes for the maker'), gates: p.list('string', 'stages the user approves before the pipeline goes on: placeholder, shape (replaces review.gates for this brief)'),
     rotate: p.oneOf(['rotsprite'] as const, 'make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8', { error: 'rotsprite' }),
     rotate_from: p.str('the facing a rotated asset draws (default e)'),
-    rigged: p.bool('a rigged 3D figure (a humanoid built along the 3D body rig; artgen rig exports its skinned .glb)'),
+    rigged: p.bool('a rigged 3D figure built along the 3D body rig of its body (humanoid, or with --body quadruped, large, flyer or serpent); artgen rig exports its skinned .glb'),
     vary: p.int('reviewed variants: how many variant numbers (1..n) a game may generate (artgen sweep, then approve)'),
     open: p.list('string', 'with vary: parameters a game may set, and the values allowed, as name=min..max or name=a|b, height=0.8..1.2,lid=true|false'),
     break_contract: p.bool('allow changing an exported animation\'s contract'),

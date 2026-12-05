@@ -125,7 +125,11 @@ interface Clip {
   lift?: Record<string, [number, number]>;
 }
 
-interface Spec { groups: Group[]; clip(state: string, t: number): Clip; anchorBones: Record<string, [string, number]> }
+interface Spec {
+  groups: Group[]; clip(state: string, t: number): Clip; anchorBones: Record<string, [string, number]>;
+  /** A chain of bones, head first, that a continuous rig turns up by the clip's lift instead of stretching (A4b). */
+  chain?: string[];
+}
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
 const angOf = (dx: number, dy: number) => Math.atan2(dx, dy) / RAD;
@@ -175,6 +179,17 @@ export function bodyRig(plan: RigPlan | 'large', o: BodyRigOptions): BodyRig {
       };
       for (const n of names) { const b = pose.bone(n); p3[n] = [map(b.a, n, 0), map(b.b, n, 1)]; rel[n] = pose.angles[n]; }
     });
+    // A4b: a lift moves bone ends straight up, which stretches a chain's bones in 3D. A continuous (3D) rig instead turns
+    // each segment up by the lift's rise, keeping its length; the sprites (whole pixels) keep the old lift unchanged.
+    if (o.continuous && clip.lift && spec.chain) {
+      let at: P3 | undefined;
+      for (const n of spec.chain) {
+        const [a, b] = p3[n], L = lengths[n], A: P3 = at ?? a;
+        const fx = b[0] - a[0], fz = b[2] - a[2], fl = Math.hypot(fx, fz) || 1, dy = Math.max(-L, Math.min(L, b[1] - a[1])), h = Math.sqrt(L * L - dy * dy);
+        const B: P3 = [A[0] + (fx / fl) * h, A[1] + dy, A[2] + (fz / fl) * h];
+        p3[n] = [A, B]; at = B;
+      }
+    }
     return { p3, rel };
   };
 
@@ -373,7 +388,7 @@ const SPECS: Record<RigPlan, (c: Ctx) => Spec> = {
       for (let i = 0; i < n; i++) lift[`seg${i}`] = [up(i), up(i + 1)];
       return { angles: rel, root, lift };
     };
-    return { groups: [{ plane: 'ground', sign: 1, bones, z: {}, origin: [0, 0, 0] }], clip, anchorBones: { head: ['seg0', 0], tail: [`seg${n - 1}`, 1] } };
+    return { groups: [{ plane: 'ground', sign: 1, bones, z: {}, origin: [0, 0, 0] }], clip, anchorBones: { head: ['seg0', 0], tail: [`seg${n - 1}`, 1] }, chain: Object.keys(bones) };
   },
 
   turret({ H, len, prop }) {

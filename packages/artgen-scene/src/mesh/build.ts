@@ -50,6 +50,13 @@ export const MESH_BUDGETS: Record<string, number> = {
 };
 export const meshBudget = (kind?: string): number => (kind && MESH_BUDGETS[kind]) || 2000;
 
+/**
+ * The side of a contour cell (model units) that a budget gives a model `extent` units across, about (A4b): a closed box
+ * that size meshed at cell h has 12·(extent/h)² triangles, so h = extent·√(12 / budget). Real shapes have less surface
+ * than their box, so the contour is finer than this: it is an upper bound to size thin parts by.
+ */
+export const meshCell = (budget: number, extent: number): number => (extent > 0 && budget > 0 ? extent * Math.sqrt(12 / budget) : 0);
+
 /** Mesh a 3D-mode scene: contour the field under the budget, lay out the UVs, bake the textures. */
 export function buildMesh(scene: Scene3D, o: MeshOptions = {}): MeshResult {
   const field = sceneField(scene), budget = o.budget ?? 2000, mode = o.mode ?? 'auto', look = o.look ?? 'pbr', texels = o.texels ?? 4;

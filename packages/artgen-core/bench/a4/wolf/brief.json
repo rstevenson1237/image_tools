@@ -1,0 +1,41 @@
+{
+  "id": "wolf",
+  "kind": "creature",
+  "view": "fp",
+  "size": [
+    48,
+    48
+  ],
+  "body": "quadruped",
+  "rigged": true,
+  "states": [
+    "idle",
+    "walk",
+    "attack",
+    "hurt"
+  ],
+  "directions": 8,
+  "anims": {
+    "walk": {
+      "frames": 4
+    },
+    "attack": {
+      "frames": 4,
+      "loop": false
+    },
+    "hurt": {
+      "frames": 2
+    }
+  },
+  "review": {
+    "scale": 4,
+    "sym": "none",
+    "label": "A4b: rigged 3D quadruped"
+  },
+  "height": 0.8,
+  "notes": "A4b benchmark: the rigged 3D quadruped template as it comes \u2014 sprites from the 3D rig's poses, and the skinned .glb (artgen rig)",
+  "direction": "../../p6/direction.json",
+  "mesh": {
+    "lods": 2
+  }
+}
