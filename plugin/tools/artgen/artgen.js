@@ -3628,7 +3628,7 @@ function resolveSize(dir, size2, kind) {
   if (Array.isArray(size2)) return size2;
   const key3 = size2 ?? kind;
   const ALIAS = { creature: "character", tileset: "tile", texture: "tile", viewmodel: "large", "ui-icon": "prop" };
-  const MORE = { kit: ["large", "prop"] };
+  const MORE = { kit: ["large", "prop"], vehicle: ["large", "prop"], building: ["large", "prop"], plant: ["prop", "large"] };
   const v = key3 ? dir.scale[key3] ?? dir.scale[ALIAS[key3]] ?? (MORE[key3] ?? []).map((k) => dir.scale[k]).find((x) => x !== void 0) : void 0;
   if (typeof v === "number") return [v, v];
   if (Array.isArray(v)) return v;
@@ -7238,9 +7238,9 @@ function sceneField(scene) {
   const k = scene.k, solids = [];
   const walk2 = (s2, parents, inh) => {
     const mat = material2(scene.dir, s2.mat) ?? inh.mat, shade = s2.shade ?? inh.shade, label4 = s2.name ?? s2.type;
-    const grain = s2.grain ?? inh.grain, rough = s2.rough ?? inh.rough, metal = s2.metal ?? inh.metal, bone = s2.bone ?? inh.bone;
+    const grain = s2.grain ?? inh.grain, rough = s2.rough ?? inh.rough, metal = s2.metal ?? inh.metal, bone = s2.bone ?? inh.bone, sway = s2.sway ?? inh.sway;
     if (s2.type === "group") {
-      (s2.children ?? []).forEach((c) => walk2(c, [s2, ...parents], { mat, shade, part: s2.name ?? inh.part, grain, rough, metal, bone }));
+      (s2.children ?? []).forEach((c) => walk2(c, [s2, ...parents], { mat, shade, part: s2.name ?? inh.part, grain, rough, metal, bone, sway }));
       return;
     }
     if (!mat) throw new Error(`3D ${label4}: needs mat`);
@@ -7250,7 +7250,7 @@ function sceneField(scene) {
       for (const p2 of chain) q = invert(p2, k, q);
       return own(q[0], q[1], q[2]);
     } : own;
-    solids.push({ name: label4, sdf: sdf2, geometry: s2.type !== "slab" || s2.add === true, slab: s2.type === "slab", ramp: mat.ramp, role: mat.role, part: s2.name ?? inh.part ?? s2.type, shade, grain, rough, metal, ...bone !== void 0 && { bone } });
+    solids.push({ name: label4, sdf: sdf2, geometry: s2.type !== "slab" || s2.add === true, slab: s2.type === "slab", ramp: mat.ramp, role: mat.role, part: s2.name ?? inh.part ?? s2.type, shade, grain, rough, metal, ...bone !== void 0 && { bone }, ...sway !== void 0 && { sway } });
   };
   for (const s2 of scene.specs) walk2(s2, [], {});
   const geo = solids.filter((s2) => s2.geometry);
@@ -7577,7 +7577,7 @@ function layoutUvs(m, texels) {
       }
     }));
     return {
-      mesh: { positions: new Float32Array(pos), normals: new Float32Array(nor), uvs: new Float32Array(uvs), tangents: new Float32Array(tan), indices: idx, part: m.part, parts: m.parts, smooth: m.smooth },
+      mesh: { positions: new Float32Array(pos), normals: new Float32Array(nor), uvs: new Float32Array(uvs), tangents: new Float32Array(tan), indices: idx, part: m.part, parts: m.parts, smooth: m.smooth, ...m.sway && { sway: m.sway } },
       width: W4,
       height: H,
       texels: tex,
@@ -7742,6 +7742,7 @@ function buildMesh(scene, o = {}) {
   const normal = (x, y, z) => field.normal(x, y, z);
   const c = contourBudget(field.sdf, normal, [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budget);
   const P2 = c.positions, I = c.indices, tris = I.length / 3, part2 = new Uint16Array(tris), smooth4 = new Uint8Array(tris), parts = [], pi = /* @__PURE__ */ new Map();
+  const sway = field.solids.some((s2) => s2.sway !== void 0) ? new Float32Array(tris) : void 0;
   for (let t = 0; t < tris; t++) {
     const v = [0, 1, 2].map((k) => I[t * 3 + k]), ctr = [0, 1, 2].map((a) => (P2[v[0] * 3 + a] + P2[v[1] * 3 + a] + P2[v[2] * 3 + a]) / 3);
     const s2 = field.paint(ctr, field.normal(...ctr));
@@ -7750,9 +7751,10 @@ function buildMesh(scene, o = {}) {
       parts.push(s2.part);
     }
     part2[t] = pi.get(s2.part);
+    if (sway) sway[t] = Math.max(0, Math.min(1, s2.sway ?? 0));
     smooth4[t] = mode === "smooth" ? 1 : mode === "faceted" ? 0 : (s2.shade ?? o.shade ?? "flat") === "toon" ? 1 : 0;
   }
-  const uv = layoutUvs({ positions: P2, indices: I, part: part2, parts, smooth: smooth4, normal: (p2) => field.normal(p2[0], p2[1], p2[2]) }, texels);
+  const uv = layoutUvs({ positions: P2, indices: I, part: part2, parts, smooth: smooth4, ...sway && { sway }, normal: (p2) => field.normal(p2[0], p2[1], p2[2]) }, texels);
   const textures = bakeTextures(uv.mesh, uv.width, uv.height, field, scene.dir, { look, seed: o.seed });
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P2.length; i += 3) for (let a = 0; a < 3; a++) {
@@ -7792,7 +7794,9 @@ var init_build = __esm({
       tileset: 500,
       texture: 500,
       // a kit (A4d) is a dozen pieces or more in one model
-      kit: 8e3
+      kit: 8e3,
+      // a plant (A4c) has leaves as solid geometry; a grass clump should brief its own budget near 200
+      plant: 1500
     };
     meshBudget = (kind) => kind && MESH_BUDGETS[kind] || 2e3;
     meshCell = (budget, extent) => extent > 0 && budget > 0 ? extent * Math.sqrt(12 / budget) : 0;
@@ -8054,6 +8058,11 @@ function meshGlb(r, o) {
     { bufferView: view(bytes(uv), ARRAY_BUFFER), componentType: 5126, count: n, type: "VEC2" },
     { bufferView: view(bytes(idx), ELEMENT_ARRAY_BUFFER), componentType: 5125, count: idx.length, type: "SCALAR" }
   ];
+  const sway = swayWeights(r), attributes = { POSITION: 0, NORMAL: 1, TANGENT: 2, TEXCOORD_0: 3 };
+  if (sway) {
+    attributes._SWAY = accessors.length;
+    accessors.push({ bufferView: view(bytes(sway), ARRAY_BUFFER), componentType: 5126, count: n, type: "SCALAR", min: [sway.reduce((a, b) => Math.min(a, b), Infinity)], max: [sway.reduce((a, b) => Math.max(a, b), -Infinity)] });
+  }
   const images = [r.textures.color, r.textures.normal, r.textures.orm].map((g) => ({ bufferView: view(encodePNG(g)), mimeType: "image/png" }));
   const unlit = r.look === "baked", name = o.name ?? "mesh";
   const json2 = {
@@ -8062,7 +8071,7 @@ function meshGlb(r, o) {
     scene: 0,
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0, name }],
-    meshes: [{ name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TANGENT: 2, TEXCOORD_0: 3 }, indices: 4, material: 0 }] }],
+    meshes: [{ name, primitives: [{ attributes, indices: 4, material: 0 }] }],
     materials: [materialOf(name, r.look, 0)],
     samplers: [{ magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP }],
     textures: [0, 1, 2].map((source) => ({ sampler: 0, source })),
@@ -8073,6 +8082,17 @@ function meshGlb(r, o) {
     extras: { artgen: { budget: r.budget, triangles: idx.length / 3, mode: r.mode, look: r.look, texelsPerUnit: r.texels, atlas: r.atlas, metresPerUnit: s2 } }
   };
   return glbBytes(json2, w.bin());
+}
+function swayWeights(r) {
+  const { positions: P2, indices: I, sway } = r.mesh;
+  if (!sway) return void 0;
+  const n = P2.length / 3, stiff = new Float32Array(n), top = r.bounds[5] > 0 ? r.bounds[5] : 1, out = new Float32Array(n);
+  for (let t = 0; t < I.length / 3; t++) for (let k = 0; k < 3; k++) {
+    const v = I[t * 3 + k];
+    stiff[v] = Math.max(stiff[v], sway[t]);
+  }
+  for (let i = 0; i < n; i++) out[i] = stiff[i] * Math.max(0, Math.min(1, P2[i * 3 + 2] / top));
+  return out;
 }
 function materialOf(name, look, first) {
   return {
@@ -34858,6 +34878,40 @@ var require_dist = __commonJS({
 });
 
 // ../artgen-core/src/w2/briefs.ts
+function breadthBriefIssues(b) {
+  const e = [], whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const only2 = (key3, kind) => {
+    if (b[key3] !== void 0 && b.kind !== kind) e.push(`${key3} applies to kind ${kind}`);
+    return b[key3] !== void 0 && b.kind === kind;
+  };
+  const keys = (v, key3, allowed2) => {
+    const ok = isObj4(v) && Object.keys(v).every((k) => allowed2.includes(k));
+    if (!ok) e.push(`${key3} takes ${allowed2.join(", ")}`);
+    return ok;
+  };
+  if (only2("vehicle", "vehicle") && keys(b.vehicle, "vehicle", ["drive", "wheels", "turret", "barrels"])) {
+    const v = b.vehicle;
+    if (v.drive !== void 0 && !VEHICLE_DRIVES.includes(v.drive)) e.push(`vehicle.drive must be ${VEHICLE_DRIVES.join(", ")}`);
+    if (v.wheels !== void 0 && !whole(v.wheels, 2, 8)) e.push("vehicle.wheels must be 2 to 8 per side");
+    if (v.turret !== void 0 && typeof v.turret !== "boolean") e.push("vehicle.turret must be true or false");
+    if (v.barrels !== void 0 && !whole(v.barrels, 0, 2)) e.push("vehicle.barrels must be 0, 1 or 2");
+    if (v.turret === false && v.barrels > 0) e.push("vehicle.barrels need a turret");
+  }
+  if (only2("parts", "vehicle") && typeof b.parts !== "boolean") e.push("parts must be true or false");
+  if (only2("building", "building") && keys(b.building, "building", ["footprint", "cell", "storeys", "roof", "door"])) {
+    const v = b.building;
+    if (!(Array.isArray(v.footprint) && v.footprint.length === 2 && v.footprint.every((n) => whole(n, 1, 16)))) e.push("building.footprint must be [w, d] grid cells (1 to 16 each)");
+    if (v.cell !== void 0 && !(typeof v.cell === "number" && v.cell > 0 && v.cell <= 50)) e.push("building.cell must be metres (> 0)");
+    if (v.storeys !== void 0 && !whole(v.storeys, 1, 3)) e.push("building.storeys must be 1, 2 or 3");
+    if (v.roof !== void 0 && !ROOFS2.includes(v.roof)) e.push(`building.roof must be ${ROOFS2.join(", ")}`);
+    if (v.door !== void 0 && !["n", "e", "s", "w"].includes(v.door)) e.push("building.door must be n, e, s or w");
+  }
+  if (only2("plant", "plant") && keys(b.plant, "plant", ["form"])) {
+    const v = b.plant;
+    if (v.form !== void 0 && !PLANT_FORMS.includes(v.form)) e.push(`plant.form must be ${PLANT_FORMS.join(", ")}`);
+  }
+  return e;
+}
 function kitBriefIssues(b) {
   const e = [];
   if (b.kind !== "kit") return b.kit !== void 0 ? ["kit applies to kind kit"] : [];
@@ -34986,6 +35040,7 @@ function validateBrief(b, where = "brief") {
   }
   if (b.vary !== void 0) for (const m of varyIssues(b.vary)) e.push(`${at4}: ${m}`);
   for (const m of kitBriefIssues(b)) e.push(`${at4}: ${m}`);
+  for (const m of breadthBriefIssues(b)) e.push(`${at4}: ${m}`);
   if (b.rotate !== void 0) {
     const facings = FACINGS[b.directions ?? 1] ?? [];
     if (b.rotate !== "rotsprite") e.push(`${at4}: rotate must be rotsprite`);
@@ -35049,7 +35104,7 @@ function removeBrief(text2, id2) {
   items.splice(i, 1);
   return doc2.toString({ lineWidth: 120 });
 }
-var import_yaml, BRIEF_KINDS, IMPORTANCE, BODIES, ID, COLOUR_WORDS, MATERIAL_WORDS, isObj4, briefDir;
+var import_yaml, BRIEF_KINDS, IMPORTANCE, BODIES, VEHICLE_DRIVES, ROOFS2, PLANT_FORMS, ID, COLOUR_WORDS, MATERIAL_WORDS, isObj4, briefDir;
 var init_briefs = __esm({
   "../artgen-core/src/w2/briefs.ts"() {
     "use strict";
@@ -35058,9 +35113,12 @@ var init_briefs = __esm({
     init_stages();
     init_kit3d();
     init_render4();
-    BRIEF_KINDS = ["character", "creature", "prop", "tile", "tileset", "texture", "effect", "viewmodel", "ui-icon", "layer", "kit"];
+    BRIEF_KINDS = ["character", "creature", "prop", "tile", "tileset", "texture", "effect", "viewmodel", "ui-icon", "layer", "kit", "vehicle", "building", "plant"];
     IMPORTANCE = ["hero", "standard", "filler"];
     BODIES = ["humanoid", "quadruped", "serpent", "flyer", "large"];
+    VEHICLE_DRIVES = ["tracks", "wheels", "hover", "none"];
+    ROOFS2 = ["gable", "hip", "flat", "dome"];
+    PLANT_FORMS = ["tree", "bush", "grass", "rock"];
     ID = /^[a-z][a-z0-9_-]*$/;
     COLOUR_WORDS = new Set("red orange yellow green blue purple violet pink white black grey gray brown gold golden silver amber crimson scarlet cyan teal magenta azure emerald jade turquoise indigo lilac lavender maroon ochre rust copper bronze ivory pale dark bright glowing glowy colorful colourful rainbow neon".split(" "));
     MATERIAL_WORDS = {
@@ -39097,6 +39155,7 @@ function templateFor(b, dir) {
   }
   if (figure && b.body && b.body !== "humanoid") return findTemplate(view, `creature-${b.body}`);
   if (b.kind === "kit") return findTemplate("fp", "kit");
+  if (b.kind === "vehicle" || b.kind === "building" || b.kind === "plant") return findTemplate("fp", b.kind);
   const walker = figure && ((b.directions ?? 1) > 1 || !!b.anims?.walk);
   return walker ? findTemplate(view, "character-walk") : findTemplate(view, b.kind);
 }
@@ -39850,7 +39909,7 @@ var init_version2 = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "5fdc603" : void 0;
+    BUILD_SHA = true ? "b3a816a" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -46096,6 +46155,11 @@ function openValues(items) {
   }
   return out;
 }
+function footprintOf(s2) {
+  const m = /^(\d+)x(\d+)$/.exec(s2.trim());
+  if (!m) throw new Error(`--footprint ${s2}: give grid cells as WxD, e.g. 3x2`);
+  return [Number(m[1]), Number(m[2])];
+}
 var ROSTER_SKILL, briefAdd, briefList, briefRm, briefLint, makeOp, status, galleryOp, sheetOp, feedbackOp, sweepOp, approveOp, roster2, rosterRecordOp, exportOp2, restyleOp, importEditOp, analytics2;
 var init_art_production = __esm({
   "../artgen-cli/src/ops/art-production.ts"() {
@@ -46116,7 +46180,7 @@ var init_art_production = __esm({
       description: "Add a brief to art/briefs.yaml (the asset to make: id, kind, view, size, states, directions, animations, swaps, importance, notes, and vary: the variants a game may generate), as `artgen brief add` does. Returns the brief and warnings about materials its kind can't colour. An effect needs `object`, the drawable thing.",
       params: {
         id: p.str("the asset id", { positional: true, required: true }),
-        kind: p.str("character, creature, prop, tile, effect, kit (modular 3D dungeon pieces), \u2026", { required: "brief add: --kind is required" }),
+        kind: p.str("character, creature, prop, tile, effect, kit (modular 3D dungeon pieces), vehicle, building, plant (3D models), \u2026", { required: "brief add: --kind is required" }),
         view: p.str("topdown or iso (default: the locked direction's view)"),
         size: p.str("a size key or WxH"),
         states: p.list("string", "animation states, a,b"),
@@ -46135,6 +46199,8 @@ var init_art_production = __esm({
         rotate: p.oneOf(["rotsprite"], "make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8", { error: "rotsprite" }),
         rotate_from: p.str("the facing a rotated asset draws (default e)"),
         rigged: p.bool("a rigged 3D figure built along the 3D body rig of its body (humanoid, or with --body quadruped, large, flyer or serpent); artgen rig exports its skinned .glb"),
+        footprint: p.str("a building's footprint in grid cells, WxD (its building block; set cell, storeys, roof and door there)"),
+        form: p.str("a plant's family: tree, bush, grass or rock"),
         vary: p.int("reviewed variants: how many variant numbers (1..n) a game may generate (artgen sweep, then approve)"),
         open: p.list("string", "with vary: parameters a game may set, and the values allowed, as name=min..max or name=a|b, height=0.8..1.2,lid=true|false"),
         break_contract: p.bool("allow changing an exported animation's contract")
@@ -46168,6 +46234,8 @@ var init_art_production = __esm({
           ...i.rotate && { rotate: i.rotate },
           ...i.rotate_from && { rotateFrom: i.rotate_from },
           ...i.rigged && { rigged: true },
+          ...i.footprint && { building: { footprint: footprintOf(i.footprint) } },
+          ...i.form && { plant: { form: i.form } },
           ...i.vary !== void 0 && { vary: { variants: i.vary, ...i.open && { open: openValues(i.open) } } }
         };
         if (i.open && i.vary === void 0) throw new Error("brief add: --open needs --vary <n>");
@@ -46183,7 +46251,7 @@ var init_art_production = __esm({
       },
       cli: {
         usage: [
-          '       artgen brief add <id> --kind k [--view v] [--size key|WxH] [--states a,b] [--directions n] [--anims walk:4] [--durations attack=80/80/200/80] [--variants n] [--swaps red:cloth=accent] [--importance t] [--priority n] [--height metres] [--body quadruped|serpent|flyer|large] [--object "ice lance"] [--gates shape,placeholder] [--rotate rotsprite [--rotate-from e]] [--rigged] [--vary n [--open name=min..max,name=a|b]] [--notes "..."] [--break-contract]'
+          '       artgen brief add <id> --kind k [--view v] [--size key|WxH] [--states a,b] [--directions n] [--anims walk:4] [--durations attack=80/80/200/80] [--variants n] [--swaps red:cloth=accent] [--importance t] [--priority n] [--height metres] [--body quadruped|serpent|flyer|large] [--object "ice lance"] [--gates shape,placeholder] [--rotate rotsprite [--rotate-from e]] [--rigged] [--footprint WxD] [--form tree|bush|grass|rock] [--vary n [--open name=min..max,name=a|b]] [--notes "..."] [--break-contract]'
         ],
         text: (r) => `brief ${r.brief.id} (${r.brief.kind}) in art/briefs.yaml \u2014 ${r.count} briefs${r.warnings.map((w) => `
   warning: ${w}`).join("")}
