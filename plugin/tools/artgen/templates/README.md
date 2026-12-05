@@ -47,3 +47,9 @@ road wheels; its layout from the brief's `vehicle` block). The building fills it
 exactly and draws its `stage` parameter as a site, a frame, done or a ruin. The plant (`plant.form` tree, bush, grass or
 rock) gives each part a `sway` stiffness, so its mesh carries a `_SWAY` weight per vertex. The prop is a barrel whose
 comments list the spec fields a prop uses.
+
+The 3D templates declare their standard sockets (A5, `docs/BREADTH3D.md` §5.5) with `m.socket(name, { bone, at, forward })`:
+the rigged biped its `hand` (right), `hand-l`, `head` and `back`; the quadruped its `head` and `back`; the vehicle a
+`muzzle` at each barrel's end (`muzzle-l`, `muzzle-r` for two) and the `hatch` on the turret; the building its `entrance`
+(on the ground at the door's side of the footprint, facing out), `rally` (a cell further out) and `roof`. Keep them when
+you change the costume: a game hangs things on them by name.

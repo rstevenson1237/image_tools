@@ -1870,7 +1870,7 @@ function ground(spec, f) {
     return top * ((sample(i, j) * (1 - fx) + sample(i + 1, j) * fx) * (1 - fy) + (sample(i, j + 1) * (1 - fx) + sample(i + 1, j + 1) * fx) * fy);
   };
   const terrainAt = (x, y) => TERRAINS[f.terrain[Math.min(h - 1, Math.floor(y * res)) * w + Math.min(w - 1, Math.floor(x * res))]];
-  const centre = (n) => {
+  const centre2 = (n) => {
     const i = n % w;
     return [(i + 0.5) / res, ((n - i) / w + 0.5) / res];
   };
@@ -1905,7 +1905,7 @@ function ground(spec, f) {
     if (!n) return null;
     return { name: n.line.name, ...n.line.source && { source: n.line.source }, distance: length(n.d), at: pt3(...n.at), ...kind === "river" && { within: n.d <= n.width / 2 }, rawAt: n.at };
   };
-  return { res, w, h, rnd, length, pt: pt3, shown: shown5, height, terrainAt, centre, slope, lines: lines2, near: near3 };
+  return { res, w, h, rnd, length, pt: pt3, shown: shown5, height, terrainAt, centre: centre2, slope, lines: lines2, near: near3 };
 }
 function shares(f, ids) {
   const count = new Array(TERRAINS.length).fill(0);
@@ -6294,7 +6294,7 @@ function replace(m, spec) {
 }
 function linkEnds(m, a, b) {
   const isBlock = (v) => typeof v === "string" && !!m.blocks?.some((x) => x.id === v) && !m.rooms.some((r) => r.id === v);
-  const centre = (v) => {
+  const centre2 = (v) => {
     const r = typeof v === "string" ? m.rooms.find((x) => x.id === v) : void 0;
     if (r) return [r.x + r.w / 2, r.y + r.h / 2];
     try {
@@ -6304,8 +6304,8 @@ function linkEnds(m, a, b) {
     }
   };
   let [ea, eb] = [a, b];
-  if (isBlock(ea)) ea = blockRoomNear(m, ea, ...isBlock(eb) ? [m.cols / 2, m.rows / 2] : centre(eb)) ?? ea;
-  if (isBlock(eb)) eb = blockRoomNear(m, eb, ...centre(ea)) ?? eb;
+  if (isBlock(ea)) ea = blockRoomNear(m, ea, ...isBlock(eb) ? [m.cols / 2, m.rows / 2] : centre2(eb)) ?? ea;
+  if (isBlock(eb)) eb = blockRoomNear(m, eb, ...centre2(ea)) ?? eb;
   return [ea, eb];
 }
 function roomExtras(r, o) {
@@ -7238,8 +7238,8 @@ function layoutGraph(g) {
     return { shift: [sx2, sy2], keep, pins, fixed, vias, ground: ground3, paths };
   };
   const ctxAt = (fr2) => {
-    const taken = /* @__PURE__ */ new Map(), centre = (id2) => fr2.fixed.get(id2);
-    for (const w of given) for (const k of lineCells([centre(w.a), ...fr2.vias.get(w), centre(w.b)])) taken.set(k, [...taken.get(k) ?? [], w.a, w.b]);
+    const taken = /* @__PURE__ */ new Map(), centre2 = (id2) => fr2.fixed.get(id2);
+    for (const w of given) for (const k of lineCells([centre2(w.a), ...fr2.vias.get(w), centre2(w.b)])) taken.set(k, [...taken.get(k) ?? [], w.a, w.b]);
     const held2 = given.flatMap((w) => w.ports ? [[w.a, [u(w.ports[0]) - fr2.shift[0], u(w.ports[1]) - fr2.shift[1]]], [w.b, [u(w.ports[2]) - fr2.shift[0], u(w.ports[3]) - fr2.shift[1]]]] : []);
     return { rooms, ways, passages, pins: fr2.pins, glue, walls, detour, clearance, taken, share: g.spokes ? SPOKES : void 0, first: g.routeFirst, cross: g.crossings, held: held2, more: { far: g.reach === void 0 ? void 0 : u(g.reach), runs, fixed: fr2.fixed, hold, lines: g.lines, mirrors: g.mirrors, f } };
   };
@@ -7997,14 +7997,14 @@ function layoutNested(d, library = []) {
       };
       let pcs = pieces2, packed = pack(pcs);
       if (!packed) continue;
-      const centre = new Map(packed.places.map((p2) => [p2.id.slice("__piece_".length), [p2.cx, p2.cy]]));
+      const centre2 = new Map(packed.places.map((p2) => [p2.id.slice("__piece_".length), [p2.cx, p2.cy]]));
       let turnedAny = false;
       pcs = pcs.map((p2) => {
         const toward2 = [];
         for (const w of cross2) {
           const inA = p2.rooms.has(w.a), inB = p2.rooms.has(w.b);
           if (inA === inB) continue;
-          const other = pieces2.find((q) => q.rooms.has(inA ? w.b : w.a)), [cx, cy] = centre.get(p2.id), [ox2, oy2] = centre.get(other.id);
+          const other = pieces2.find((q) => q.rooms.has(inA ? w.b : w.a)), [cx, cy] = centre2.get(p2.id), [ox2, oy2] = centre2.get(other.id);
           toward2.push([keyOf(w.a, w.b), bearingTo(ox2 - cx, oy2 - cy)]);
         }
         if (!toward2.length) return p2;
@@ -11648,7 +11648,7 @@ function seedPlaces(m, gap, rand) {
   const placed = new Set(m.bs.filter((b) => b.fixed).map((b) => b.i));
   const free = m.bs.filter((b) => !b.fixed && b.street === void 0);
   const onStreet = (i) => m.bs[i].street !== void 0;
-  const centre = (i) => {
+  const centre2 = (i) => {
     const b = m.bs[i];
     if (b.street === void 0) return [b.x, b.y];
     const bx = placeOf(m, b);
@@ -11660,7 +11660,7 @@ function seedPlaces(m, gap, rand) {
       return o2 >= 0 && (placed.has(o2) || streetsLaid && onStreet(o2));
     });
     if (!t) return false;
-    const oi = t.a === b.i ? t.b : t.a, o = m.bs[oi], [ox, oy] = centre(oi), sign = t.a === b.i ? -1 : 1;
+    const oi = t.a === b.i ? t.b : t.a, o = m.bs[oi], [ox, oy] = centre2(oi), sign = t.a === b.i ? -1 : 1;
     const d = t.t.distance ?? (b.g.w + o.g.w) / 2 + gap * 2;
     const at4 = (bearing3) => {
       const [ux, uy] = dirOf(bearing3);
@@ -16293,7 +16293,12 @@ var obj2 = (description, properties, required = [], o = {}) => ({ type: "object"
 var map = (description, values) => ({ type: "object", description, additionalProperties: values });
 var hex16 = (description) => str3(description, { pattern: "^[0-9a-f]{16}$" });
 var bounds = arr2("min x, y, z, then max x, y, z, in metres in glTF's frame (y up)", { type: "number" }, { minItems: 6, maxItems: 6 });
-var clips = map("a clip per state of the brief: its length in seconds and whether it loops", obj2("a clip", { duration: num4("seconds", { minimum: 0 }), loop: { type: "boolean", description: "whether it loops" } }, ["duration", "loop"]));
+var clips = map("a clip per state of the brief: its length in seconds and whether it loops", obj2("a clip", {
+  duration: num4("seconds", { minimum: 0 }),
+  loop: { type: "boolean", description: "whether it loops" },
+  speed: num4("locomotion clips (A5): the ground speed, metres a second, at which the feet do not slide at 1\xD7", { minimum: 0 }),
+  events: map("named moments (A5: hit, footL, footR, foot0\u2026, fire, open), seconds from the clip's start", num4("seconds", { minimum: 0 }))
+}, ["duration", "loop"]));
 var paramSpec = {
   description: "a declared parameter (artgen-scene t2/params): a range, a toggle, a choice or a ramp swap",
   anyOf: [
@@ -16326,6 +16331,23 @@ var kit = obj2("a kit's dimensions and pieces (A4d), so a level builder can plan
     leaves: arr2("a door's leaves, a portcullis's gate: joints under the piece", part)
   }, ["name", "kind", "variant", "origin", "leaves"]))
 }, ["cell", "height", "wall", "floor", "pieces"]);
+var centre = v3("the centre, metres");
+var collision = {
+  description: "a collision shape in metres, in glTF's frame (A5, docs/BREADTH3D.md \xA75.3)",
+  anyOf: [
+    obj2("an upright capsule", { shape: { const: "capsule", description: "" }, radius: num4("metres", { minimum: 0 }), height: num4("metres, end to end", { minimum: 0 }), centre }, ["shape", "radius", "height", "centre"]),
+    obj2("a box", { shape: { const: "box", description: "" }, size: v3("metres along x, y, z"), centre }, ["shape", "size", "centre"]),
+    obj2("an upright cylinder", { shape: { const: "cylinder", description: "" }, radius: num4("metres", { minimum: 0 }), height: num4("metres", { minimum: 0 }), centre }, ["shape", "radius", "height", "centre"]),
+    obj2("a convex hull", { shape: { const: "hull", description: "" }, points: arr2("at most 32 points", v3("a point"), { maxItems: 32 }) }, ["shape", "points"]),
+    obj2("no collision", { shape: { const: "none", description: "" } }, ["shape"])
+  ]
+};
+var game = obj2('game data for variant 0 (A5): what the content build may copy into content with from="art"', {
+  collision,
+  sockets: arr2("named points that move with a bone or part: an empty node socket_<name> in the .glb", obj2("a socket", { name: str3("the socket's name"), parent: { anyOf: [str3("the bone or part node"), { type: "null" }], description: "null: the root" } }, ["name", "parent"])),
+  pieces: map("kits: each piece's boxes about its origin (a leaf's, with part, about its hinge node)", arr2("the boxes", {})),
+  scales: map("the brief's vary.scales: what scales in proportion to an open parameter (height only, in version 1)", arr2("what scales", { enum: ["collision", "speed"] }, { uniqueItems: true }))
+}, ["collision", "sockets"]);
 var entry = obj2("one recipe: an asset's module, its brief and what a game can know without generating it", {
   id: str3("the brief id", { pattern: "^[a-z][a-z0-9_-]*$" }),
   kind: str3("the asset kind (character, creature, prop, tile, \u2026)"),
@@ -16349,7 +16371,8 @@ var entry = obj2("one recipe: an asset's module, its brief and what a game can k
     bounds,
     clips,
     lods: arr2("each level of detail's switch distance in metres (one level, at 0, for a static model)", { type: "number", minimum: 0 }, { minItems: 1 }),
-    parts: arr2("an articulated model's joints, parents first (A4a)", part)
+    parts: arr2("an articulated model's joints, parents first (A4a)", part),
+    game
   }, ["height", "bounds", "clips", "lods"]),
   kit
 }, ["id", "kind", "brief", "module", "version", "sourceHash", "status", "can", "params"]);
@@ -16889,7 +16912,7 @@ function describeSettlementFacts(f) {
 
 // ../artgen-cli/src/version.ts
 var VERSION = true ? "0.14.0" : "dev";
-var BUILD_SHA = true ? "b3a816a" : void 0;
+var BUILD_SHA = true ? "2ccff9c" : void 0;
 var VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
@@ -21874,7 +21897,7 @@ ${MAPS_BUNDLE_USAGE}
   if (cmd === "formats" || cmd === "schema" || cmd === "map" || cmd === "dungeon" || cmd === "settlement" || core2.includes(cmd)) return dispatch([cmd, ...args]);
   throw new Error(`artgen-maps: ${cmd}: not a command here; this bundle has map, dungeon, settlement, formats, schema, ${core2.join(", ")} (--help)`);
 }
-var MAPS_VERSION = `${true ? "0.14.0" : "dev"} (${true ? "b3a816a" : "unknown"})`;
+var MAPS_VERSION = `${true ? "0.14.0" : "dev"} (${true ? "2ccff9c" : "unknown"})`;
 
 // ../artgen-cli/src/maps-bin.ts
 mapsMain(process.argv.slice(2)).then((code) => process.exit(code), (e) => {

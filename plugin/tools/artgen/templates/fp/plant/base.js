@@ -11,10 +11,10 @@
 export const meta = { brief: '{{ID}}', pass: 'r1', notes: 'template 3D plant: tree, bush, grass or rock, with sway weights', mirror: false };
 
 export const params = {
-  trunk: { type: 'range', min: 0.85, max: 1.15, default: 1 },
+  trunk: { type: 'range', min: 0.92, max: 1.08, default: 1 },
   lean: { type: 'range', min: -10, max: 10, default: 0 },
   branches: { type: 'range', min: 2, max: 5, step: 1, default: 3 },
-  crown: { type: 'range', min: 0.85, max: 1.15, default: 1 },
+  crown: { type: 'range', min: 0.9, max: 1.1, default: 1 },
   turn: { type: 'range', min: 0, max: 360, default: 0 },
 };
 

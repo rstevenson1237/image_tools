@@ -80,6 +80,9 @@ function model(ctx) {
       add({ type: 'capsule', name: 'muzzle', a: [x, 8.4, 5.6 + z], b: [x, 9.2, 5.6 + z], r: r + 0.2, mat: 'metal', bone });
     });
   }
+  // sockets (A5), declared in the bind pose: a muzzle at each barrel's end (a flash, a shell), the hatch on the turret (a crew)
+  barrelXs(L).forEach((x, i) => m.socket(L.barrels === 2 ? (i === 0 ? 'muzzle-l' : 'muzzle-r') : 'muzzle', { bone: barrelName(L, i), at: [x, 9.2, 5.6 + z], forward: [0, 1, 0] }));
+  if (L.turret) m.socket('hatch', { bone: 'turret', at: [0, -1, 6.5 + z], forward: [0, 0, 1] });
   for (const w of wheelSet(L)) {
     // a disc: on tracks a thin road wheel on the band's face, on wheels a tyre; a bolt off its centre shows it turn
     const rx = wide(L) / 2, cx = w.x + w.side * rx;
