@@ -82,6 +82,29 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
   held over the clip until `release`), `play(state)`, `update(dtMs, camera)`, and `parts[name]` is the node, for
   instancing. A slide's values are metres in the game; turns are degrees.
 
+## Kits: modular dungeon pieces (`artgen mesh` → `.kit.glb`)
+- For a level built from pieces on a grid (a crypt, a sewer, a keep), brief one `kind: kit` asset, not a brief per piece:
+  `brief add crypt-kit --kind kit`, then give it a `kit` block in `art/briefs.yaml`: `kit: { cell: 2, height: 3, wall: 0.4,
+  floor: 0.2, pieces: [floor, wall, post, doorway, door, doorway-double, door-double, arch, stairs-down, ceiling],
+  variants: { floor: 3, wall: 3 } }` (metres; pieces from the fixed list, which also has `portcullis` and `stairs-up`;
+  without a block the template's crypt). A kit must use the pbr look: `mesh.look: baked` is refused.
+- It starts from the template `fp/kit`: every piece built side by side in one scene with `bone` naming its piece
+  (`ctx.lib.kit.layout(ctx.brief.kit, { unit, k, origin, leaves, clips })`, then `ctx.lib.t2.scene3d({ k, kit: layout })`),
+  a door's leaf a `hinge` joint under its piece (`door_leaf`, `door-double_l`/`_r`), a portcullis's gate a `slide`. Its
+  sprite is a sample room, which is what the review scores. **Change the costume, not the dimensions or the ends**: every
+  wall, doorway and arch ends in the shared `profile`, every floor and stair edge in the shared slab; `kit-seams` fails
+  when two joining pieces' ends differ by more than half a voxel, and flags when the material along a seam differs on
+  more than 10 % of it. The cell must be a whole number of voxels (`cell / unit × k`): the layout refuses one that is not
+  and names a cell and a `k` that would be.
+- `artgen mesh <id>` writes `out/<id>.kit.glb`: each piece (`floor`, `floor_2`, `wall`, …) a root node at the origin, its
+  meshes about the piece's own origin (a floor at its cell's centre, top at y = 0; a wall at its edge's midpoint, room side
+  +z; a post at its corner; stairs going down or up toward −z), one material for the whole kit, `extras.artgen.kit` with
+  the dimensions and each piece's kind, variant, origin rule and leaves. Checks beyond the parts checks: `kit-pieces`,
+  `kit-look`, `kit-cell`, `kit-seams`.
+- In the game: clone a piece's node per grid cell (or one `InstancedMesh` per piece), turned in quarter turns about y;
+  pick a variant by a hash of the cell. `RecipeEntry.kit` in the recipe bundle lists the dimensions and pieces, so a
+  level can be planned without generating.
+
 ## Textures and tiles
 - `ctx.lib.tex.material(name, { size: ctx.size, scale, seed, ramps, range, params })` — `artgen texture --list`:
   stone cobble wood metal grass dirt sand snow water lava tech carpet brick. Seamless, palette-exact, with a normal map.

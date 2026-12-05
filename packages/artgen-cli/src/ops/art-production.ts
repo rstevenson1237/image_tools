@@ -26,7 +26,7 @@ export const briefAdd = defineOp({
   name: 'brief.add', module: 'art', effect: 'write', summary: 'Add a brief to art/briefs.yaml: the asset to make (id, kind, view, size, states, animations, …).',
   description: 'Add a brief to art/briefs.yaml (the asset to make: id, kind, view, size, states, directions, animations, swaps, importance, notes, and vary: the variants a game may generate), as `artgen brief add` does. Returns the brief and warnings about materials its kind can\'t colour. An effect needs `object`, the drawable thing.',
   params: {
-    id: p.str('the asset id', { positional: true, required: true }), kind: p.str('character, creature, prop, tile, effect, …', { required: 'brief add: --kind is required' }),
+    id: p.str('the asset id', { positional: true, required: true }), kind: p.str('character, creature, prop, tile, effect, kit (modular 3D dungeon pieces), …', { required: 'brief add: --kind is required' }),
     view: p.str('topdown or iso (default: the locked direction\'s view)'), size: p.str('a size key or WxH'), states: p.list('string', 'animation states, a,b'), directions: p.num('facings (4 or 8)'),
     anims: p.list('string', 'animations as state:frames[:fps], walk:4,attack:3'), durations: p.list('string', 'frame durations as state=ms/ms/…, attack=80/80/200/80'), variants: p.num('how many variants to make'),
     swaps: p.list('string', 'colour swaps as name:from=to, red:cloth=accent'), importance: p.oneOf(IMPORTANCE, 'hero, standard or filler', { error: IMPORTANCE.join(' | ') }), priority: p.num('make order; lower is first'),

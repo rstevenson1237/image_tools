@@ -5,9 +5,10 @@
 import { isMap, isSeq, parseDocument, stringify, type Document, type YAMLMap, YAMLSeq } from 'yaml';
 import { VIEWS, type Direction, type Size, type View } from 'artgen-scene/direction.ts';
 import { GATEABLE, type GateStage } from 'artgen-workflow/stages.ts';
+import { KIT_PIECES, type KitBrief } from 'artgen-scene/anim/kit3d.ts';
 import { FACINGS, type Brief } from '../render.ts';
 
-export const BRIEF_KINDS = ['character', 'creature', 'prop', 'tile', 'tileset', 'texture', 'effect', 'viewmodel', 'ui-icon', 'layer'] as const;
+export const BRIEF_KINDS = ['character', 'creature', 'prop', 'tile', 'tileset', 'texture', 'effect', 'viewmodel', 'ui-icon', 'layer', 'kit'] as const;
 /** Importance tier (D19): hero assets may get more passes, filler fewer (`budget.tiers` in artgen.config.json). */
 export const IMPORTANCE = ['hero', 'standard', 'filler'] as const;
 export type Importance = (typeof IMPORTANCE)[number];
@@ -40,6 +41,39 @@ export interface BriefEntry extends Brief {
    * records the approval. Without it a game may use variant 0 only.
    */
   vary?: BriefVary;
+  /** A kit of modular pieces (A4d, docs/BREADTH3D.md §4.7): `kind: kit` only; without it, `KIT_DEFAULT` (a stone crypt). */
+  kit?: KitBrief;
+}
+
+/** The problems with a brief's `kit` block (A4d); empty when it holds. A kit must use the pbr look. */
+export function kitBriefIssues(b: Record<string, unknown>): string[] {
+  const e: string[] = [];
+  if (b.kind !== 'kit') return b.kit !== undefined ? ['kit applies to kind kit'] : [];
+  const whole = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+  const pos = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  const v = b.kit as Record<string, unknown> | undefined;
+  if (v === undefined) { /* the template's defaults: KIT_DEFAULT */ }
+  else if (!isObj(v) || Object.keys(v).some(k => !['cell', 'height', 'wall', 'floor', 'pieces', 'variants'].includes(k))) e.push('kit takes cell, height, wall, floor, pieces and variants');
+  else {
+    for (const k of ['cell', 'height', 'wall', 'floor']) if (!pos(v[k])) e.push(`kit.${k} must be metres (> 0)`);
+    if (pos(v.cell) && pos(v.wall) && (v.wall as number) >= (v.cell as number)) e.push('kit.wall must be thinner than a cell');
+    const pieces = v.pieces;
+    if (!(Array.isArray(pieces) && pieces.length)) e.push(`kit.pieces must list pieces from: ${KIT_PIECES.join(', ')}`);
+    else {
+      const bad = pieces.filter(p => !(KIT_PIECES as readonly unknown[]).includes(p));
+      if (bad.length) e.push(`kit.pieces: ${bad.map(x => JSON.stringify(x)).join(', ')} not in the fixed list (${KIT_PIECES.join(', ')})`);
+      if (new Set(pieces).size !== pieces.length) e.push('kit.pieces lists a piece twice');
+    }
+    if (v.variants !== undefined) {
+      if (!isObj(v.variants)) e.push('kit.variants must map a piece to its number of versions');
+      else for (const [k, n] of Object.entries(v.variants)) {
+        if (!Array.isArray(pieces) || !pieces.includes(k)) e.push(`kit.variants.${k}: not a listed piece`);
+        else if (!whole(n, 1, 16)) e.push(`kit.variants.${k} must be 1 to 16 versions`);
+      }
+    }
+  }
+  if (isObj(b.mesh) && b.mesh.look === 'baked') e.push('a kit must use the pbr look (mesh.look baked would keep the light of the side a piece was built facing)');
+  return e;
 }
 
 /** An `open` parameter's allowed values: a range of numbers, or a list of values. */
@@ -181,6 +215,7 @@ export function validateBrief(b: unknown, where = 'brief'): string[] {
     }
   }
   if (b.vary !== undefined) for (const m of varyIssues(b.vary)) e.push(`${at}: ${m}`);
+  for (const m of kitBriefIssues(b)) e.push(`${at}: ${m}`);
   if (b.rotate !== undefined) {
     const facings = FACINGS[(b.directions as number | undefined) ?? 1] ?? [];
     if (b.rotate !== 'rotsprite') e.push(`${at}: rotate must be rotsprite`);

@@ -398,7 +398,7 @@ class Ops:
         return self._op("voxel", [asset], {"version": version, "cell": cell, "out": out, "scale": scale, "direction": direction, "ledger": ledger})
 
     def mesh(self, asset: str, *, version: Optional[str] = None, cell: Optional[str] = None, budget: Optional[int] = None, mode: Optional[Literal["auto", "smooth", "faceted"]] = None, texels: Optional[float] = None, look: Optional[Literal["pbr", "baked"]] = None, scale: Optional[float] = None, out: Optional[str] = None, lods: Optional[int] = None, keys: Optional[int] = None, direction: Optional[str] = None, ledger: Optional[str] = None) -> "Result":
-        """Export a 3D-mode asset as a true 3D mesh: a textured .glb under a triangle budget, its turntable and the mesh checks. (artgen mesh)"""
+        """Export a 3D-mode asset as a true 3D mesh: a textured .glb under a triangle budget (.mesh.glb; .parts.glb for parts on pivots; .kit.glb for a kit of modular pieces), its turntable and the checks. (artgen mesh)"""
         return self._op("mesh", [asset], {"version": version, "cell": cell, "budget": budget, "mode": mode, "texels": texels, "look": look, "scale": scale, "out": out, "lods": lods, "keys": keys, "direction": direction, "ledger": ledger})
 
     def turntable(self, asset: str, *, version: Optional[str] = None, cell: Optional[str] = None, source: Optional[Literal["mesh", "voxel"]] = None, angles: Optional[int] = None, pitch: Optional[float] = None, size: Optional[int] = None, budget: Optional[int] = None, mode: Optional[Literal["auto", "smooth", "faceted"]] = None, texels: Optional[float] = None, look: Optional[Literal["pbr", "baked"]] = None, out: Optional[str] = None, direction: Optional[str] = None, ledger: Optional[str] = None) -> "Result":

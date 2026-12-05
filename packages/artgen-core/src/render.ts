@@ -29,6 +29,7 @@ import { BODY_PLAN, bodyRig, PROPORTIONS, RIG_PLANS, type BodyRigOptions, type R
 import { bodyRig3d, type BodyRig3DOptions } from 'artgen-scene/anim/rig3d.ts';
 import { parts3d, type JointClip, type JointDef, type Rigid } from 'artgen-scene/anim/parts3d.ts';
 import { rigidSpec } from 'artgen-scene/t2/rigid.ts';
+import { KIT_DEFAULT, KIT_ORIGINS, KIT_PIECES, kitFromBrief, kitPieceNames } from 'artgen-scene/anim/kit3d.ts';
 import { colorRun, flame, paletteCycle, particles, preset, PRESET_NAMES, simulate, drawParticles, type Emitter, type FlameOptions, type PresetOptions } from 'artgen-scene/fx/particles.ts';
 import { Scene2D, type Scene2DOptions } from 'artgen-scene/t2/scene.ts';
 import { Scene3D, type Scene3DOptions, type Spec3 } from 'artgen-scene/t2/scene3d.ts';
@@ -230,6 +231,15 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
        */
       parts3d: (joints: JointDef[], o: { clips?: Record<string, JointClip> } = {}) => parts3d(joints, o),
     },
+    /**
+     * Kits of modular pieces (A4d, docs/BREADTH3D.md §4.7): `layout(ctx.brief.kit, { unit, k, origin, leaves, clips })` is
+     * the kit's layout (each piece a fixed joint at the origin `origin(piece, i)` gives it, each door's leaf a moving
+     * joint); build every piece in one `t2.scene3d({ k, kit: layout })`, each spec naming its piece (or leaf) in `bone`.
+     * The layout refuses a cell that is not a whole number of voxels. `pieces(block)` lists the pieces with their
+     * variants (`wall`, `wall_2`, …); `PIECES` is the fixed list, `DEFAULT` the block a brief without one gets, `ORIGINS`
+     * where each kind's origin sits. Template fp/kit.
+     */
+    kit: { PIECES: KIT_PIECES, DEFAULT: KIT_DEFAULT, ORIGINS: KIT_ORIGINS, pieces: kitPieceNames, layout: kitFromBrief },
     /**
      * Effects (P6c): particle emitters and presets drawn on the direction's effect colours (outer line from the
      * direction), palette cycling. `particles(layers, { w, h, t, duration })`; `preset(name, { w, h, duration })`.

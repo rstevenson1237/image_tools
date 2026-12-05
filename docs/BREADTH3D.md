@@ -913,3 +913,54 @@ Where it differs from the design, or adds to it:
 
 Not done in A4a: sockets (A5, §5.5), instancing helpers in the runtime, and a browser test that loads a `.parts.glb`
 through `GLTFLoader` (the runtime test uses a stand-in loader, as `riggedModel`'s does).
+
+## 10. Built: A4d kits (2026-12-02)
+
+Kits, as §4.7 designs them, built on the articulated models of §9: a kit is an articulation whose root joint (`kit`)
+holds nothing, each piece a fixed joint at its own origin under it, and each door's leaf (a portcullis's gate) a moving
+joint under its piece. So `buildArticulated` meshes a kit, part by part, into one atlas. What was built, and where:
+
+| Piece | Where |
+|---|---|
+| The piece list, origins, `KIT_DEFAULT`, `kitPieceNames`, `kitLayout`, `kitFromBrief` (refuses a cell that is not a whole number of voxels, naming the nearest cells and a `k` that would be), `kitCellIssue` | `artgen-scene/src/anim/kit3d.ts`; `ctx.lib.kit` (`PIECES`, `DEFAULT`, `ORIGINS`, `pieces`, `layout`) |
+| `t2.scene3d({ k, kit })`: the scene keeps the layout (`Scene3D.kit`), meshes in its bind pose, and takes its metres per unit from it (`Scene3D.unit`, also an option of its own) | `artgen-scene/src/t2/scene3d.ts`, `direction.ts` (`metresPerUnit`) |
+| `kitChecks`: `kit-pieces`, `kit-look`, `kit-cell`, `kit-seams` | `artgen-scene/src/mesh/kit.ts` |
+| `articulatedGlb(m, { kit })`: each piece a root node at the origin, its meshes about its own origin, the empty root left out, `extras.artgen.form: 'kit'` and `extras.artgen.kit` | `artgen-scene/src/mesh/articulated.ts` (`kitInfo`) |
+| `kind: kit` and the brief's `kit` block (validated; `mesh.look: baked` refused); `generateModel` returns `form: 'kit'` and `info.kit`; `RecipeEntry.can` has `'kit'` and `RecipeEntry.kit` repeats the dimensions and pieces; `ModelKit` in the declarations | `artgen-core/src/w2/briefs.ts`, `model.ts`, `artgen-generate`, `artgen-workflow/src/recipes.ts` (the bundle schema, with `model.parts` too) |
+| `artgen mesh` writes `<id>.kit.glb`; `export --models` writes it and lists `form` and `kit` in `Models` | `artgen-cli/src/mesh.ts`, `recipes.ts`, `artgen-core/src/w2/pack.ts` |
+| The template `fp/kit` (`brief add <id> --kind kit` starts from it, in any view) | `artgen-cli/templates/fp/kit` |
+| The bench crypt kit (hash in `bench/models.json` under `kit`) and a twin whose doorway is 10 cm thinner | `artgen-core/bench/a4/crypt-kit`, `crypt-kit-bad` |
+| The browser test: a 6 × 6 room in three.js | `scripts/artgen-kit-accept.mjs` (`npm run accept:kit`), stored picture `scripts/artgen-kit-accept.png` |
+
+Accept (§4.9 item 7, 8 and the kit part of 9 and 10): `crypt-kit.kit.glb` holds every listed piece with its variants as
+a root node, and every check passes; `kit-seams` fails on `crypt-kit-bad` ("wall|doorway: outlines differ by 1
+voxels"); a baked kit brief and a cell of 2.03 m at k = 2 are refused, the latter with "use a cell of 2 m or 2.05 m, or
+k = 10" (`artgen-cli/src/kit.test.ts`). `generateModel` returns the bytes `artgen mesh` writes, with `form: 'kit'`, and
+`requestKey` covers it. In headless Chromium, three.js's `GLTFLoader` loads the kit, a 6 × 6 room is built from clones
+of its pieces (variants picked by a hash of the cell), and seen from straight above no seam between floor pieces differs
+from the pixels beside it (the measure does see the joint the template draws through each cell); the perspective
+picture matches the stored one. No existing output changed.
+
+Where it differs from the design, or adds to it:
+
+- **Names without dots.** three.js's `GLTFLoader` strips `.` from node names (and its animation tracks find nodes by
+  name), so variants are `wall_2`, `wall_3` (not `wall.2`) and leaves `door_leaf`, `door-double_l`, `door-double_r`,
+  `portcullis_gate`.
+- **Origins.** A ceiling's origin is its cell's centre on the ground, like the floor's, with the slab hung at the wall's
+  height, so a level builder places every piece of a cell at the same point.
+- **Budget.** A kit's default budget is 8,000 triangles (a dozen pieces or more), shared by surface as for any
+  articulated model.
+- **Levels of detail.** As for every articulated model (since `buildArticulated` stops before a level that would drop a
+  part), a kit has only the levels in which every piece and leaf keeps its triangles: a level that lost the thin floor
+  slab would leave a hole in every room seen at that distance. The bench kit at 8,000 has one level.
+- **Texel density.** Rule 3 of §4.7.5 needs no new check: all pieces share one atlas, and the atlas halving its density
+  when it overflows fails `texel-density` (allowed 0.7 to 1.3 times the target).
+- **Seam colour** is compared by material ramp at each sample of the seam (the paint of the field on both sides), not by
+  texel ramp step, because a piece's texture is baked per chart and its seam texels are not side by side in the atlas.
+- **The sample room** of the sprite is built from the same piece functions, placed with `ctx.lib.t2.rigidSpec`. Its
+  posts overlap the wall ends by design, so its scene lints an interpenetration flag.
+- `raster.ts` and `scene3d.ts` find a scene's extent with a loop, not `Math.min(...values)`, which overflows the call
+  stack for a scene of a room's size. Output is unchanged.
+
+Not done in A4d: a runtime helper for placing kit pieces (a game clones nodes or instances them itself), and the level
+builder (E12).

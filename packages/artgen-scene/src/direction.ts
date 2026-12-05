@@ -243,7 +243,9 @@ export function pxPerMetre(dir: Direction): number {
  * `2 × scale`, cubes `2k`, stack slices `scale × k`; 2 when it was not drawn), over the direction's pixels per metre.
  * Moved here from the command line for the generation library (docs/GENERATE.md §4.6).
  */
-export function metresPerUnit(scene: { k: number; rendered?: { renderer: 'cubes' | 'raster' | 'slices'; scale: number } }, dir: Direction): number {
+export function metresPerUnit(scene: { k: number; unit?: number; rendered?: { renderer: 'cubes' | 'raster' | 'slices'; scale: number } }, dir: Direction): number {
+  // a scene with a real size (a kit, A4d) says so
+  if (scene.unit) return scene.unit;
   const r = scene.rendered, px = !r ? 2 : r.renderer === 'raster' ? 2 * r.scale : r.renderer === 'cubes' ? 2 * scene.k : r.scale * scene.k;
   return px / pxPerMetre(dir);
 }
@@ -254,7 +256,9 @@ export function resolveSize(dir: Direction, size: string | Size | undefined, kin
   const key = size ?? kind;
   // kinds without their own scale key borrow a related one (P3 brief kinds)
   const ALIAS: Record<string, string> = { creature: 'character', tileset: 'tile', texture: 'tile', viewmodel: 'large', 'ui-icon': 'prop' };
-  const v = key ? dir.scale[key] ?? (dir.scale[ALIAS[key]] as number | Size | undefined) : undefined;
+  // a kit (A4d) has a real size; its sprite is a sample room, drawn on the large frame (or the prop one)
+  const MORE: Record<string, string[]> = { kit: ['large', 'prop'] };
+  const v = key ? dir.scale[key] ?? (dir.scale[ALIAS[key]] as number | Size | undefined) ?? (MORE[key] ?? []).map(k => dir.scale[k] as number | Size | undefined).find(x => x !== undefined) : undefined;
   if (typeof v === 'number') return [v, v];
   if (Array.isArray(v)) return v;
   throw new Error(`no size for ${JSON.stringify(size ?? kind)} in direction.scale`);
