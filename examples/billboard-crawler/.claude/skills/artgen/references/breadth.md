@@ -53,12 +53,57 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
   different bones, or end a skirt near the hip joints.
 - In the game: the runtime's `riggedModel(new GLTFLoader(), url)` (three adapter) plays the clips by state and picks the
   level of detail by distance; any glTF viewer reads the file (skin, `AnimationClip`s named by state, nearest-sampled textures).
-- For the game's build, `artgen export --models` writes every 3D asset's model at once (rigged or static, the same bytes as
-  `rig` and `mesh`) and lists them in `assets.ts` as `Models`; `artgen export --recipes` bundles the recipes for generating
+- For the game's build, `artgen export --models` writes every 3D asset's model at once (rigged, articulated or static, the same bytes
+  as `rig` and `mesh`) and lists them in `assets.ts` as `Models`; `artgen export --recipes` bundles the recipes for generating
   variants while a level loads (the asset-production skill, *Export*). Keep base and finish modules free of `import`:
   everything comes through `ctx.lib`. Only variant 0 may be generated in a game until a brief's `vary` block is swept and
   approved (`artgen sweep <id>`, then `artgen approve <id>`: the asset-production skill, *Variants a game generates*), so
   declare the parameters a variant should change in `export const params`, as ranges, toggles, choices and swaps.
+
+## Articulated models: rigid parts on pivots (`artgen mesh` → `.parts.glb`)
+- For things whose parts turn or slide rigidly (a tank's turret, barrel and wheels; a chest's lid; a door; a drawbridge),
+  declare the joints, not a body rig: `const parts = ctx.lib.rigs.parts3d([{ name: 'hull', pivot: [0, 0, 1.5], kind: 'fixed' },
+  { name: 'turret', parent: 'hull', pivot, kind: 'yaw' }, { name: 'barrel', parent: 'turret', pivot, kind: 'pitch', limits: [-6, 20] },
+  { name: 'wheel-fl', parent: 'hull', pivot, kind: 'spin', radius: 1.5 }], { clips: { attack: t => ({ barrel: 12 * Math.sin(Math.PI * t) }) } })`.
+  Kinds: fixed, yaw (z), pitch (x), roll (y), spin (x, needs `radius`), hinge (z), slide (z, model units); `axis` overrides.
+  Only yaw and spin may go without `limits` (degrees). One joint is the root (no parent) and never moves.
+- Build the parts **in the bind pose** (every joint at 0) with `bone` naming each one's joint (none is the root), and move
+  them into the state's pose: `const pose = parts.pose(ctx.state, ctx.t), m = ctx.lib.t2.scene3d({ k, parts: pose });
+  m.add(pose.move(spec, k))`. `pose.move` turns a part by any angle (it becomes an `sdf` spec; `ctx.lib.t2.rigidSpec(spec,
+  pose.matrix(joint))` does it by hand); `pose.place(joint, p)` moves a point (an anchor). A state without a clip holds
+  every joint at 0, so idle at t = 0 must be the bind pose. Template: the bench tank `bench/a4/tank`.
+- `artgen mesh <id> [--lods n] [--keys n]` meshes each part of the bind pose on its own (paint stays in its part), lays out
+  one atlas and writes `out/<id>.parts.glb`: a node per joint at its pivot, a mesh node per part and level
+  (`<joint>_LOD<n>`), one clip per state that has one. Checks beyond the mesh checks: `parts-tree`, `parts-bound` (a
+  spec's `bone` that is not a joint fails), `parts-pivot`, `parts-sweep` (**flags a part that cuts another as it moves
+  through its range**: a barrel that dips into the hull; raise the pivot, shorten the part or narrow the limits),
+  `parts-budget` and `parts-baked-light` (light baked into a turning part turns with it: use the pbr look).
+- In the game: the runtime's `articulatedModel(new GLTFLoader(), url)` (three adapter): `set('turret', deg)` aims (clamped,
+  held over the clip until `release`), `play(state)`, `update(dtMs, camera)`, and `parts[name]` is the node, for
+  instancing. A slide's values are metres in the game; turns are degrees.
+
+## Kits: modular dungeon pieces (`artgen mesh` → `.kit.glb`)
+- For a level built from pieces on a grid (a crypt, a sewer, a keep), brief one `kind: kit` asset, not a brief per piece:
+  `brief add crypt-kit --kind kit`, then give it a `kit` block in `art/briefs.yaml`: `kit: { cell: 2, height: 3, wall: 0.4,
+  floor: 0.2, pieces: [floor, wall, post, doorway, door, doorway-double, door-double, arch, stairs-down, ceiling],
+  variants: { floor: 3, wall: 3 } }` (metres; pieces from the fixed list, which also has `portcullis` and `stairs-up`;
+  without a block the template's crypt). A kit must use the pbr look: `mesh.look: baked` is refused.
+- It starts from the template `fp/kit`: every piece built side by side in one scene with `bone` naming its piece
+  (`ctx.lib.kit.layout(ctx.brief.kit, { unit, k, origin, leaves, clips })`, then `ctx.lib.t2.scene3d({ k, kit: layout })`),
+  a door's leaf a `hinge` joint under its piece (`door_leaf`, `door-double_l`/`_r`), a portcullis's gate a `slide`. Its
+  sprite is a sample room, which is what the review scores. **Change the costume, not the dimensions or the ends**: every
+  wall, doorway and arch ends in the shared `profile`, every floor and stair edge in the shared slab; `kit-seams` fails
+  when two joining pieces' ends differ by more than half a voxel, and flags when the material along a seam differs on
+  more than 10 % of it. The cell must be a whole number of voxels (`cell / unit × k`): the layout refuses one that is not
+  and names a cell and a `k` that would be.
+- `artgen mesh <id>` writes `out/<id>.kit.glb`: each piece (`floor`, `floor_2`, `wall`, …) a root node at the origin, its
+  meshes about the piece's own origin (a floor at its cell's centre, top at y = 0; a wall at its edge's midpoint, room side
+  +z; a post at its corner; stairs going down or up toward −z), one material for the whole kit, `extras.artgen.kit` with
+  the dimensions and each piece's kind, variant, origin rule and leaves. Checks beyond the parts checks: `kit-pieces`,
+  `kit-look`, `kit-cell`, `kit-seams`.
+- In the game: clone a piece's node per grid cell (or one `InstancedMesh` per piece), turned in quarter turns about y;
+  pick a variant by a hash of the cell. `RecipeEntry.kit` in the recipe bundle lists the dimensions and pieces, so a
+  level can be planned without generating.
 
 ## Textures and tiles
 - `ctx.lib.tex.material(name, { size: ctx.size, scale, seed, ramps, range, params })` — `artgen texture --list`:

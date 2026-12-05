@@ -31,6 +31,26 @@ const paramSpec: Schema = {
   ],
 };
 
+const v3 = (d: string) => arr(d, { type: 'number' }, { minItems: 3, maxItems: 3 });
+const part = obj('a joint, in glTF\'s frame', {
+  name: str('the joint\'s node name'), parent: { anyOf: [str('the parent joint'), { type: 'null' }], description: 'the parent joint, null for the root' },
+  kind: { enum: ['fixed', 'yaw', 'pitch', 'roll', 'spin', 'hinge', 'slide'], description: 'how the game may move it' },
+  axis: v3('the axis a positive value turns about (right-handed) or slides along'),
+  limits: { anyOf: [arr('degrees (metres for slide)', { type: 'number' }, { minItems: 2, maxItems: 2 }), { type: 'null' }], description: 'null when unlimited' },
+  radius: { anyOf: [num('a wheel\'s radius in metres'), { type: 'null' }], description: 'spin joints only' },
+  pivot: v3('metres from the model\'s (or the piece\'s) origin'),
+}, ['name', 'parent', 'kind', 'axis', 'limits', 'radius', 'pivot']);
+const kit = obj('a kit\'s dimensions and pieces (A4d), so a level builder can plan a level without generating', {
+  cell: num('metres a grid cell', { minimum: 0 }), height: num('a wall\'s height, metres', { minimum: 0 }),
+  wall: num('a wall\'s thickness, metres', { minimum: 0 }), floor: num('the floor slab\'s thickness, metres', { minimum: 0 }),
+  pieces: arr('every piece, a root node of the kit\'s .glb', obj('a piece', {
+    name: str('the node name: wall, wall_2, door, …'),
+    kind: { enum: ['floor', 'ceiling', 'wall', 'post', 'doorway', 'door', 'doorway-double', 'door-double', 'arch', 'portcullis', 'stairs-down', 'stairs-up'], description: 'from the fixed list' },
+    variant: int('1 for the first version', { minimum: 1 }), origin: str('where the piece\'s origin sits'),
+    leaves: arr('a door\'s leaves, a portcullis\'s gate: joints under the piece', part),
+  }, ['name', 'kind', 'variant', 'origin', 'leaves'])),
+}, ['cell', 'height', 'wall', 'floor', 'pieces']);
+
 const entry = obj('one recipe: an asset\'s module, its brief and what a game can know without generating it', {
   id: str('the brief id', { pattern: '^[a-z][a-z0-9_-]*$' }),
   kind: str('the asset kind (character, creature, prop, tile, …)'),
@@ -52,7 +72,9 @@ const entry = obj('one recipe: an asset\'s module, its brief and what a game can
   model: obj('variant 0\'s model, so a game knows its size and clip lengths without generating (present when can has model)', {
     height: num('metres from the ground', { minimum: 0 }), bounds, clips,
     lods: arr('each level of detail\'s switch distance in metres (one level, at 0, for a static model)', { type: 'number', minimum: 0 }, { minItems: 1 }),
+    parts: arr('an articulated model\'s joints, parents first (A4a)', part),
   }, ['height', 'bounds', 'clips', 'lods']),
+  kit,
 }, ['id', 'kind', 'brief', 'module', 'version', 'sourceHash', 'status', 'can', 'params']);
 
 /** The JSON Schema (draft 2020-12) of `recipes.json`. */

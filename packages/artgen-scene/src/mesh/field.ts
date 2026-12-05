@@ -98,10 +98,12 @@ const need = (s: Spec3, v: number | undefined, name: string): number => {
 };
 
 /** The distance function of one spec in its parent's coordinates (its own transform included). */
-function specSdf(s: Spec3, k: number): Sdf {
+export function specSdf(s: Spec3, k: number): Sdf {
   let local: Sdf;
   switch (s.type) {
     case 'box': case 'slab': {
+      // a slab turned by `rigidSpec` (A4a) is given as a distance function in a box, as an `sdf` spec is
+      if (s.type === 'slab' && s.fn) { const fn = s.fn, clip = boxSdf(...(s.bbox ?? [0, 0, 0, 0, 0, 0])); local = (x, y, z) => Math.max(fn(x, y, z), clip(x, y, z)); break; }
       const x = s.x ?? 0, y = s.y ?? 0, z = s.z ?? 0;
       local = boxSdf(x, y, z, x + need(s, s.w, 'w'), y + need(s, s.d, 'd'), z + need(s, s.h, 'h'));
       break;

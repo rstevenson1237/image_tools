@@ -1,0 +1,13 @@
+{
+  "id": "tank",
+  "kind": "vehicle",
+  "view": "iso",
+  "size": [96, 96],
+  "states": ["idle", "attack", "move"],
+  "directions": 4,
+  "anims": { "attack": { "frames": 4, "loop": false }, "move": { "frames": 4 } },
+  "height": 2.4,
+  "notes": "A4a benchmark: an articulated tank (rigid parts on pivots) — sprites in every facing and state from the joint poses, and tank.parts.glb (artgen mesh) with a node per joint",
+  "direction": "../../p6/direction.json",
+  "review": { "scale": 4, "sym": "none", "label": "A4a: articulated tank (turret, barrel, wheels)" }
+}

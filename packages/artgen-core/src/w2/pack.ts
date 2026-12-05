@@ -290,8 +290,11 @@ export function assetsTs(packs: { manifest: PackManifest; url: string }[], model
   if (models) {
     out += '\n// The models `artgen export --models` wrote (docs/GENERATE.md §5.3): variant 0 of each recipe that builds a 3D scene.\n';
     out += 'export const Models = {\n';
-    for (const m of models)
-      out += `  ${ident(m.id)}: { id: ${JSON.stringify(m.id)}, url: ${url(m.url)}, rigged: ${m.rigged}, clips: ${JSON.stringify(m.clips)}, height: ${m.height}, bounds: ${JSON.stringify(m.bounds)}, lods: ${JSON.stringify(m.lods)} },\n`;
+    for (const m of models) {
+      // an articulated model (A4a) also says so, and lists its joints; the others' lines are as they were
+      const parts = m.form === 'kit' ? `, form: "kit", kit: ${JSON.stringify(m.kit)}` : m.form ? `, form: ${JSON.stringify(m.form)}, parts: ${JSON.stringify(m.parts ?? [])}` : '';
+      out += `  ${ident(m.id)}: { id: ${JSON.stringify(m.id)}, url: ${url(m.url)}, rigged: ${m.rigged}, clips: ${JSON.stringify(m.clips)}, height: ${m.height}, bounds: ${JSON.stringify(m.bounds)}, lods: ${JSON.stringify(m.lods)}${parts} },\n`;
+    }
     out += '} as const;\n\nexport type ModelId = keyof typeof Models;\nexport type ClipOf<K extends ModelId> = keyof (typeof Models)[K][\'clips\'];\n';
   }
   return out;
@@ -310,6 +313,11 @@ export interface ModelsTsEntry {
   bounds: [number, number, number, number, number, number];
   /** Each level of detail's switch distance in metres (one level, at 0, for a static model). */
   lods: number[];
+  /** Articulated models (A4a) and kits (A4d) only: the form; an articulated model's joints as the `.glb` lists them (glTF's frame, metres). */
+  form?: 'articulated' | 'kit';
+  parts?: { name: string; parent: string | null; kind: string; axis: [number, number, number]; limits: [number, number] | null; radius: number | null; pivot: [number, number, number] }[];
+  /** Kits only: the dimensions (metres) and each piece (its kind, variant, origin rule and leaves), as `extras.artgen.kit`. */
+  kit?: { cell: number; height: number; wall: number; floor: number; pieces: { name: string; kind: string; variant: number; origin: string; leaves: unknown[] }[] };
 }
 
 

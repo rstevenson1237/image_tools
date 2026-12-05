@@ -12,5 +12,11 @@
   },
   "rig": {
     "r7/rigged-hero": "416cffadb9ee79e399905f0969bb04fa44ce9f21f4681df1a064de61f2bb1101"
+  },
+  "parts": {
+    "a4/tank": "03200c0eaa01ab9afe6dab2ac2be711b5f06191bac1cefc3d2a76761791323e4"
+  },
+  "kit": {
+    "a4/crypt-kit": "d5279cab1d9216c77f3deed2ede90c546280fabe557c095344761513a979a637"
   }
 }

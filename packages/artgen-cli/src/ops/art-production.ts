@@ -26,7 +26,7 @@ export const briefAdd = defineOp({
   name: 'brief.add', module: 'art', effect: 'write', summary: 'Add a brief to art/briefs.yaml: the asset to make (id, kind, view, size, states, animations, …).',
   description: 'Add a brief to art/briefs.yaml (the asset to make: id, kind, view, size, states, directions, animations, swaps, importance, notes, and vary: the variants a game may generate), as `artgen brief add` does. Returns the brief and warnings about materials its kind can\'t colour. An effect needs `object`, the drawable thing.',
   params: {
-    id: p.str('the asset id', { positional: true, required: true }), kind: p.str('character, creature, prop, tile, effect, …', { required: 'brief add: --kind is required' }),
+    id: p.str('the asset id', { positional: true, required: true }), kind: p.str('character, creature, prop, tile, effect, kit (modular 3D dungeon pieces), …', { required: 'brief add: --kind is required' }),
     view: p.str('topdown or iso (default: the locked direction\'s view)'), size: p.str('a size key or WxH'), states: p.list('string', 'animation states, a,b'), directions: p.num('facings (4 or 8)'),
     anims: p.list('string', 'animations as state:frames[:fps], walk:4,attack:3'), durations: p.list('string', 'frame durations as state=ms/ms/…, attack=80/80/200/80'), variants: p.num('how many variants to make'),
     swaps: p.list('string', 'colour swaps as name:from=to, red:cloth=accent'), importance: p.oneOf(IMPORTANCE, 'hero, standard or filler', { error: IMPORTANCE.join(' | ') }), priority: p.num('make order; lower is first'),
@@ -311,7 +311,7 @@ export const exportOp = defineOp({
       return [
         ...r.packs.map((x: any) => `pack ${x.pack}: ${x.assets.length} assets → ${x.atlases.join(', ')} + ${x.dir}/pack.json${x.drafts.length ? ` (drafts: ${x.drafts.join(', ')})` : ''}${x.placeholders?.length ? ` (placeholders: ${x.placeholders.join(', ')})` : ''}`),
         ...(rc ? [
-          `recipes: ${rc.recipes.length} → ${rc.file} + ${rc.ts}${rc.recipes.length ? ` (${rc.recipes.map((x: any) => `${x.id} ${x.version}${x.finish ? `+${x.finish}` : ''}${x.status === 'approved' ? '' : ` ${x.status}`}${x.can.includes('rigged') ? ' rigged' : x.can.includes('model') ? ' model' : ''}`).join(', ')})` : ''}`,
+          `recipes: ${rc.recipes.length} → ${rc.file} + ${rc.ts}${rc.recipes.length ? ` (${rc.recipes.map((x: any) => `${x.id} ${x.version}${x.finish ? `+${x.finish}` : ''}${x.status === 'approved' ? '' : ` ${x.status}`}${x.can.includes('rigged') ? ' rigged' : x.can.includes('articulated') ? ' articulated' : x.can.includes('model') ? ' model' : ''}`).join(', ')})` : ''}`,
           ...(rc.skipped.length ? [`recipes not exported: ${rc.skipped.map((s: any) => `${s.id} (${s.status})`).join(', ')}`] : []),
           ...(rc.removed.length ? [`removed old modules: ${rc.removed.join(', ')}`] : []),
         ] : []),

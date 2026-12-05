@@ -1,0 +1,18 @@
+{
+  "id": "crypt-kit",
+  "kind": "kit",
+  "view": "fp",
+  "size": [96, 72],
+  "states": ["idle", "open"],
+  "directions": 1,
+  "anims": { "open": { "frames": 4, "loop": false } },
+  "kit": {
+    "cell": 2, "height": 3, "wall": 0.4, "floor": 0.2,
+    "pieces": ["floor", "wall", "post", "doorway", "door", "doorway-double", "door-double", "arch", "stairs-down", "ceiling"],
+    "variants": { "floor": 3, "wall": 3 }
+  },
+  "mesh": { "look": "pbr" },
+  "notes": "A4d benchmark: the kit template as it comes — a stone crypt's modular pieces in one .kit.glb",
+  "direction": "../../p6/direction.json",
+  "review": { "scale": 4, "sym": "none", "label": "A4d: crypt kit (sample room + .kit.glb)" }
+}

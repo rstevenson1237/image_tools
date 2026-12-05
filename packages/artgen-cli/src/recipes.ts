@@ -163,8 +163,10 @@ export async function recipeEntry(p: Project, row: AssetRow): Promise<{ entry: R
   if (buildsScene(module, a.dir, b)) {
     model = generateModel({ entry, module }, a.dir);
     const i = model.info;
-    entry.can = model.rigged ? ['model', 'rigged', 'sprites'] : ['model', 'sprites'];
-    entry.model = { height: i.height, bounds: i.bounds, clips: i.clips, lods: i.lods.map(l => l.distance) };
+    entry.can = model.form === 'static' ? ['model', 'sprites'] : ['model', model.form, 'sprites'];
+    entry.model = { height: i.height, bounds: i.bounds, clips: i.clips, lods: i.lods.map(l => l.distance), ...(i.parts && { parts: i.parts }) };
+    // a kit's dimensions and pieces, so a level builder can plan a level without generating (A4d)
+    if (i.kit) entry.kit = i.kit;
   }
   return { entry, base, finish, model, module };
 }
@@ -236,14 +238,15 @@ export interface ModelsManifest {
 
 export interface ModelsExport {
   dir: string;
-  models: { id: string; file: string; version: string; rigged: boolean; triangles: number }[];
+  models: { id: string; file: string; version: string; rigged: boolean; form: ModelResult['form']; triangles: number }[];
   /** Model files of an earlier export that this one no longer writes. */
   removed: string[];
 }
 
 /**
- * `export --models` (§5.3): for every asset whose latest base builds a 3D scene, variant 0's model as `<id>.rigged.glb`
- * or `<id>.mesh.glb` in the model folder (the bytes `artgen rig` or `artgen mesh` writes), and `models.json`.
+ * `export --models` (§5.3): for every asset whose latest base builds a 3D scene, variant 0's model as `<id>.rigged.glb`,
+ * `<id>.parts.glb` (articulated, A4a) or `<id>.mesh.glb` in the model folder (the bytes `artgen rig` or `artgen mesh`
+ * writes), and `models.json`.
  */
 export async function exportModels(p: Project, rows: AssetRow[], o: { generator?: string } = {}): Promise<ModelsExport> {
   await initNodeSvg();
@@ -256,10 +259,13 @@ export async function exportModels(p: Project, rows: AssetRow[], o: { generator?
     const { module, source } = await loadBase(a, version);
     if (!buildsScene(module, a.dir, a.brief)) continue;
     const entry: RecipeEntry = { id: a.brief.id, kind: a.brief.kind, brief: a.brief, module: `${version}.js`, version, sourceHash: sourceHash(source), status: statusOf(row.status), can: [], params: {} };
-    const m = generateModel({ entry, module }, a.dir), file = `${a.brief.id}.${m.rigged ? 'rigged' : 'mesh'}.glb`;
+    const m = generateModel({ entry, module }, a.dir), file = `${a.brief.id}.${MODEL_SUFFIX[m.form]}.glb`;
     written.push({ file, glb: m.glb });
-    list.push({ id: a.brief.id, file, version, rigged: m.rigged, clips: m.info.clips, height: m.info.height, bounds: m.info.bounds, lods: m.info.lods.map(l => l.distance) });
-    out.push({ id: a.brief.id, file: rel(p, join(dir, file)), version, rigged: m.rigged, triangles: m.info.lods[0].triangles });
+    list.push({
+      id: a.brief.id, file, version, rigged: m.rigged, clips: m.info.clips, height: m.info.height, bounds: m.info.bounds, lods: m.info.lods.map(l => l.distance),
+      ...(m.form === 'articulated' && { form: m.form, parts: m.info.parts }), ...(m.form === 'kit' && { form: m.form, kit: m.info.kit }),
+    });
+    out.push({ id: a.brief.id, file: rel(p, join(dir, file)), version, rigged: m.rigged, form: m.form, triangles: m.info.lods[0].triangles });
   }
   const prev = readModelsManifest(p), keep = new Set(written.map(w => w.file));
   const removed = (prev?.models ?? []).map(m => m.file).filter(f => !keep.has(f) && existsSync(join(dir, f)));
@@ -270,6 +276,9 @@ export async function exportModels(p: Project, rows: AssetRow[], o: { generator?
   return { dir: rel(p, dir), models: out, removed: removed.map(f => rel(p, join(dir, f))) };
 }
 
+/** The file name each form of model is written under: `<id>.<suffix>.glb`. */
+export const MODEL_SUFFIX: Record<ModelResult['form'], string> = { static: 'mesh', rigged: 'rigged', articulated: 'parts', kit: 'kit' };
+
 /** The model folder's `models.json`, when `export --models` has written one. */
 export function readModelsManifest(p: Project): ModelsManifest | undefined {
   const f = join(p.root, recipePaths(p).modelDir, 'models.json');
@@ -279,7 +288,7 @@ export function readModelsManifest(p: Project): ModelsManifest | undefined {
 /** The models `assets.ts` lists, with their addresses, when `export --models` has run. */
 export function modelsTs(p: Project): ModelsTsEntry[] | undefined {
   const m = readModelsManifest(p), dir = recipePaths(p).modelDir;
-  return m?.models.map(({ file, version: _, ...x }) => ({ id: x.id, url: siteUrl(dir, file), rigged: x.rigged, clips: x.clips, height: x.height, bounds: x.bounds, lods: x.lods }));
+  return m?.models.map(({ file, version: _, ...x }) => ({ id: x.id, url: siteUrl(dir, file), rigged: x.rigged, clips: x.clips, height: x.height, bounds: x.bounds, lods: x.lods, ...(x.form && { form: x.form, ...(x.parts && { parts: x.parts }), ...(x.kit && { kit: x.kit }) }) }));
 }
 
 /** The pack manifests already on disk, for an `assets.ts` written without exporting packs (`export --models` alone). */

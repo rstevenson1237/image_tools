@@ -6,6 +6,7 @@
  * (`threeLitAdapter`): camera-facing quads with a Lambert material whose normal map is the frame's rect in the pack's
  * normal atlases, so scene lights (a lamp) shade the sprite. Runtime 1.5: rigged models (`riggedModel`): the skinned `.glb`
  * `artgen rig` writes, with a clip per state played by an `AnimationMixer` and its levels of detail picked by distance.
+ * Articulated models (A4a, `articulatedModel`): the `.parts.glb` `artgen mesh` writes, a node per joint an engine turns.
  */
 import {
   AdditiveBlending, AnimationMixer, LoopOnce, LoopRepeat, NormalBlending, DataTexture, Mesh, MeshLambertMaterial, NearestFilter, NoColorSpace, PlaneGeometry, RepeatWrapping, RGBAFormat,
@@ -289,4 +290,146 @@ export async function riggedModel(loader: { loadAsync(url: string): Promise<{ sc
   };
   lods.forEach((l, i) => { l.object.visible = i === 0; });
   return m.play(o.state ?? (clips.idle ? 'idle' : gltf.animations[0]?.name ?? ''));
+}
+
+/** A joint as `artgen mesh` records it in an articulated `.glb` (`extras.artgen.parts`): glTF's frame, metres. */
+export interface ArticulatedPart {
+  name: string; parent: string | null; kind: 'fixed' | 'yaw' | 'pitch' | 'roll' | 'spin' | 'hinge' | 'slide';
+  /** The axis a positive value turns about (right-handed) or slides along. */
+  axis: [number, number, number];
+  /** Degrees (metres for `slide`); null when unlimited. */
+  limits: [number, number] | null;
+  /** spin: the wheel's radius in metres, so a game turns it by `distance / radius` radians. */
+  radius: number | null;
+  pivot: [number, number, number];
+}
+
+/** What `artgen mesh` records in an articulated `.glb` (`extras.artgen`). */
+export interface ArticulatedInfo {
+  form: 'articulated';
+  parts: ArticulatedPart[];
+  /** Each level: the suffix of its mesh nodes (`<joint>_LOD0`), triangles over every part, and its switch distance. */
+  lods: { name: string; triangles: number; budget: number; distance: number }[];
+  clips: Record<string, { duration: number; loop: boolean; keys: number }>;
+  metresPerUnit: number;
+}
+
+export interface ArticulatedModel {
+  /** The model's root: add it to the scene, move and turn it (it faces +z at rotation 0). */
+  object: Object3D;
+  /** Each joint's node, by name: turn it yourself, or collect its meshes for instancing. */
+  parts: Record<string, Object3D>;
+  info: ArticulatedInfo;
+  clips: Record<string, AnimationClip>;
+  mixer: AnimationMixer;
+  /** The state playing now ('' when the model has no clips), and whether a one-shot reached its end. */
+  state: string;
+  done: boolean;
+  /** The values `set` holds, by joint: these win over the clip playing. */
+  held: Record<string, number>;
+  /** The levels of detail, nearest first: the mesh nodes of each, and the distance it starts at (metres of the model). */
+  lods: { objects: Object3D[]; distance: number; triangles: number }[];
+  lod: number;
+  /** Set a joint (degrees, metres for `slide`), clamped to its limits, and hold it over any clip until `release`. Returns the value set. */
+  set(joint: string, value: number): number;
+  /** Give a joint (or every joint) back to the clips. */
+  release(joint?: string): ArticulatedModel;
+  /** Play a state's clip as `riggedModel` does (looping as exported, one-shots hold their end). */
+  play(state: string, o?: { fade?: number; restart?: boolean }): ArticulatedModel;
+  at(x: number, y: number, z: number): ArticulatedModel;
+  face(heading: number): ArticulatedModel;
+  /** Advance the clip by `dtMs`, apply the held values, and with a camera show the level of detail for its distance. */
+  update(dtMs: number, camera?: Object3D): ArticulatedModel;
+  dispose(): void;
+}
+
+const _axis = new Vector3();
+
+/**
+ * An articulated model exported by `artgen mesh` (`<id>.parts.glb`, A4a: rigid parts on pivots, a node per joint, a mesh
+ * node per part and level of detail, a clip per state that has one) loaded through three's `GLTFLoader`. `set(joint,
+ * value)` turns a part as an engine aims a turret (clamped to the joint's limits); `play(state)` runs a clip; parts are
+ * plain meshes, so many models of one type can be instanced part by part.
+ */
+export async function articulatedModel(loader: { loadAsync(url: string): Promise<{ scene: Object3D; animations: AnimationClip[]; userData?: Record<string, unknown> }> }, url: string, o: { state?: string } = {}): Promise<ArticulatedModel> {
+  const gltf = await loader.loadAsync(url), root = gltf.scene, info = (gltf.userData?.artgen ?? root.userData?.artgen) as ArticulatedInfo | undefined;
+  if (info?.form !== 'articulated' || !info.parts?.length) throw new Error(`${url}: not an articulated model from artgen mesh (no extras.artgen.parts)`);
+  const parts: Record<string, Object3D> = {}, rest: Record<string, Vector3> = {}, by: Record<string, ArticulatedPart> = {};
+  for (const p of info.parts) {
+    const node = root.getObjectByName(p.name);
+    if (!node) throw new Error(`${url}: joint ${p.name} is missing`);
+    parts[p.name] = node; rest[p.name] = node.position.clone(); by[p.name] = p;
+  }
+  const lods = (info.lods ?? []).map(l => ({ objects: info.parts.map(p => root.getObjectByName(`${p.name}${l.name}`)).filter((x): x is Object3D => !!x), distance: l.distance, triangles: l.triangles })).sort((a, b) => a.distance - b.distance);
+  const mixer = new AnimationMixer(root), clips = Object.fromEntries(gltf.animations.map(c => [c.name, c]));
+  const clamp = (p: ArticulatedPart, v: number) => (p.kind === 'fixed' ? 0 : p.limits ? Math.min(Math.max(p.limits[0], p.limits[1]), Math.max(Math.min(p.limits[0], p.limits[1]), v)) : v);
+  const apply = (name: string, v: number) => {
+    const p = by[name], node = parts[name];
+    if (p.kind === 'fixed') return;
+    _axis.set(p.axis[0], p.axis[1], p.axis[2]);
+    if (p.kind === 'slide') node.position.copy(rest[name]).addScaledVector(_axis, v);
+    else node.quaternion.setFromAxisAngle(_axis, (v * Math.PI) / 180);
+  };
+  let action: AnimationAction | undefined;
+  const m: ArticulatedModel = {
+    object: root, parts, info, clips, mixer, state: '', done: false, held: {}, lods, lod: 0,
+    set(joint, value) {
+      const p = by[joint];
+      if (!p) throw new Error(`articulated model: no joint ${joint} (has ${Object.keys(by).join(', ')})`);
+      const v = clamp(p, value);
+      m.held[joint] = v; apply(joint, v);
+      return v;
+    },
+    release(joint) {
+      for (const j of joint === undefined ? Object.keys(m.held) : [joint]) {
+        delete m.held[j];
+        // back to rest until the clip (if any) moves it again
+        if (by[j]) { parts[j].quaternion.identity(); parts[j].position.copy(rest[j]); }
+      }
+      // three's mixer writes a value only when it changes: start the clip's bindings afresh, so it moves the joint again
+      if (action?.isRunning()) { const t = action.time; action.stop(); action.play(); action.time = t; mixer.update(0); }
+      return m;
+    },
+    play(state, p = {}) {
+      const clip = clips[state];
+      if (!clip) throw new Error(`articulated model: no clip ${state} (has ${Object.keys(clips).join(', ') || 'none'})`);
+      if (state === m.state && !p.restart && !m.done) return m;
+      const next = mixer.clipAction(clip), loop = info.clips[state]?.loop ?? true, fade = (p.fade ?? 120) / 1000;
+      next.reset();
+      next.setLoop(loop ? LoopRepeat : LoopOnce, Infinity);
+      next.clampWhenFinished = !loop;
+      next.play();
+      if (action && action !== next && fade > 0) action.crossFadeTo(next, fade, false);
+      else if (action && action !== next) action.stop();
+      action = next; m.state = state; m.done = false;
+      return m;
+    },
+    at(x, y, z) { root.position.set(x, y, z); return m; },
+    face(heading) { root.rotation.y = heading; return m; },
+    update(dtMs, camera) {
+      mixer.update(dtMs / 1000);
+      if (action && !(info.clips[m.state]?.loop ?? true)) m.done = !action.isRunning();
+      for (const [j, v] of Object.entries(m.held)) apply(j, v);
+      if (camera && lods.length) {
+        camera.getWorldPosition(_cw); root.getWorldPosition(_mw); root.getWorldScale(_sw);
+        const d = _cw.distanceTo(_mw) / Math.max(1e-9, Math.abs(_sw.y));
+        let k = 0;
+        lods.forEach((l, i) => { if (d >= l.distance) k = i; });
+        if (k !== m.lod || !lods[k].objects.every(x => x.visible)) lods.forEach((l, i) => { for (const x of l.objects) x.visible = i === k; });
+        m.lod = k;
+      }
+      return m;
+    },
+    dispose() {
+      mixer.stopAllAction(); root.removeFromParent();
+      root.traverse(c => {
+        const mesh = c as Object3D & { geometry?: { dispose(): void }; material?: { dispose(): void; [k: string]: unknown } };
+        mesh.geometry?.dispose();
+        if (mesh.material) { for (const v of Object.values(mesh.material)) if (v && typeof v === 'object' && 'isTexture' in v) (v as unknown as { dispose(): void }).dispose(); mesh.material.dispose(); }
+      });
+    },
+  };
+  lods.forEach((l, i) => { for (const x of l.objects) x.visible = i === 0; });
+  const first = o.state ?? (clips.idle ? 'idle' : gltf.animations[0]?.name);
+  return first ? m.play(first) : m;
 }

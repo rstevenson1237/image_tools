@@ -14,6 +14,8 @@ import { camera, facingYaw, lightIn, toScreen } from '../views/camera.ts';
 import { bandFor, project, rasterVoxels, smoothNormal, VoxelGrid, type VoxelRaster, type VoxelSet } from '../voxel/raster.ts';
 import { voxCells, type VoxModel } from '../voxel/vox.ts';
 import type { Pose3D } from '../anim/rig3d.ts';
+import type { PartsPose } from '../anim/parts3d.ts';
+import type { KitLayout } from '../anim/kit3d.ts';
 import { dist2, parseColor } from 'artgen-primitives/lib/color.ts';
 import { bandIndices } from 'artgen-primitives/raster.ts';
 
@@ -37,7 +39,7 @@ export interface Spec3 {
   cx?: number; cy?: number; cz?: number; rx?: number; ry?: number; rz?: number;
   /** capsule */
   a?: V3; b?: V3; r?: number;
-  /** sdf: signed distance in model units (≤ 0 inside), evaluated at voxel centres inside `bbox`. */
+  /** sdf: signed distance in model units (≤ 0 inside), evaluated at voxel centres inside `bbox`. A slab may be given this way too (a turned slab from `rigidSpec`). */
   fn?: (x: number, y: number, z: number) => number;
   bbox?: [number, number, number, number, number, number];
   shapes?: Spec3[];
@@ -70,6 +72,19 @@ export interface Scene3DOptions {
   k?: number;
   /** Rigged models (R7b): the body-rig pose the parts are built along (`ctx.lib.rigs.body3d(…).pose(ctx.state, ctx.t)`). `artgen rig` skins the mesh of its bind pose to it. */
   pose?: Pose3D;
+  /** Articulated models (A4a): the joint pose of `ctx.lib.rigs.parts3d` the parts are built in; each spec names its part in `bone`. `artgen mesh` meshes each part of the bind pose on its own. */
+  parts?: PartsPose;
+  /**
+   * Kits (A4d): the layout of `ctx.lib.kit.layout` whose pieces the scene holds, each spec naming its piece (or a door's
+   * leaf) in `bone`. `artgen mesh` meshes the pieces in the layout's bind pose and writes each as a root node of
+   * `<id>.kit.glb`. Sets `unit` from the layout.
+   */
+  kit?: KitLayout;
+  /**
+   * Metres per model unit, for a model with a real size (a kit's pieces must fit its grid whatever size the sprite is
+   * drawn at). Without it the mesh is as large as the sprite.
+   */
+  unit?: number;
 }
 
 export interface Render3DOptions {
@@ -121,9 +136,19 @@ export class Scene3D {
   rendered?: { renderer: 'cubes' | 'raster' | 'slices'; scale: number };
   /** The body-rig pose the parts were built along (R7b), when the model is rigged. */
   readonly pose?: Pose3D;
+  /** The joint pose the parts were built in (A4a), when the model is articulated. */
+  readonly parts?: PartsPose;
+  /** The kit the scene's pieces belong to (A4d), when the model is a kit. */
+  readonly kit?: KitLayout;
+  /** Metres per model unit, when the scene sets it (`unit`, or a kit's). */
+  readonly unit?: number;
   private warnings: string[] = [];
 
-  constructor(dir: DirContext, opts: Scene3DOptions = {}) { this.dir = dir; this.k = opts.k ?? 1; this.pose = opts.pose; }
+  constructor(dir: DirContext, opts: Scene3DOptions = {}) {
+    if ([opts.pose, opts.parts, opts.kit].filter(Boolean).length > 1) throw new Error('3D: a scene is rigged (pose), articulated (parts) or a kit, only one');
+    if (opts.unit !== undefined && !(opts.unit > 0)) throw new Error('3D: unit (metres per model unit) must be positive');
+    this.dir = dir; this.k = opts.k ?? 1; this.pose = opts.pose; this.parts = opts.kit ? opts.kit.pose : opts.parts; this.kit = opts.kit; this.unit = opts.unit ?? opts.kit?.unit;
+  }
 
   add(...s: Spec3[]): this { this.specs.push(...s); return this; }
 
@@ -153,6 +178,7 @@ export class Scene3D {
     const n = (v: number | undefined, name: string) => { if (typeof v !== 'number') throw new Error(`3D ${s.type}${s.name ? ` ${s.name}` : ''}: ${name} required`); return v; };
     switch (s.type) {
       case 'box': case 'slab': {
+        if (s.type === 'slab' && s.fn) { const [x0, y0, z0, x1, y1, z1] = s.bbox ?? [0, 0, 0, 0, 0, 0]; scan(x0, y0, z0, x1, y1, z1, (x, y, z) => s.fn!(x, y, z) <= 0); break; }
         const x = s.x ?? 0, y = s.y ?? 0, z = s.z ?? 0;
         scan(x, y, z, x + n(s.w, 'w'), y + n(s.d, 'd'), z + n(s.h, 'h'), () => true);
         break;
@@ -241,7 +267,8 @@ export class Scene3D {
     if (!cs.length) return m;
     // rotate about the footprint centre so the model stays in place
     const xs = cs.map(c => c.v[0]), ys = cs.map(c => c.v[1]);
-    const cx = (Math.min(...xs) + Math.max(...xs) + 1) / 2, cy = (Math.min(...ys) + Math.max(...ys) + 1) / 2;
+    const mn = (a: number[]) => a.reduce((m, v) => (v < m ? v : m)), mx = (a: number[]) => a.reduce((m, v) => (v > m ? v : m));
+    const cx = (mn(xs) + mx(xs) + 1) / 2, cy = (mn(ys) + mx(ys) + 1) / 2;
     for (const { v: [x, y, z], ramp } of cs) {
       let [px, py] = [x + 0.5 - cx, y + 0.5 - cy];
       for (let r = 0; r < rot; r += 90) [px, py] = [-py, px];

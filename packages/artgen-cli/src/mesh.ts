@@ -2,7 +2,8 @@
  * True 3D output and the converters (docs/MESHES.md, plan R7a):
  *
  *   artgen mesh <asset> [--version v] [--cell s/f/n] [--budget n] [--mode auto|smooth|faceted] [--texels n] [--look pbr|baked] [--scale m] [--out dir]
- *       the 3D-mode scene behind a render → <id>.mesh.glb (textured, under the budget) and <id>-turntable.png, with the mesh checks
+ *       the 3D-mode scene behind a render → <id>.mesh.glb (textured, under the budget) and <id>-turntable.png, with the mesh checks;
+ *       a scene built in a parts3d joint pose (A4a, articulated) → <id>.parts.glb, a node per joint, with the parts checks
  *   artgen turntable <asset> [--source mesh|voxel] [--angles n] [--pitch deg] [--size px] [--out file]
  *       the voxel or mesh model from fixed angles round it, side by side
  *   artgen convert <file.glb|file.vox> [--asset id] [--to vox|mesh] [--height m] [--k n] [--out file]
@@ -89,13 +90,23 @@ export interface MeshExport {
   asset: string; version: string; cell: string; glb: string; turntable: string;
   triangles: number; vertices: number; budget: number; mode: MeshMode; look: MeshLook; atlas: [number, number]; texels: number; charts: number;
   metresPerUnit: number; height: number; checks: MeshCheck[];
+  /** Articulated models (A4a) and kits (A4d) only: the form, the joints (a kit's pieces and leaves), and each level's triangles and budget. */
+  form?: 'articulated' | 'kit';
+  parts?: { name: string; kind: string; parent: string | null; triangles: number }[];
+  lods?: { triangles: number; budget: number; texels: number }[];
 }
 
-/** Mesh one cell's scene: the `.glb` (the generation library's `generateModel`, as a static model), its turntable and the mesh checks. */
-export async function meshExport(a: AssetDir, o: MeshSettings & { version?: string; cell?: string; out?: string; scale?: number } = {}): Promise<MeshExport & { result: MeshResult }> {
-  const version = baseOf(a, o.version), id = a.brief.id, set = settingsOf(a, o);
-  const { result, mesh: r, cell } = modelBuild(await recipeOf(a, version), a.dir, {}, { ...set, cell: o.cell, scale: o.scale, form: 'static' }, `${id} ${version}`);
-  const out = o.out ?? join(a.path, 'out'), glb = join(out, `${id}.mesh.glb`), tt = join(out, `${id}-turntable.png`);
+/**
+ * Mesh one cell's scene: the `.glb` (the generation library's `generateModel`, as a static model), its turntable and the
+ * mesh checks. A scene built in a `parts3d` joint pose (and no `cell` asked for) is an articulated model: `<id>.parts.glb`,
+ * each part meshed on its own under a node per joint, with the parts checks; a scene built with a kit layout (A4d) is a
+ * kit: `<id>.kit.glb`, each piece a root node at its own origin, with the kit checks too.
+ */
+export async function meshExport(a: AssetDir, o: MeshSettings & { version?: string; cell?: string; out?: string; scale?: number; lods?: number; keys?: number } = {}): Promise<MeshExport & { result: MeshResult }> {
+  const version = baseOf(a, o.version), id = a.brief.id, set = settingsOf(a, o), recipe = await recipeOf(a, version);
+  const found = o.cell ? 'static' : modelScene(recipe.module, a.dir, a.brief, {}, { label: `${id} ${version}` }).form, form = found === 'articulated' || found === 'kit' ? found : 'static';
+  const { result, mesh: r, cell, articulated: m } = modelBuild(recipe, a.dir, {}, { ...set, cell: o.cell, scale: o.scale, form, lods: o.lods, keys: o.keys }, `${id} ${version}`);
+  const out = o.out ?? join(a.path, 'out'), glb = join(out, `${id}.${{ articulated: 'parts', kit: 'kit', static: 'mesh' }[form]}.glb`), tt = join(out, `${id}-turntable.png`);
   mkdirSync(out, { recursive: true });
   writeFileSync(glb, result.glb);
   writeGrid(tt, turntable(viewOfMesh(r), { light: worldLight(a.dir).light, background: background(a) }));
@@ -103,6 +114,11 @@ export async function meshExport(a: AssetDir, o: MeshSettings & { version?: stri
     asset: id, version, cell, glb: relative(process.cwd(), glb), turntable: relative(process.cwd(), tt), triangles: r.mesh.indices.length / 3, vertices: r.mesh.positions.length / 3,
     budget: set.budget, mode: set.mode, look: set.look, atlas: r.atlas, texels: r.texels, charts: r.charts, metresPerUnit: result.info.metresPerUnit,
     height: result.info.height, checks: result.checks, result: r,
+    ...(m && {
+      form: form as 'articulated' | 'kit',
+      parts: m.parts.joints.map((j, ji) => ({ name: j.name, kind: j.kind, parent: j.parent ?? null, triangles: [...m.lods[0].joint].filter(x => x === ji).length })),
+      lods: m.lods.map(l => ({ triangles: l.result.mesh.indices.length / 3, budget: l.budget, texels: l.result.texels })),
+    }),
   };
 }
 

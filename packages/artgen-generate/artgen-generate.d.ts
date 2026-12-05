@@ -32,7 +32,7 @@ export interface AssetModule {
 /** A finish module: changes a sprite's pixels after the base draws it. */
 export interface FinishModule { base?: string; finish(grid: any, ctx: any): unknown; [field: string]: unknown }
 
-export type ModelForm = 'static' | 'rigged';
+export type ModelForm = 'static' | 'rigged' | 'articulated' | 'kit';
 export type MeshMode = 'auto' | 'smooth' | 'faceted';
 export type MeshLook = 'pbr' | 'baked';
 
@@ -58,13 +58,17 @@ export interface RecipeEntry {
   version: string;
   sourceHash: string;
   status: 'approved' | 'final' | 'draft';
-  can: ('model' | 'rigged' | 'sprites')[];
+  can: ('model' | 'rigged' | 'articulated' | 'kit' | 'sprites')[];
   params: Record<string, unknown>;
   vary?: VariantApproval;
   model?: {
     height: number; bounds: [number, number, number, number, number, number];
     clips: Record<string, { duration: number; loop: boolean }>; lods: number[];
+    /** Articulated models: each joint, as `ModelResult.info.parts`. */
+    parts?: ModelPart[];
   };
+  /** Kits (A4d): the dimensions and the pieces, as `ModelResult.info.kit`, so a level builder can plan a level without generating. */
+  kit?: ModelKit;
 }
 
 /** One recipe as the bundle lists it, with its module loaded by the caller. */
@@ -95,15 +99,50 @@ export interface ModelOptions {
   unreviewed?: boolean;
 }
 
+/** A joint of an articulated model, as its `.glb` lists it in `extras.artgen.parts`. */
+export interface ModelPart {
+  name: string; parent: string | null; kind: 'fixed' | 'yaw' | 'pitch' | 'roll' | 'spin' | 'hinge' | 'slide';
+  /** The axis a positive value turns about (right-handed) or slides along, in glTF's frame. */
+  axis: [number, number, number];
+  /** Degrees (metres for `slide`); null when unlimited. */
+  limits: [number, number] | null;
+  /** spin: the wheel's radius in metres. */
+  radius: number | null;
+  /** Metres, from the model's origin. */
+  pivot: [number, number, number];
+}
+
+/** A kit's dimensions (metres) and pieces, as its `.glb` lists them in `extras.artgen.kit` (A4d). */
+export interface ModelKit {
+  cell: number; height: number; wall: number; floor: number;
+  pieces: {
+    /** `wall`, `wall_2`, …: the piece's root node. */
+    name: string;
+    kind: 'floor' | 'ceiling' | 'wall' | 'post' | 'doorway' | 'door' | 'doorway-double' | 'door-double' | 'arch' | 'portcullis' | 'stairs-down' | 'stairs-up';
+    variant: number;
+    /** Where the piece's origin sits, in words. */
+    origin: string;
+    /** A door's leaves (a portcullis's gate): joints under the piece, pivots in metres from its origin. */
+    leaves: ModelPart[];
+  }[];
+}
+
 export interface ModelResult {
   /** The bytes `artgen mesh` or `artgen rig` would write for the same request. */
   glb: Uint8Array;
+  /** `static`, `rigged` (a skinned mesh), `articulated` (rigid parts on pivots, A4a) or `kit` (modular pieces, A4d). */
+  form: ModelForm;
+  /** The same as `form === 'rigged'`. */
   rigged: boolean;
   /** The same data the file carries. Bounds are metres in glTF's frame (y up). */
   info: {
     metresPerUnit: number; height: number; bounds: [number, number, number, number, number, number];
     lods: { triangles: number; budget: number; distance: number }[];
     clips: Record<string, { duration: number; loop: boolean }>;
+    /** Articulated models: each joint, in glTF's frame (pivot and radius in metres), parents first. */
+    parts?: ModelPart[];
+    /** Kits: the dimensions and the pieces. */
+    kit?: ModelKit;
   };
   checks: Check[];
   key: string;

@@ -21,19 +21,25 @@ const settings = (i: Inp) => ({ budget: i.budget, mode: i.mode, texels: i.texels
 const checkLines = (cs: { id: string; status: string; detail: string }[]) => cs.map(c => `  ${c.status === 'fail' ? 'FAIL' : c.status.padEnd(4)} ${c.id.padEnd(14)} ${c.detail}`);
 
 export const mesh = defineOp({
-  name: 'mesh', module: 'art', effect: 'render', summary: 'Export a 3D-mode asset as a true 3D mesh: a textured .glb under a triangle budget, its turntable and the mesh checks.',
+  name: 'mesh', module: 'art', effect: 'render', summary: 'Export a 3D-mode asset as a true 3D mesh: a textured .glb under a triangle budget (.mesh.glb; .parts.glb for parts on pivots; .kit.glb for a kit of modular pieces), its turntable and the checks.',
+  description: 'The 3D-mode scene behind a render as a textured .glb under the triangle budget (out/<id>.mesh.glb), its turntable (out/<id>-turntable.png) and the mesh checks; exit 1 on a failing check. A scene built in a ctx.lib.rigs.parts3d joint pose (a tank\'s turret and wheels, a chest\'s lid) is an articulated model: out/<id>.parts.glb with each part meshed on its own under a node per joint at its pivot, one clip per state that has one, levels of detail, and the parts checks (parts-tree, parts-bound, parts-pivot, parts-sweep, parts-budget, parts-baked-light). The runtime\'s articulatedModel loads it. A scene built with a ctx.lib.kit layout (A4d) is a kit: out/<id>.kit.glb with each piece (floor, wall, wall_2, door, …) a root node at its own origin, a door\'s leaf a hinge under it, one material for the whole kit, and the kit checks too (kit-pieces, kit-look, kit-cell, kit-seams).',
   params: {
     asset: assetParam(), version: p.str('the base version; default the latest'), cell: p.str('the cell, state/facing/frame (default the first)'), ...meshParams(),
-    scale: p.num('metres per model unit (default: as the sprite is drawn, at the direction\'s pixels per metre)'), out: p.str('the output folder (default the asset\'s out/)'), direction: directionParam(), ledger: ledgerParam(),
+    scale: p.num('metres per model unit (default: as the sprite is drawn, at the direction\'s pixels per metre)'), out: p.str('the output folder (default the asset\'s out/)'),
+    lods: p.int('articulated models: levels of detail (default 3)'), keys: p.int('articulated models: samples per clip (default 16)'), direction: directionParam(), ledger: ledgerParam(),
   },
   async run(i: Inp, ctx) {
-    const { result: _, ...r } = await meshExport(assetOf(ctx, i), { ...settings(i), version: i.version, cell: i.cell, out: i.out, scale: i.scale });
+    const { result: _, ...r } = await meshExport(assetOf(ctx, i), { ...settings(i), version: i.version, cell: i.cell, out: i.out, scale: i.scale, lods: i.lods, keys: i.keys });
     return r;
   },
   cli: {
-    usage: '       artgen mesh <asset> [--version v] [--cell s/f/n] [--budget n] [--mode auto|smooth|faceted] [--texels n] [--look pbr|baked] [--scale m] [--out dir]',
+    usage: '       artgen mesh <asset> [--version v] [--cell s/f/n] [--budget n] [--mode auto|smooth|faceted] [--texels n] [--look pbr|baked] [--scale m] [--lods n] [--keys n] [--out dir]',
     text: r => [
       `${r.asset} ${r.version} ${r.cell}: ${r.triangles} triangles (budget ${r.budget}), ${r.vertices} vertices, ${r.mode} ${r.look}, ${r.atlas.join('x')} atlas at ${r.texels} texels a unit, ${r.height} m tall`,
+      ...(r.form ? [
+        `  ${r.form}: ${r.parts!.map((q: any) => `${q.name} (${q.kind}${q.parent ? ` on ${q.parent}` : ''}, ${q.triangles})`).join(', ')}`,
+        `  levels: ${r.lods!.map((l: any, n: number) => `LOD${n} ${l.triangles}/${l.budget}`).join(', ')}`,
+      ] : []),
       ...checkLines(r.checks), `  ${r.glb}`, `  ${r.turntable}`,
     ].join('\n'),
     exit: r => (r.checks.some((c: any) => c.status === 'fail') ? 1 : 0),
