@@ -1039,3 +1039,62 @@ Where it differs from the design, or adds to it:
 
 Not done in A4c: sockets (`entrance`, `rally`, `roof`; A5, §5.5), a building door that opens (an articulated building),
 and playing the new models in an example game.
+
+## 13. Built: A5 game data in the output (2026-12-05)
+
+A5 as §5 designs it. What was built, and where:
+
+| Piece | Where |
+|---|---|
+| The fits (capsule, box, cylinder, hull, trunk), the prop's choice by volume, a kit piece's boxes, each form's collision, clip speed and events, sockets as nodes, and the sweep's comparison (`gameDrift`) | `artgen-scene/src/mesh/game.ts` |
+| `scene.socket(name, { bone, at, forward })` | `artgen-scene/src/t2/scene3d.ts` |
+| `extras.artgen.game`, clip `speed` and `events`, socket nodes, in each writer; levels of detail for static meshes (`<id>_LOD<n>` under the root) | `artgen-scene/src/mesh/gltf.ts`, `rigged.ts`, `articulated.ts` |
+| A walk's planted foot moves back at a constant speed; `FLYER_SPEED` (3 body lengths a second) | `artgen-scene/src/anim/rigs.ts` |
+| `ModelResult.info.game`, `info.clips[state].speed/events`, the `game-sockets` check, three levels for static meshes by default | `artgen-generate/src/model.ts`, `types.ts` |
+| `RecipeEntry.model.game` (with the brief's `vary.scales`), `models.json` and the `Models` lines of `assets.ts`; the bundle's schema | `artgen-cli/src/recipes.ts`, `artgen-core/src/w2/pack.ts`, `artgen-workflow/src/recipes.ts` |
+| The brief's `game` block (`collision`, `events`) and `vary.scales`, validated | `artgen-core/src/w2/briefs.ts` (`gameBriefIssues`, `varyIssues`) |
+| The sweep fails a variant whose game data strays from variant 0's | `artgen-cli/src/sweep.ts` |
+| The templates' sockets | `artgen-cli/templates/fp/character-rigged`, `creature-rigged-quadruped`, `vehicle`, `building` |
+| `staticModel(loader, url)` and `modelSocket(object, name)` | `artgen-runtime/src/adapters/three.ts` |
+| The bench post (`a5/post`, a `height` parameter from 0.8 to 1.2 that scales the whole post) | `artgen-core/bench/a5/post` |
+
+Accept (§5.8, `artgen-cli/src/gamedata.test.ts`, `artgen-scene/src/mesh/game.test.ts`,
+`artgen-runtime/src/adapters/static.test.ts`): every guard is green, with the bench hashes in `bench/models.json`
+regenerated once for the release's change of output. The bench hero's capsule radius is within 10 % of its torso
+(2.1 model units, 0.21 m) and its height is the rig's (1.8 m). Played back with the body carried at its walk `speed`
+(1.58 m/s), each planted foot stays within 2 % of the height of where it was first planted; at 1.3 times it slides. The
+attack's `hit` is within one sample of the hand's furthest reach. A sword on the `hand` socket, in a three.js node tree
+built from the file and posed at every key of every clip, stays within 1 mm of the hand bone's end. The sweep fails the
+bench post without `scales` and passes it with `scales: { height: [collision] }`. Each row of the collision table has a
+test. Static models, articulated models and kits export levels; `staticModel` switches them by distance (a runtime test,
+and the billboard-crawler example).
+
+Where it differs from the design, or adds to it:
+
+- **Sockets are `socket_<name>`, not `socket:<name>`.** three.js's `GLTFLoader` strips `:` (and `.`, `/`, `[]`) from node
+  names, so a game could not find `socket:hand` by name. `extras.artgen.game.sockets` lists the bare names.
+- **Events are measured, not named in the clip specs.** A rig clip's keys are angles, so the hit is the sample where the
+  striking end (a biped's right forearm end, a beast's or flyer's head, a serpent's first segment) reaches furthest
+  forward, which is the strike key; footfalls are where each foot comes into the 2 % band. `fire` is the last key
+  before a barrel first moves, `open` when the joint that moves most reaches 90 % of its travel. A brief's `game.events`
+  adds or moves one.
+- **The walk cycle changed so feet can be planted.** The old stride was a sine, so a planted foot moved back fastest at
+  mid-stance and no single speed kept it still. A foot now moves back at a constant speed while it is on the ground,
+  and its swing leaves and meets the ground at that speed and lifts quickly. At each quarter of the cycle the foot is
+  where the sine had it, so 4-frame walk sprites draw as before; other frame counts change slightly.
+- **An articulated model's speed** comes from its wheels (`radius × turn rate`, the median over spin joints) on its
+  `move`, `walk` or `run` clip; a model with no spin joints has none.
+- **A tree's cylinder** takes its axis and radius from the trunk's lowest quarter and runs from the ground to the tree's
+  top: the visible trunk's top depends on where the leaves hide it, which moved more than 15 % between variants. The
+  plant template's `trunk` range narrowed from 0.85–1.15 to 0.92–1.08 and `crown` from 0.85–1.15 to 0.9–1.1, so the
+  bench oak's 16 variants keep their game data.
+- **The sweep lets a collision size move two voxels** (either end may move one) whatever its share, so a thin trunk is
+  not failed by quantisation; an event is compared as a share of its clip.
+- **A kit's game data is `pieces`:** its `collision` is `none`, and `game.pieces[piece]` lists the piece's boxes about its
+  origin, a leaf's (with `part`) about its hinge node.
+- **A static model without bones puts every socket on its root,** so a vehicle with `parts: false` keeps its sockets.
+- **The bench crypt kit keeps one level.** Its floor and ceiling slabs (0.2 m) are thinner than a coarser level's grid,
+  and a level that would lose a piece is not made. A kit of walls, posts, arches and doors gets two. Flat faces (A6)
+  should let slabs coarsen.
+
+Not done in A5: the engine's content build reading `RecipeEntry.model.game` (E2), and `staticModel` in an engine.

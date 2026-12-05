@@ -24,6 +24,7 @@ import { sceneField, type SceneField } from './field.ts';
 import { ARRAY_BUFFER, binWriter, CLAMP, ELEMENT_ARRAY_BUFFER, glMeshArrays, materialOf, NEAREST, typedBytes } from './gltf.ts';
 import { quatOf, type ClipSpec } from './rigged.ts';
 import { layoutUvs, type TriMesh } from './uv.ts';
+import { socketNodeJson, type ClipGame, type GameData, type SocketNode } from './game.ts';
 
 type Box = [number, number, number, number, number, number];
 
@@ -315,6 +316,10 @@ export interface ArticulatedGlbOptions {
    * builder places it on the grid by that origin; the empty root joint is left out, and `extras.artgen.kit` lists the pieces.
    */
   kit?: KitLayout;
+  /** Game data (A5): `extras.artgen.game`, each clip's events, and the sockets as nodes under their parts. */
+  game?: GameData;
+  clipGame?: Record<string, ClipGame>;
+  sockets?: SocketNode[];
 }
 
 /** artgen's frame → glTF's, as a linear map (x, y, z → x, z, y): a mirror. */
@@ -416,6 +421,12 @@ export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): U
     return { name: c.state, samplers, channels };
   }).filter(a => a.channels.length);
 
+  // sockets (A5): empty nodes under their parts (a kit's: under its piece)
+  for (const k of o.sockets ?? []) {
+    const parent = k.parent !== null && nodeOf.has(k.parent) ? nodes[nodeOf.get(k.parent)!] : nodes[0];
+    if (!parent) continue;
+    nodes.push(socketNodeJson(k)); (parent.children ??= []).push(nodes.length - 1);
+  }
   const lod0 = m.lods[0].result, unlit = lod0.look === 'baked';
   const json = {
     asset: { version: '2.0', generator: 'artgen' }, ...(unlit && { extensionsUsed: ['KHR_materials_unlit'] }),
@@ -426,7 +437,8 @@ export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): U
       artgen: {
         form: kit ? 'kit' : 'articulated', metresPerUnit: s, look: lod0.look, mode: lod0.mode,
         ...(kit ? { kit: kitInfo(kit, s) } : { parts: P.joints.map(j => glJoint(j, s, m.origin)) }), lods: lodInfo,
-        clips: Object.fromEntries(m.clips.map(c => [c.state, { duration: c.duration, loop: c.loop, keys: c.times.length }])),
+        clips: Object.fromEntries(m.clips.map(c => [c.state, { duration: c.duration, loop: c.loop, keys: c.times.length, ...o.clipGame?.[c.state] }])),
+        ...(o.game && { game: o.game }),
       },
     },
   };

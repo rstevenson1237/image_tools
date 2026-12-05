@@ -63,9 +63,11 @@ export interface RecipeEntry {
   vary?: VariantApproval;
   model?: {
     height: number; bounds: [number, number, number, number, number, number];
-    clips: Record<string, { duration: number; loop: boolean }>; lods: number[];
+    clips: Record<string, ModelClip>; lods: number[];
     /** Articulated models: each joint, as `ModelResult.info.parts`. */
     parts?: ModelPart[];
+    /** Game data (A5): as `ModelResult.info.game`, with how it scales with an open parameter (the brief's `vary.scales`). */
+    game?: ModelGame & { scales?: Record<string, ('collision' | 'speed')[]> };
   };
   /** Kits (A4d): the dimensions and the pieces, as `ModelResult.info.kit`, so a level builder can plan a level without generating. */
   kit?: ModelKit;
@@ -127,6 +129,32 @@ export interface ModelKit {
   }[];
 }
 
+/** A clip of a model (A5 adds `speed` and `events`). */
+export interface ModelClip {
+  duration: number; loop: boolean;
+  /** Locomotion clips: the ground speed, metres a second, at which the feet do not slide at 1×. */
+  speed?: number;
+  /** Named moments (`hit`, `footL`, `fire`, `open`), seconds from the clip's start. */
+  events?: Record<string, number>;
+}
+
+/** A collision shape in metres, in glTF's frame (y up). */
+export type ModelCollision =
+  | { shape: 'capsule'; radius: number; height: number; centre: [number, number, number] }
+  | { shape: 'box'; size: [number, number, number]; centre: [number, number, number] }
+  | { shape: 'cylinder'; radius: number; height: number; centre: [number, number, number] }
+  | { shape: 'hull'; points: [number, number, number][] }
+  | { shape: 'none' };
+
+/** Game data in a model (A5). The view side may read it; the simulation reads it only through the content build. */
+export interface ModelGame {
+  collision: ModelCollision;
+  /** Each socket and the bone or part node it hangs under (null: the root); in the file, an empty node `socket_<name>`. */
+  sockets: { name: string; parent: string | null }[];
+  /** Kits: each piece's boxes about its origin (a leaf's, with `part`, about its hinge node). */
+  pieces?: Record<string, (ModelCollision & { part?: string })[]>;
+}
+
 export interface ModelResult {
   /** The bytes `artgen mesh` or `artgen rig` would write for the same request. */
   glb: Uint8Array;
@@ -138,11 +166,13 @@ export interface ModelResult {
   info: {
     metresPerUnit: number; height: number; bounds: [number, number, number, number, number, number];
     lods: { triangles: number; budget: number; distance: number }[];
-    clips: Record<string, { duration: number; loop: boolean }>;
+    clips: Record<string, ModelClip>;
     /** Articulated models: each joint, in glTF's frame (pivot and radius in metres), parents first. */
     parts?: ModelPart[];
     /** Kits: the dimensions and the pieces. */
     kit?: ModelKit;
+    /** Game data (A5): the collision shape and the sockets. */
+    game: ModelGame;
   };
   checks: Check[];
   key: string;

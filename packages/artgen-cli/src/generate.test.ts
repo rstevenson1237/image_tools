@@ -39,7 +39,9 @@ describe('generateModel gives the command line\'s bytes', () => {
       expect(g.rigged).toBe(true);
       expect(sha(g.glb), `${id}: generateModel`).toBe(hash);
       expect(sha(again.glb)).toBe(hash);
-      expect(g.info.clips).toEqual(Object.fromEntries(cli.states.map(s => [s.state, { duration: s.duration, loop: s.loop }])));
+      // A5: each clip also carries its measured speed and events, as the file does
+      expect(g.info.clips).toMatchObject(Object.fromEntries(cli.states.map(s => [s.state, { duration: s.duration, loop: s.loop }])));
+      expect(g.info.clips.walk.speed).toBe(readGlb(g.glb).json.extras.artgen.clips.walk.speed);
       expect(g.info.lods.map(l => [l.triangles, l.budget])).toEqual(cli.lods.map(l => [l.triangles, l.budget]));
       expect(g.info.lods.map(l => l.distance)).toEqual(readGlb(g.glb).json.extras.artgen.lods.map((l: { distance: number }) => l.distance));
       expect(g.key).toBe(requestKey(recipe.entry, directionHash(a.dir), 'model'));

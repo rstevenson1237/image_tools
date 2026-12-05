@@ -96,7 +96,7 @@ describe.each(['swamp-topdown', 'iso-dungeon', 'billboard-crawler'])('export --r
       const g = generateModel({ entry: e, module: await load<AssetModule>(p, e.module) }, bundle.direction), a = openAsset(join(p.art, 'assets', e.kind, e.id));
       const cli = g.rigged ? await rigExport(a, { version: e.version, out }) : await meshExport(a, { version: e.version, out });
       expect(sha(g.glb), `${e.id}: the bundle's model against artgen ${g.rigged ? 'rig' : 'mesh'}`).toBe(sha(readFileSync(cli.glb)));
-      expect(e.model).toEqual({ height: g.info.height, bounds: g.info.bounds, clips: g.info.clips, lods: g.info.lods.map(l => l.distance) });
+      expect(e.model).toEqual({ height: g.info.height, bounds: g.info.bounds, clips: g.info.clips, lods: g.info.lods.map(l => l.distance), game: g.info.game });
     }
     if (name === 'iso-dungeon') expect(Object.values(bundle.recipes).filter(x => x.can.includes('model')).map(x => x.id)).toEqual(['chest', 'barrel', 'pillar', 'brazier', 'rubble']);
     // what the example game has committed is what the export writes now
@@ -117,7 +117,7 @@ describe('billboard-crawler: models from the bundle and at build time', () => {
     const cli = await rigExport(openAsset(join(p.art, 'assets/character/warden')), { out: mkdtempSync(join(tmpdir(), 'artgen-recipes-rig-')) });
     expect(sha(g.glb)).toBe(sha(readFileSync(cli.glb)));
     expect(g.rigged).toBe(true);
-    expect(e.model).toEqual({ height: g.info.height, bounds: g.info.bounds, clips: g.info.clips, lods: g.info.lods.map(l => l.distance) });
+    expect(e.model).toEqual({ height: g.info.height, bounds: g.info.bounds, clips: g.info.clips, lods: g.info.lods.map(l => l.distance), game: g.info.game });
     expect(e.model!.clips).toEqual({ idle: { duration: 2, loop: true }, walk: { duration: 0.5, loop: true }, attack: { duration: 0.5, loop: false }, hurt: { duration: 0.25, loop: false } });
     expect(g.key).toBe(requestKey(e, bundle.directionHash, 'model'));
   }, 300_000);

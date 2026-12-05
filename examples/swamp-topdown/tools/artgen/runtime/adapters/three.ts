@@ -433,3 +433,74 @@ export async function articulatedModel(loader: { loadAsync(url: string): Promise
   const first = o.state ?? (clips.idle ? 'idle' : gltf.animations[0]?.name);
   return first ? m.play(first) : m;
 }
+
+/** What `artgen mesh` records in a static `.glb` (`extras.artgen`); `lods` only when it has more than one level (A5). */
+export interface StaticInfo {
+  budget: number; triangles: number; metresPerUnit: number;
+  lods?: { name: string; triangles: number; budget: number; texelsPerUnit: number; distance: number }[];
+  /** Game data (A5): the collision shape (metres, glTF's frame) and the sockets. The view may read it; the simulation may not. */
+  game?: { collision: { shape: string } & Record<string, unknown>; sockets: { name: string; parent: string | null }[] };
+}
+
+export interface StaticModel {
+  /** The model's root: add it to the scene, move and turn it. */
+  object: Object3D;
+  /** The levels of detail, nearest first, with the distance each starts at (metres of the model: scaling the object scales them). */
+  lods: { object: Object3D; distance: number; triangles: number }[];
+  /** The level shown now. */
+  lod: number;
+  info: StaticInfo;
+  at(x: number, y: number, z: number): StaticModel;
+  face(heading: number): StaticModel;
+  /** With a camera, show the level of detail for its distance. */
+  update(camera?: Object3D): StaticModel;
+  dispose(): void;
+}
+
+/** A socket's node in a model `artgen` wrote (A5: `socket_<name>`, under its bone or part): attach a sword or a flash to it. */
+export function modelSocket(object: Object3D, name: string): Object3D | undefined {
+  return object.getObjectByName(`socket_${name}`) ?? undefined;
+}
+
+/**
+ * A static model exported by `artgen mesh` (`<id>.mesh.glb`) loaded through three's `GLTFLoader`, passed in as for
+ * `voxelModel`. A model with levels of detail (A5: a node `<id>_LOD<n>` per level under the root) shows the level for the
+ * camera's distance on `update(camera)`, as `riggedModel` does; a one-level model is its own only level.
+ */
+export async function staticModel(loader: { loadAsync(url: string): Promise<{ scene: Object3D; userData?: Record<string, unknown> }> }, url: string): Promise<StaticModel> {
+  const gltf = await loader.loadAsync(url), scene = gltf.scene, info = (gltf.userData?.artgen ?? scene.userData?.artgen) as StaticInfo | undefined;
+  if (!info || typeof info.metresPerUnit !== 'number') throw new Error(`${url}: not a model from artgen mesh (no extras.artgen)`);
+  // the file's root node (the scene's only child), so moving it moves every level and socket
+  const root = scene.children.length === 1 ? scene.children[0] : scene;
+  const lods = (info.lods?.length ? info.lods : [{ name: '', triangles: info.triangles, distance: 0 }]).map(l => {
+    const object = l.name ? root.getObjectByName(l.name) : root;
+    if (!object) throw new Error(`${url}: level ${l.name} is missing`);
+    return { object, distance: l.distance, triangles: l.triangles };
+  }).sort((a, b) => a.distance - b.distance);
+  const m: StaticModel = {
+    object: root, lods, lod: 0, info,
+    at(x, y, z) { root.position.set(x, y, z); return m; },
+    face(heading) { root.rotation.y = heading; return m; },
+    update(camera) {
+      if (camera && lods.length > 1) {
+        camera.getWorldPosition(_cw); root.getWorldPosition(_mw); root.getWorldScale(_sw);
+        const d = _cw.distanceTo(_mw) / Math.max(1e-9, Math.abs(_sw.y));
+        let k = 0;
+        lods.forEach((l, i) => { if (d >= l.distance) k = i; });
+        if (k !== m.lod || !lods[k].object.visible) lods.forEach((l, i) => { l.object.visible = i === k; });
+        m.lod = k;
+      }
+      return m;
+    },
+    dispose() {
+      root.removeFromParent();
+      root.traverse(c => {
+        const mesh = c as Object3D & { geometry?: { dispose(): void }; material?: { dispose(): void; [k: string]: unknown } };
+        mesh.geometry?.dispose();
+        if (mesh.material) { for (const v of Object.values(mesh.material)) if (v && typeof v === 'object' && 'isTexture' in v) (v as unknown as { dispose(): void }).dispose(); mesh.material.dispose(); }
+      });
+    },
+  };
+  if (lods.length > 1) lods.forEach((l, i) => { l.object.visible = i === 0; });
+  return m;
+}

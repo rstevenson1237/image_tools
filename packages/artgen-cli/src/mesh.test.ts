@@ -28,7 +28,9 @@ describe('artgen mesh on the bench', () => {
       expect(r.checks.filter(c => c.status === 'fail'), id).toEqual([]);
       expect(r.triangles, id).toBeLessThanOrEqual(r.budget);
       const g = readGlb(new Uint8Array(readFileSync(r.glb)));
-      expect(glbTriangles(g).positions.length / 9, id).toBe(r.triangles);
+      // every level of detail is in the file (A5): LOD0 has the triangles reported
+      expect(glbTriangles(g).positions.length / 9, id).toBe((g.json.extras.artgen.lods as { triangles: number }[] | undefined)?.reduce((s, l) => s + l.triangles, 0) ?? r.triangles);
+      expect(g.json.extras.artgen.lods?.[0].triangles ?? r.triangles, id).toBe(r.triangles);
       expect(g.json.nodes[0].name).toBe(a.brief.id);
       const tt = decodePNG(new Uint8Array(readFileSync(r.turntable)));
       expect([tt.w, tt.h], id).toEqual([8 * 97 - 1, 96]);

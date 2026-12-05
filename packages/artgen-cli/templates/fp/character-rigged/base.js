@@ -36,8 +36,15 @@ function model(ctx) {
   const [hx, hy, hz] = P.along('head', 0.5), hr = rig.lengths.head / 2;
   m.add({ type: 'ellipsoid', name: 'head', cx: hx, cy: hy, cz: hz, rx: hr * 0.82, ry: hr * 0.85, rz: hr, mat: 'skin', bone: 'head', ...T });
   m.add({ type: 'slab', name: 'hair', ...box([hx, hy - 0.4, hz + hr * 0.25], hr * 1.8, hr * 1.6, hr), mat: 'hair' });
+  // sockets (A5): named points the game hangs things on, each moving with its bone; local +z points along `forward`
+  for (const [name, s] of [['hand', 'R'], ['hand-l', 'L']]) m.socket(name, { bone: `arm${s}_lo`, at: P.end(`arm${s}_lo`), forward: dir(P.start(`arm${s}_lo`), P.end(`arm${s}_lo`)) });
+  m.socket('head', { bone: 'head', at: P.end('head'), forward: dir(P.start('head'), P.end('head')) });
+  m.socket('back', { bone: 'spine', at: P.at('spine', 0.6, -2.1, 0, 0), forward: dir(P.at('spine', 0.6, 0, 0, 0), P.at('spine', 0.6, -1, 0, 0)) });
   return { m, P, hr };
 }
+
+/** The unit direction from a to b. */
+function dir(a, b) { const d = b.map((x, i) => x - a[i]), n = Math.hypot(...d) || 1; return d.map(x => x / n); }
 
 /** A slab's box centred on a point (w across, d deep, h tall, its bottom at the point's z). */
 function box([x, y, z], w, d, h) { return { x: x - w / 2, y: y - d / 2, z, w, d, h }; }

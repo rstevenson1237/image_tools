@@ -13,11 +13,20 @@ import type { Grid } from 'artgen-primitives/lib/grid.ts';
 import type { V3 } from '../t2/scene3d.ts';
 import { glbBytes } from '../voxel/gltf.ts';
 import type { MeshResult } from './build.ts';
+import { socketNodeJson, type GameData, type SocketNode } from './game.ts';
 
 export interface MeshGlbOptions {
   name?: string;
   /** Metres (glTF units) per model unit. */
   metresPerUnit: number;
+  /** Levels of detail (A5): with more than one, a node per level `<name>_LOD<n>` under the root and `extras.artgen.lods`. */
+  levels?: { result: MeshResult; budget: number }[];
+  /** Switch distances of the levels, metres (default: the model's height × 0, 4, 12, 30). */
+  distances?: number[];
+  /** Game data (A5): `extras.artgen.game`. */
+  game?: GameData;
+  /** Sockets (A5): empty nodes under the root. */
+  sockets?: SocketNode[];
 }
 
 export const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963, NEAREST = 9728, CLAMP = 33071;
@@ -59,29 +68,45 @@ export const typedBytes = (a: Float32Array | Uint32Array | Uint16Array | Uint8Ar
 
 /** `.glb` bytes for a baked mesh. */
 export function meshGlb(r: MeshResult, o: MeshGlbOptions): Uint8Array {
-  const s = o.metresPerUnit, { n, pos, nor, tan, uv, idx, min, max } = glMeshArrays(r, s, [(r.bounds[0] + r.bounds[3]) / 2, (r.bounds[1] + r.bounds[4]) / 2]);
-  const w = binWriter(), view = w.view, bytes = typedBytes;
-  const accessors = [
-    { bufferView: view(bytes(pos), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC3', min, max },
-    { bufferView: view(bytes(nor), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC3' },
-    { bufferView: view(bytes(tan), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC4' },
-    { bufferView: view(bytes(uv), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC2' },
-    { bufferView: view(bytes(idx), ELEMENT_ARRAY_BUFFER), componentType: 5125, count: idx.length, type: 'SCALAR' },
-  ];
-  // plants (A4c): the wind weight per vertex, after the others so a mesh without sway keeps its bytes
-  const sway = swayWeights(r), attributes: Record<string, number> = { POSITION: 0, NORMAL: 1, TANGENT: 2, TEXCOORD_0: 3 };
-  if (sway) { attributes._SWAY = accessors.length; accessors.push({ bufferView: view(bytes(sway), ARRAY_BUFFER), componentType: 5126, count: n, type: 'SCALAR', min: [sway.reduce((a, b) => Math.min(a, b), Infinity)], max: [sway.reduce((a, b) => Math.max(a, b), -Infinity)] } as any); }
-  const images = [r.textures.color, r.textures.normal, r.textures.orm].map(g => ({ bufferView: view(encodePNG(g)), mimeType: 'image/png' }));
-  const unlit = r.look === 'baked', name = o.name ?? 'mesh';
+  const s = o.metresPerUnit, name = o.name ?? 'mesh', levels = o.levels?.length ? o.levels : [{ result: r, budget: r.budget }], multi = levels.length > 1;
+  // every level about the first level's footprint centre, so they sit on one another
+  const origin: [number, number] = [(r.bounds[0] + r.bounds[3]) / 2, (r.bounds[1] + r.bounds[4]) / 2];
+  const w = binWriter(), view = w.view, bytes = typedBytes, accessors: any[] = [], meshes: any[] = [], materials: any[] = [], images: any[] = [], textures: any[] = [];
+  const nodes: any[] = [{ name }], height = (r.bounds[5] - Math.min(0, r.bounds[2])) * s, dists = o.distances ?? [0, 4, 12, 30].map(k => Math.round(k * height * 100) / 100);
+  const lodInfo = levels.map((l, i) => {
+    const { n, pos, nor, tan, uv, idx, min, max } = glMeshArrays(l.result, s, origin), at = accessors.length;
+    accessors.push(
+      { bufferView: view(bytes(pos), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC3', min, max },
+      { bufferView: view(bytes(nor), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC3' },
+      { bufferView: view(bytes(tan), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC4' },
+      { bufferView: view(bytes(uv), ARRAY_BUFFER), componentType: 5126, count: n, type: 'VEC2' },
+      { bufferView: view(bytes(idx), ELEMENT_ARRAY_BUFFER), componentType: 5125, count: idx.length, type: 'SCALAR' },
+    );
+    // plants (A4c): the wind weight per vertex, after the others so a mesh without sway keeps its bytes
+    const sway = swayWeights(l.result), attributes: Record<string, number> = { POSITION: at, NORMAL: at + 1, TANGENT: at + 2, TEXCOORD_0: at + 3 };
+    if (sway) { attributes._SWAY = accessors.length; accessors.push({ bufferView: view(bytes(sway), ARRAY_BUFFER), componentType: 5126, count: n, type: 'SCALAR', min: [sway.reduce((a, b) => Math.min(a, b), Infinity)], max: [sway.reduce((a, b) => Math.max(a, b), -Infinity)] }); }
+    const first = textures.length, lname = multi ? `${name}_LOD${i}` : name;
+    for (const g of [l.result.textures.color, l.result.textures.normal, l.result.textures.orm]) { images.push({ bufferView: view(encodePNG(g)), mimeType: 'image/png' }); textures.push({ sampler: 0, source: images.length - 1 }); }
+    materials.push(materialOf(lname, l.result.look, first));
+    meshes.push({ name: lname, primitives: [{ attributes, indices: at + 4, material: i }] });
+    if (multi) { nodes.push({ name: lname, mesh: i }); (nodes[0].children ??= []).push(nodes.length - 1); } else nodes[0].mesh = 0;
+    return { name: lname, triangles: idx.length / 3, budget: l.budget, texelsPerUnit: l.result.texels, distance: dists[i] ?? dists[dists.length - 1] };
+  });
+  // sockets (A5): empty nodes under the root, which they move with
+  for (const k of o.sockets ?? []) { nodes.push(socketNodeJson(k)); (nodes[0].children ??= []).push(nodes.length - 1); }
+  const unlit = r.look === 'baked';
   const json = {
     asset: { version: '2.0', generator: 'artgen' }, ...(unlit && { extensionsUsed: ['KHR_materials_unlit'] }),
-    scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name }],
-    meshes: [{ name, primitives: [{ attributes, indices: 4, material: 0 }] }],
-    materials: [materialOf(name, r.look, 0)],
+    scene: 0, scenes: [{ nodes: [0] }], nodes, meshes, materials,
     samplers: [{ magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP }],
-    textures: [0, 1, 2].map(source => ({ sampler: 0, source })), images, accessors, bufferViews: w.views,
+    textures, images, accessors, bufferViews: w.views,
     buffers: [{ byteLength: w.length }],
-    extras: { artgen: { budget: r.budget, triangles: idx.length / 3, mode: r.mode, look: r.look, texelsPerUnit: r.texels, atlas: r.atlas, metresPerUnit: s } },
+    extras: {
+      artgen: {
+        budget: levels[0].budget, triangles: lodInfo[0].triangles, mode: r.mode, look: r.look, texelsPerUnit: r.texels, atlas: r.atlas, metresPerUnit: s,
+        ...(multi && { lods: lodInfo }), ...(o.game && { game: o.game }),
+      },
+    },
   };
   return glbBytes(json, w.bin());
 }

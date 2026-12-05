@@ -19,7 +19,11 @@ const obj = (description: string, properties: Record<string, Schema>, required: 
 const map = (description: string, values: Schema): Schema => ({ type: 'object', description, additionalProperties: values });
 const hex16 = (description: string): Schema => str(description, { pattern: '^[0-9a-f]{16}$' });
 const bounds = arr('min x, y, z, then max x, y, z, in metres in glTF\'s frame (y up)', { type: 'number' }, { minItems: 6, maxItems: 6 });
-const clips = map('a clip per state of the brief: its length in seconds and whether it loops', obj('a clip', { duration: num('seconds', { minimum: 0 }), loop: { type: 'boolean', description: 'whether it loops' } }, ['duration', 'loop']));
+const clips = map('a clip per state of the brief: its length in seconds and whether it loops', obj('a clip', {
+  duration: num('seconds', { minimum: 0 }), loop: { type: 'boolean', description: 'whether it loops' },
+  speed: num('locomotion clips (A5): the ground speed, metres a second, at which the feet do not slide at 1×', { minimum: 0 }),
+  events: map('named moments (A5: hit, footL, footR, foot0…, fire, open), seconds from the clip\'s start', num('seconds', { minimum: 0 })),
+}, ['duration', 'loop']));
 
 const paramSpec: Schema = {
   description: 'a declared parameter (artgen-scene t2/params): a range, a toggle, a choice or a ramp swap',
@@ -51,6 +55,24 @@ const kit = obj('a kit\'s dimensions and pieces (A4d), so a level builder can pl
   }, ['name', 'kind', 'variant', 'origin', 'leaves'])),
 }, ['cell', 'height', 'wall', 'floor', 'pieces']);
 
+const centre = v3('the centre, metres');
+const collision: Schema = {
+  description: 'a collision shape in metres, in glTF\'s frame (A5, docs/BREADTH3D.md §5.3)',
+  anyOf: [
+    obj('an upright capsule', { shape: { const: 'capsule', description: '' }, radius: num('metres', { minimum: 0 }), height: num('metres, end to end', { minimum: 0 }), centre }, ['shape', 'radius', 'height', 'centre']),
+    obj('a box', { shape: { const: 'box', description: '' }, size: v3('metres along x, y, z'), centre }, ['shape', 'size', 'centre']),
+    obj('an upright cylinder', { shape: { const: 'cylinder', description: '' }, radius: num('metres', { minimum: 0 }), height: num('metres', { minimum: 0 }), centre }, ['shape', 'radius', 'height', 'centre']),
+    obj('a convex hull', { shape: { const: 'hull', description: '' }, points: arr('at most 32 points', v3('a point'), { maxItems: 32 }) }, ['shape', 'points']),
+    obj('no collision', { shape: { const: 'none', description: '' } }, ['shape']),
+  ],
+};
+const game = obj('game data for variant 0 (A5): what the content build may copy into content with from="art"', {
+  collision,
+  sockets: arr('named points that move with a bone or part: an empty node socket_<name> in the .glb', obj('a socket', { name: str('the socket\'s name'), parent: { anyOf: [str('the bone or part node'), { type: 'null' }], description: 'null: the root' } }, ['name', 'parent'])),
+  pieces: map('kits: each piece\'s boxes about its origin (a leaf\'s, with part, about its hinge node)', arr('the boxes', {})),
+  scales: map('the brief\'s vary.scales: what scales in proportion to an open parameter (height only, in version 1)', arr('what scales', { enum: ['collision', 'speed'] }, { uniqueItems: true })),
+}, ['collision', 'sockets']);
+
 const entry = obj('one recipe: an asset\'s module, its brief and what a game can know without generating it', {
   id: str('the brief id', { pattern: '^[a-z][a-z0-9_-]*$' }),
   kind: str('the asset kind (character, creature, prop, tile, …)'),
@@ -73,6 +95,7 @@ const entry = obj('one recipe: an asset\'s module, its brief and what a game can
     height: num('metres from the ground', { minimum: 0 }), bounds, clips,
     lods: arr('each level of detail\'s switch distance in metres (one level, at 0, for a static model)', { type: 'number', minimum: 0 }, { minItems: 1 }),
     parts: arr('an articulated model\'s joints, parents first (A4a)', part),
+    game,
   }, ['height', 'bounds', 'clips', 'lods']),
   kit,
 }, ['id', 'kind', 'brief', 'module', 'version', 'sourceHash', 'status', 'can', 'params']);

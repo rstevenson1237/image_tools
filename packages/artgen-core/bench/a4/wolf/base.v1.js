@@ -39,6 +39,9 @@ function model(ctx) {
   for (const s of [1, -1]) m.add({ type: 'capsule', name: 'ear', a: P.at('head', 0.35, 0, s * hr * 0.5, hr * 0.5), b: P.at('head', 0.25, -hr * 0.2, s * hr * 0.6, hr * 1.25), r: hr * 0.26, mat: 'cloth', bone: 'head', ...T });
   // the tail thick enough to survive the smallest level
   m.add({ type: 'capsule', name: 'tail', a: P.start('tail'), b: P.end('tail'), r: L.tail * 0.18, mat: 'cloth', bone: 'tail', ...T });
+  // sockets (A5): the head (a health bar, a bite's effect) and the back (a rider, a saddle), each moving with its bone
+  m.socket('head', { bone: 'head', at: P.at('head', 0.45, 0, 0, hr * 0.8), forward: [0, 0, 1] });
+  m.socket('back', { bone: 'spine', at: P.at('spine', 0.5, 0, 0, r), forward: [0, 0, 1] });
   return { m, P };
 }
 

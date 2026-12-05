@@ -16,6 +16,8 @@
 import { pingpong, rig, track, type Bone, type BoneDef, type P2, type Pose, type Rig } from './anim.ts';
 
 export const RIG_PLANS = ['biped', 'quadruped', 'flyer', 'serpent', 'turret'] as const;
+/** A flyer's flight speed (A5, docs/BREADTH3D.md §5.4), in body lengths a second: it has no planted feet to measure one from. */
+export const FLYER_SPEED = 3;
 export type RigPlan = (typeof RIG_PLANS)[number];
 
 /** brief.body → plan: humanoid → biped, large → quadruped (with the `large` proportions), the rest by name. */
@@ -134,11 +136,21 @@ interface Spec {
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
 const angOf = (dx: number, dy: number) => Math.atan2(dx, dy) / RAD;
 const sin = (t: number, off = 0) => Math.sin((t + off) * TAU);
-const cos = (t: number, off = 0) => Math.cos((t + off) * TAU);
 const hold = (keys: [number, number][], t: number) => track(keys, t, { ease: 'inOut' });
 
-/** A foot's place over a stride: `x` swings by `stride` about `x0`, the foot lifts while it moves forward. */
-const foot = (t: number, off: number, x0: number, ground: number, stride: number, lift: number): P2 => [x0 + stride * sin(t, off), ground - lift * Math.max(0, cos(t, off))];
+/**
+ * A foot's place over a stride: on the ground for half the cycle, moving back from `x0 + stride` to `x0 − stride` at a
+ * constant speed, so a body carried forward at that speed does not slide it (A5: the clip's measured `speed`); then
+ * swinging forward while it lifts. The swing leaves and meets the ground at the stance's speed and lifts quickly, so
+ * the foot does not slide while it is still near the ground. At each quarter of the cycle it is where a sine stride had it.
+ */
+const foot = (t: number, off: number, x0: number, ground: number, stride: number, lift: number): P2 => {
+  const p = (((t + off) % 1) + 1) % 1;
+  if (p >= 0.25 && p <= 0.75) return [x0 + stride * (1 - 4 * (p - 0.25)), ground];
+  // the swing, q from 0 (off the ground) to 1 (down again): a cubic from −stride to +stride whose ends move at the stance's speed
+  const q = ((((p - 0.75) % 1) + 1) % 1) / 0.5;
+  return [x0 + stride * (-8 * q ** 3 + 12 * q * q - 2 * q - 1), ground - lift * Math.sin(Math.PI * q) ** 0.25];
+};
 /** How far the body must drop for a leg of length `L` to reach a foot `s` px away sideways. */
 const sag = (L: number, s: number) => L - Math.sqrt(Math.max(0, L * L - s * s));
 

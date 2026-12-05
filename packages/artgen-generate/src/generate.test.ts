@@ -51,7 +51,9 @@ describe('generateModel', () => {
     expect(a.key).toBe(source.requestKey(recipe.entry, source.directionHash(dir), 'model'));
     expect(a.rigged).toBe(false);
     expect(a.checks.filter(c => c.status === 'fail')).toEqual([]);
-    expect(a.info.lods).toHaveLength(1);
+    // A5: a static model has three levels of detail by default
+    expect(a.info.lods).toHaveLength(3);
+    expect(a.info.game.collision.shape).not.toBe('none');
     expect(a.info.bounds[1]).toBeCloseTo(0, 2);
     expect(a.info.height).toBeCloseTo(a.info.bounds[4], 2);
     expect(Object.keys(a.ms)).toEqual(['scene', 'build', 'encode']);
