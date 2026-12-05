@@ -244,8 +244,14 @@ export function planPasses(input: PlanInput): PassState {
     return state({ action: 'ready', final: approved, best: best.version, issues: a.gate === false ? a.failing ?? ['gate failed'] : [], why: 'approved by the user; nothing newer since' });
   }
 
-  // the base to finish: the latest user iteration (the user asked for it), else the best-scoring base (R12)
-  const userBases = bases.filter(isUserBase), target = userBases.length ? { version: userBases[userBases.length - 1].name, score: scores.get(userBases[userBases.length - 1].name)!.score } : best;
+  // the base to finish: the latest user iteration (the user asked for it), else the best-scoring base (R12). A user iteration
+  // is the base the user's feedback opened and every base written after it while working on it (a silhouette redrawn after
+  // a shape reject, a decoration pass): its newest base whose shape the user has not rejected. So a rejected outline is
+  // never the target, and a pass that moved the shape key is gated on its own version.
+  const userBases = bases.filter(isUserBase), lastUserBase = userBases[userBases.length - 1];
+  const iteration = lastUserBase ? bases.filter(b => b.n >= lastUserBase.n) : [], kept = iteration.filter(b => !shapeRejected(b.name));
+  const head = kept[kept.length - 1] ?? lastUserBase;
+  const target = head ? { version: head.name, score: scores.get(head.name)!.score } : best;
   if (gates.includes('shape')) { const g = shapeGate(target.version, nextBase, pid(nextBase)); if (g) return state(g); }
   const mode = !finishPass ? 'never' : input.finish ?? 'always', bar = input.approveMin ?? input.blind?.minScore ?? 6.5;
   // a finish whose base is unknown counts as finishing the target (older callers pass no bindings)
@@ -260,7 +266,11 @@ export function planPasses(input: PlanInput): PassState {
   // the final: the best scored version, not the newest. After a user iteration only what the user asked for counts.
   const lastUser = [...(userFb ?? [])].reverse().find(f => vs.some(v => v.name === f.opens))?.opens;
   let cands: string[];
-  if (lastUser && parseVersion(lastUser)!.kind === 'base') cands = [lastUser, ...finishes.filter(f => input.finishBase?.[f.name] === lastUser).map(f => f.name)];
+  if (lastUser && parseVersion(lastUser)!.kind === 'base') {
+    // the user's base and the bases written after it (the iteration), and the finishes of any of them
+    const line = new Set(bases.filter(b => b.n >= parseVersion(lastUser)!.n).map(b => b.name));
+    cands = [...line, ...finishes.filter(f => line.has(input.finishBase?.[f.name] ?? '')).map(f => f.name)];
+  }
   else if (lastUser) cands = finishes.filter(f => f.n >= parseVersion(lastUser)!.n && input.finishBase?.[f.name] === input.finishBase?.[lastUser]).map(f => f.name);
   else cands = [...bases, ...finishes].map(v => v.name);
   if (cands.some(v => !shapeRejected(v))) cands = cands.filter(v => !shapeRejected(v));

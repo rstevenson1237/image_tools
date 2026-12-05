@@ -304,7 +304,14 @@ and transcript must still hold):
      `stage approve <id> shape` or `stage reject <id> shape --note …`"), adding "the silhouette changed since the
      approved one (base.vK)" when an older approve exists.
    A missing key counts as unknown (the gate is not passed).
+   After a user iteration, the target base is the newest base of that iteration whose shape the user has not rejected:
+   the base the user's feedback opened and every base written after it (a silhouette redrawn after a reject, a
+   decoration pass). So a rejected outline is never the target or the final, and a pass that moved the shape key is
+   gated on its own version (#68).
 4. Everything else as today.
+
+`feedback --force` passes the user iteration budget, and also takes the user's feedback on an asset that is not finished
+yet (one held at a gate).
 
 So with a shape gate, v1 is a shape draft: the skill tells the maker to draw silhouette and form only (flat materials,
 no `proc` layers, no finish) and the user sees the shape sheet before decoration starts. When the shape is approved,

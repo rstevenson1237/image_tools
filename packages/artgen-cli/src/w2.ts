@@ -417,13 +417,15 @@ export function rosterRecord(p: Project, file: string, reviewer = 'self'): { iss
  * Feedback on a finished asset. The user's (`by: user`, default) starts a U-stage iteration (`base` = form/colour,
  * `finish` = pixels). The agent's (`by: agent`, `source: roster` — acting on a roster note) opens an extra autonomous
  * revision recorded as the agent's, within `review.rosterRevisions` per asset; the user's iteration budget is untouched.
+ * `force` passes the iteration budget, and gives feedback on an asset not finished yet (one held at a gate).
  */
 export async function feedback(p: Project, id: string, o: { route: 'base' | 'finish'; note: string; region?: number[]; cell?: string; force?: boolean; by?: 'user' | 'agent'; source?: string; via?: string }): Promise<{ opens: string; next: NextStep; iterations: number }> {
   const b = readBriefs(p).find(x => x.id === id);
   if (!b) throw new Error(`no brief ${id}`);
   requireLocked(p);
   const row = await assetRow(p, b), agent = o.by === 'agent';
-  if (!['final', 'approved', 'exported', 'stale'].includes(row.status)) throw new Error(`${id} is ${row.status}: feedback applies to finished assets (wait for final)`);
+  // --force also lets the user's word in while the asset is held (at a stage gate the pass machine cannot get past)
+  if (!['final', 'approved', 'exported', 'stale'].includes(row.status) && !o.force) throw new Error(`${id} is ${row.status}: feedback applies to finished assets (wait for final, or pass --force to give it now)`);
   const a = openAsset(assetPathOf(p, b)), mine = feedbackOf(a).filter(f => (f.by === 'agent') === agent), iterations = mine.length + 1;
   const max = agent ? projectConfig(p).review.rosterRevisions : a.budget?.maxUserIterations ?? 3;
   if (iterations > max && !o.force) throw new Error(agent

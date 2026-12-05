@@ -120,6 +120,8 @@ export interface DungeonRender {
   pageScale: number | null;
   /** Labels that found no free spot on the page (only with a page scale). */
   unplaced: dungeon.UnplacedLabel[];
+  /** What the render did differently from what the file asks (a furniture band moved to fit the page). */
+  warnings: string[];
 }
 
 /** The map an `underlay` names: its path is from the dungeon file's folder. Null when the file has no underlay. */
@@ -134,7 +136,8 @@ export function readUnderlay(p: Project | null, ref: DungeonRef, m: DungeonSpec)
 /** Render a dungeon to SVG and/or PNG (black and white). */
 export async function renderDungeonFiles(p: Project | null, ref: DungeonRef, o: { formats?: ('svg' | 'png')[]; ppu?: number; crop?: Crop; fit?: Fit; pageScale?: number; rooms?: string[]; margin?: number; layers?: Partial<Record<dungeon.DungeonLayer, boolean>>; out?: string } = {}): Promise<DungeonRender> {
   // a project dungeon renders to its out/ folder as <id>.…; a file renders beside itself as <file name>.…
-  const m = readDungeon(p, ref), layout = dungeon.layoutDungeon(m), id = typeof ref === 'string' ? ref : fileStem(ref.file);
+  let m = readDungeon(p, ref);
+  const layout = dungeon.layoutDungeon(m), warnings: string[] = [], id = typeof ref === 'string' ? ref : fileStem(ref.file);
   const out = o.out ?? (typeof ref === 'string' ? join(dungeonsDir(p!), id, 'out') : dirname(dungeonFile(p, ref)));
   const formats = o.formats ?? ['svg', 'png'], files: string[] = [];
   if (o.fit && o.ppu !== undefined) throw new Error('--fit and --ppu both set the scale: use one');
@@ -144,14 +147,39 @@ export async function renderDungeonFiles(p: Project | null, ref: DungeonRef, o: 
   const crop = clampCrop(window ?? [0, 0, m.cols, m.rows], m.cols, m.rows), unit = o.fit?.unit ?? 'px';
   const pageScale = o.pageScale ?? (o.fit ? PX_PER_MM : undefined), underlay = readUnderlay(p, ref, m);
   const view = { layers: o.layers, layout, ...(window && { crop }), pageScale };
-  // a furniture band takes room from the page a render is fitted to: the largest scale whose render (map and band)
-  // still fits, found by halving (the render grows with the scale)
+  // a furniture band takes room from the page a render is fitted to: the largest scale whose render (map and band) still
+  // fits. The band is sized on the page, not with the map, and grows as the map shrinks (a legend takes more columns, an item
+  // wraps to a new column), so the scale is stepped down until it fits, then the step is halved toward the next one up
   let ppu = o.fit ? fitPpu(crop[2], crop[3], o.fit) : o.ppu ?? 40;
-  const fits = (k: number) => { const r = dungeon.dungeonRenderSize(m, { ...view, ppu: k }), f = o.fit!.unit === 'mm' ? PX_PER_MM : 1; return r.width <= o.fit!.w * f + 1e-6 && r.height <= o.fit!.h * f + 1e-6; };
-  if (o.fit && !fits(ppu)) {
-    let lo = 0, hi = ppu;
-    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
-    ppu = lo;
+  if (o.fit) {
+    const fit = o.fit, f = fit.unit === 'mm' ? PX_PER_MM : 1, start = ppu;
+    /** The largest scale at which `spec` (map and band) fits the box; null when none does. */
+    const scaleFor = (spec: DungeonSpec): number | null => {
+      const fits = (k: number) => { const r = dungeon.dungeonRenderSize(spec, { ...view, ppu: k }); return r.width <= fit.w * f + 1e-6 && r.height <= fit.h * f + 1e-6; };
+      if (fits(start)) return start;
+      const step = 0.97, least = 0.5;
+      let k = start;
+      while (k >= least && !fits(k)) k *= step;
+      if (k < least) return null;
+      let lo = k, hi = k / step;
+      for (let i = 0; i < 20; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+      return lo;
+    };
+    const side = m.furniture?.side ?? 'bottom', band = () => dungeon.dungeonRenderSize(m, { ...view, ppu: start }).band;
+    let k = scaleFor(m);
+    // no scale fits the band where the file puts it: the band moves to the map's other side if it fits there (said in warnings)
+    if (k === null && m.furniture && m.furniture.place !== 'over') {
+      const other = side === 'right' ? 'bottom' : 'right', moved: DungeonSpec = { ...m, furniture: { ...m.furniture, side: other } }, k2 = scaleFor(moved);
+      if (k2 !== null) {
+        warnings.push(`--fit ${fit.w}x${fit.h}${fit.unit}: the furniture band does not fit ${side === 'right' ? 'right of' : 'below'} the map at any scale, so it is drawn ${other === 'right' ? 'right of' : 'below'} it (set furniture.side to ${other} to keep it there)`);
+        m = moved; k = k2;
+      }
+    }
+    if (k === null) {
+      const b = band();
+      throw new Error(`--fit ${fit.w}x${fit.h}${fit.unit}: no scale fits the map and its furniture band (${Math.round(side === 'right' ? b.right : b.bottom)} px ${side === 'right' ? 'right of' : 'below'} the map, sized on the page), on either side: fit a larger box, or leave the legend off (--layers legend=off)`);
+    }
+    ppu = k;
   }
   const px = dungeon.dungeonRenderSize(m, { ...view, ppu }), size: [number, number] = [Math.round(px.width), Math.round(px.height)];
   if (formats.includes('png')) await initNodeMapSvg();
@@ -161,8 +189,8 @@ export async function renderDungeonFiles(p: Project | null, ref: DungeonRef, o: 
   if (formats.includes('png')) { writeFileSync(`${base}.png`, encodePNG(rasterizeSvg(svg, size[0], size[1]))); files.push(`${base}.png`); }
   return { files: files.map(f => relative(process.cwd(), f)), rooms: m.rooms.length, corridors: m.corridors.length, doors: layout.doors.length, size, crop, ppu, svg: svgSize([0, 0, px.width, px.height], 1, unit), pageScale: pageScale ?? null, unplaced: [
     ...dungeon.roomLabelLayout(m, layout, { ppu, pageScale }).filter(r => !r.placed).map(r => ({ room: m.rooms[r.room].id, text: m.rooms[r.room].label ?? String(layout.rooms[r.room].number ?? '') })),
-    ...dungeon.dungeonLabelLayout(dungeon.withMarks(m, layout).spec, ppu, pageScale, layout).unplaced,
-  ] };
+    ...dungeon.dungeonLabelLayout(dungeon.withMarks(m, layout, dungeon.markScale(ppu, pageScale)).spec, ppu, pageScale, layout).unplaced,
+  ], warnings };
 }
 
 /** Moved to `artgen-mapgen` with the dungeon edits (`dungeon/edit.ts`); re-exported for the MCP server and the tests that import them from here. */

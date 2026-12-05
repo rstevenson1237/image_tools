@@ -38,11 +38,12 @@ export const WATER_WIDTH_FT: Record<WaterKind, number> = { river: 40, stream: 8,
 
 /**
  * Walls: a `curtain` (a castle's thick wall walk, crenellated), `stone` (a town wall), `palisade` (stakes), `fence`
- * (posts and rails), `hedge`, `drystone` (a field wall) and `ruined` (broken stone with gaps).
+ * (posts and rails), `hedge`, `drystone` (a field wall), `ruined` (broken stone with gaps) and `cavern` (the rough rock edge
+ * of an underground settlement's cavern: closed, everything beyond it is drawn as solid rock).
  */
-export const WALL_KINDS = ['curtain', 'stone', 'palisade', 'fence', 'hedge', 'drystone', 'ruined'] as const;
+export const WALL_KINDS = ['curtain', 'stone', 'palisade', 'fence', 'hedge', 'drystone', 'ruined', 'cavern'] as const;
 export type WallKind = (typeof WALL_KINDS)[number];
-export const WALL_THICK_FT: Record<WallKind, number> = { curtain: 10, stone: 6, palisade: 2, fence: 1, hedge: 4, drystone: 2, ruined: 6 };
+export const WALL_THICK_FT: Record<WallKind, number> = { curtain: 10, stone: 6, palisade: 2, fence: 1, hedge: 4, drystone: 2, ruined: 6, cavern: 8 };
 
 export const TOWER_SHAPES = ['round', 'square'] as const;
 /** A `gatehouse` (a block over the wall with a passage, portcullis and twin towers), a `gate` (doors in the wall), a `postern` (a narrow door) or an `opening` (a gap). */
