@@ -8,8 +8,8 @@ export const params = {
   trim: { type: 'swap', options: ['metal', 'accent'], default: 'metal' },
 };
 
-export function render(ctx) {
-  const [w, h] = ctx.size, P = ctx.params, open = ctx.state === 'open', m = ctx.lib.t2.scene3d();
+function model(ctx) {
+  const [w] = ctx.size, P = ctx.params, open = ctx.state === 'open', m = ctx.lib.t2.scene3d();
   const W = Math.max(4, Math.round(w / 5)), D = Math.max(3, Math.round(W * 0.6)), H = Math.max(2, Math.round(W * 0.45));
   m.add({ type: 'box', name: 'body', x: 0, y: 0, z: 0, w: W, d: D, h: H, mat: P.body });
   if (open) {
@@ -18,6 +18,16 @@ export function render(ctx) {
   } else m.add({ type: 'box', name: 'lid', x: 0, y: 0, z: H, w: W, d: D, h: 1, mat: P.body });
   for (const x of [1, W - 2]) m.add({ type: 'slab', name: 'strap', x, y: open ? -1 : 0, z: 0, w: 1, d: open ? D + 1 : D, h: open ? H + D : H + 1, mat: P.trim });
   m.add({ type: 'slab', name: 'lock', x: W >> 1, y: D - 1, z: H - 1, w: 1, d: 1, h: 1, mat: P.trim === 'accent' ? 'metal' : 'accent' });
+  return { m, W, D };
+}
+
+/** The 3D-mode scene alone: `artgen mesh` and the generation library build the model from it without drawing the sprite. */
+export function scene(ctx) {
+  return model(ctx).m;
+}
+
+export function render(ctx) {
+  const [w, h] = ctx.size, { m, W, D } = model(ctx);
   // screen origin: centre the model's footprint, bottom with room for the ground shadow
   return m.render(w, h, { ox: Math.round(w / 2 - (W - D)), oy: Math.round(h - 4 - (W + D)) });
 }

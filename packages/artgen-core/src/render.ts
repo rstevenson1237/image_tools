@@ -85,6 +85,11 @@ export interface AssetModule {
   params?: Record<string, unknown>;
   render(ctx: RenderContext): Grid;
   anchors?(ctx: RenderContext): Anchors;
+  /**
+   * The cell's 3D-mode scene without drawing it (A6): what `render` builds before it draws. A model is generated from
+   * it when present and the scene has a real size (`scene3d({ unit })`), so the sprite is not drawn only to be thrown away.
+   */
+  scene?(ctx: RenderContext): unknown;
 }
 
 export interface RenderContext {
@@ -324,6 +329,11 @@ export interface RenderOptions {
    * a model is built from (docs/GENERATE.md §4.6). Each cell is drawn exactly as in a full render.
    */
   cells?: string[];
+  /**
+   * Call the module's `scene` in place of `render` where it has one and the scene has a real size (`unit`; A6): `onScene`
+   * gets the scene, and the cell's grid is blank. A scene without `unit` is drawn as usual, since its size comes from the drawing.
+   */
+  sceneOnly?: boolean;
 }
 
 export interface RenderResult {
@@ -340,7 +350,7 @@ export interface RenderResult {
 }
 
 /** Render one asset over every state × facing × frame of its brief. West-side facings mirror east ones (2D). */
-export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only }: RenderOptions): RenderResult {
+export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only, sceneOnly }: RenderOptions): RenderResult {
   const dc = dirContext(dir), size = resolveSize(dir, brief.size, brief.kind);
   const states = brief.states?.length ? brief.states : ['idle'];
   const facings = FACINGS[brief.directions ?? 1];
@@ -372,6 +382,12 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
       palette: names => (names ? palette.restrict(dc.pal, names, [dc.outline]) : kindPalette(dir, brief.kind)),
       stage: stage ?? (() => {}),
     };
+    // a scene with a real size (`unit`) needs no drawing; one without takes its metres per unit from the sprite's scale
+    if (sceneOnly && mod.scene) {
+      const sc = mod.scene(ctx) as { unit?: number } | undefined;
+      if (sc?.unit) { onScene?.(key, sc); return { state, facing, frame, grid: new Grid(size[0], size[1]), mirrored: false }; }
+      scenes.length = 0;
+    }
     const grid = mod.render(ctx);
     const anchors = mod.anchors?.(ctx);
     for (const sc of scenes) { for (const m of sc.lint()) lint.add(m); onScene?.(key, sc); }

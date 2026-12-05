@@ -9,17 +9,16 @@
  *            same skeleton; the game picks one by distance (`extras.artgen.lods`)
  *   frame    glTF's: metres, y up, the model facing +z, the rig's origin (between the feet) at the origin
  */
-import { encodePNG } from 'artgen-primitives/lib/png.ts';
 import { Grid } from 'artgen-primitives/lib/grid.ts';
 import type { BodyRig3D, Pose3D } from '../anim/rig3d.ts';
 import type { Scene3D, V3 } from '../t2/scene3d.ts';
-import { glbBytes } from '../voxel/gltf.ts';
 import { buildMesh, type MeshOptions, type MeshResult } from './build.ts';
 import { meshChecks, type MeshCheck } from './checks.ts';
 import { sceneField } from './field.ts';
-import { ARRAY_BUFFER, binWriter, CLAMP, ELEMENT_ARRAY_BUFFER, glMeshArrays, materialOf, NEAREST, typedBytes } from './gltf.ts';
+import { ARRAY_BUFFER, binWriter, CLAMP, ELEMENT_ARRAY_BUFFER, glbOf, glMeshArrays, materialOf, NEAREST, typedBytes, type GlbDoc } from './gltf.ts';
 import { socketNodeJson, type ClipGame, type GameData, type SocketNode } from './game.ts';
-import { jointPoses, skeletonOf, skinPose, skinWeights, type JointPose, type Skeleton, type Skin, type SkinOptions } from './skin.ts';
+import { timed } from './timing.ts';
+import { jointPoses, skeletonOf, skinPose, skinPositions, skinWeights, type JointPose, type Skeleton, type Skin, type SkinOptions } from './skin.ts';
 import { orbitCamera, rasterMesh, viewOfMesh, type ViewMesh } from './view.ts';
 
 export interface ClipSpec {
@@ -67,11 +66,11 @@ export function buildRigged(scene: Scene3D, o: RiggedOptions): RiggedModel {
   for (let i = 0; i < Math.max(1, Math.min(4, o.lods ?? 3)); i++) {
     const b = Math.max(MIN_LOD, Math.floor(budget / 4 ** i));
     if (i && b >= lods[i - 1].budget) break;
-    const result = buildMesh(scene, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i) });
-    lods.push({ result, skin: skinWeights(result.mesh, field, skeleton, o), budget: b });
+    const result = buildMesh(scene, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i), field, from: lods[i - 1]?.result });
+    lods.push({ result, skin: timed('skin', () => skinWeights(result.mesh, field, skeleton, o)), budget: b });
   }
   const keys = Math.max(2, o.keys ?? 16);
-  const clips = o.clips.map(c => {
+  const clips = timed('clips', () => o.clips.map(c => {
     const times: number[] = [], poses: RiggedClip['poses'] = [];
     for (let j = 0; j < keys; j++) {
       const u = j / (keys - 1);
@@ -79,7 +78,7 @@ export function buildRigged(scene: Scene3D, o: RiggedOptions): RiggedModel {
       poses.push(pose.rig.pose(c.state, c.loop && j === keys - 1 ? 0 : u).bones);
     }
     return { ...c, times, poses };
-  });
+  }));
   // the parts the voxels show on the surface (a part hidden inside another, a neck under a head, is not expected in the mesh)
   const vs = scene.voxelSet(), filled = new Set(vs.cells.map(c => c.v.join(','))), shown = new Set<string>();
   for (const c of vs.cells) { const [x, y, z] = c.v; if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, d]) => !filled.has(`${x + a},${y + b},${z + d}`))) shown.add(vs.parts[c.part]); }
@@ -124,19 +123,27 @@ export function riggedChecks(m: RiggedModel, o: RiggedCheckOptions): MeshCheck[]
   out.push({ id: 'clip-lengths', status: worst > 0.01 ? 'flag' : 'pass', detail: worst > 0.01 ? `${where}: ${(worst * 100).toFixed(1)} % off its bind length` : `${m.skeleton.bones.length} bones keep their lengths through ${m.clips.length} clips` });
   // how far a mesh edge stretches in the worst clip pose
   const limit = o.stretch ?? 2.5, I = lod0.result.mesh.indices, P = lod0.result.mesh.positions;
-  const edge = (a: number, b: number, X: Float32Array) => Math.hypot(X[a * 3] - X[b * 3], X[a * 3 + 1] - X[b * 3 + 1], X[a * 3 + 2] - X[b * 3 + 2]);
+  const edge = (a: number, b: number, X: Float32Array) => { const dx = X[a * 3] - X[b * 3], dy = X[a * 3 + 1] - X[b * 3 + 1], dz = X[a * 3 + 2] - X[b * 3 + 2]; return Math.sqrt(dx * dx + dy * dy + dz * dz); };
   // edges much shorter than the usual one (slivers of the contour) would read as huge ratios for a tiny move: they are left out
   const lens: number[] = [];
   for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) lens.push(edge(I[t + e], I[t + ((e + 1) % 3)], P));
   const floor = 0.5 * (lens.sort((x, y) => x - y)[lens.length >> 1] ?? 0);
+  // each edge once (its first triangle), skipping the slivers
+  const ea: number[] = [], eb: number[] = [], el: number[] = [], et: number[] = [], seen = new Set<number>(), nv = P.length / 3;
+  for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = I[t + e], b = I[t + ((e + 1) % 3)], k = a < b ? a * nv + b : b * nv + a, l0 = edge(a, b, P);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (l0 < Math.max(1e-6, floor)) continue;
+    ea.push(a); eb.push(b); el.push(l0); et.push(t / 3);
+  }
   let most = 1, at = '';
+  const q = new Float32Array(P.length);
   for (const c of m.clips) for (let j = 0; j < c.poses.length; j++) {
-    const q = skinPose(lod0.result.mesh, lod0.skin, jointPoses(m.skeleton, c.poses[j])).positions;
-    for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) {
-      const a = I[t + e], b = I[t + ((e + 1) % 3)], l0 = edge(a, b, P);
-      if (l0 < Math.max(1e-6, floor)) continue;
-      const r = edge(a, b, q) / l0;
-      if (r > most) { most = r; at = `${c.state} key ${j}, ${lod0.result.mesh.parts[lod0.result.mesh.part[t / 3]]}`; }
+    skinPositions(P, lod0.skin, jointPoses(m.skeleton, c.poses[j]), q);
+    for (let i = 0; i < ea.length; i++) {
+      const r = edge(ea[i], eb[i], q) / el[i];
+      if (r > most) { most = r; at = `${c.state} key ${j}, ${lod0.result.mesh.parts[lod0.result.mesh.part[et[i]]]}`; }
     }
   }
   out.push({ id: 'skin-stretch', status: most > limit ? 'flag' : 'pass', detail: `an edge stretches at most ${most.toFixed(2)}×${at ? ` (${at})` : ''}${most > limit ? `, over ${limit}×: blend the joint wider or split the part at it` : ''}` });
@@ -195,6 +202,11 @@ function localTrs(sk: Skeleton, J: JointPose[]): { r: [number, number, number, n
 
 /** `.glb` bytes for a rigged model: one skin, a node per bone, the levels as skinned meshes, a clip per state. */
 export function riggedGlb(m: RiggedModel, o: RiggedGlbOptions): Uint8Array {
+  return glbOf(riggedDoc(m, o));
+}
+
+/** `riggedGlb`'s file, not yet written. */
+export function riggedDoc(m: RiggedModel, o: RiggedGlbOptions): GlbDoc {
   const s = o.metresPerUnit, name = o.name ?? 'rigged', sk = m.skeleton, nb = sk.bones.length;
   // glTF frame about the rig's origin: artgen x / y / z → x / z / y, metres
   const G = (p: V3): V3 => [p[0] * s, p[2] * s, p[1] * s];
@@ -225,7 +237,7 @@ export function riggedGlb(m: RiggedModel, o: RiggedGlbOptions): Uint8Array {
     };
     const indices = acc({ bufferView: w.view(typedBytes(g.idx), ELEMENT_ARRAY_BUFFER), componentType: 5125, count: g.idx.length, type: 'SCALAR' });
     const first = textures.length;
-    for (const img of [r.textures.color, r.textures.normal, r.textures.orm]) { images.push({ bufferView: w.view(encodePNG(img)), mimeType: 'image/png' }); textures.push({ sampler: 0, source: images.length - 1 }); }
+    for (const img of [r.textures.color, r.textures.normal, r.textures.orm]) { images.push({ bufferView: w.image(img), mimeType: 'image/png' }); textures.push({ sampler: 0, source: images.length - 1 }); }
     materials.push(materialOf(`${name}_LOD${i}`, r.look, first));
     meshes.push({ name: `${name}_LOD${i}`, primitives: [{ attributes, indices, material: i }] });
     nodes.push({ name: `${name}_LOD${i}`, mesh: i, skin: 0 });
@@ -264,7 +276,7 @@ export function riggedGlb(m: RiggedModel, o: RiggedGlbOptions): Uint8Array {
     asset: { version: '2.0', generator: 'artgen' }, ...(unlit && { extensionsUsed: ['KHR_materials_unlit'] }),
     scene: 0, scenes: [{ nodes: [0] }], nodes, skins, meshes, materials, animations,
     samplers: [{ magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP }], textures, images, accessors, bufferViews: w.views,
-    buffers: [{ byteLength: w.length }],
+    buffers: [{ byteLength: 0 }],
     extras: {
       artgen: {
         rig: { plan: m.rig.plan, set: m.rig.set, height: m.rig.height, bones: sk.bones }, metresPerUnit: s, look: m.lods[0].result.look, mode: m.lods[0].result.mode,
@@ -273,7 +285,7 @@ export function riggedGlb(m: RiggedModel, o: RiggedGlbOptions): Uint8Array {
       },
     },
   };
-  return glbBytes(json, w.bin());
+  return { json, parts: w.parts };
 }
 
 // ---- preview

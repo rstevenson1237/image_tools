@@ -460,7 +460,7 @@ from `artgen-mapgen`. The artgen part of E7 needs A1 and A2. `vary=#true` needs 
 | Point | Where it is decided |
 |---|---|
 | Sprite generation cost at load time is unknown | A1 accept step 6 measures it |
-| The model path draws a sprite it throws away | Later: an optional `scene(ctx)` export on a recipe, so the library can skip the drawing. Recipes without it keep working |
+| The model path draws a sprite it throws away | Settled in A6: an optional `scene(ctx)` export on a recipe, used when its scene has a real size (`BREADTH3D.md` §14). Recipes without it keep working |
 | Why the rigged model differs between Node and Chromium, and whether it can be made identical | A1 accept step 5 records it. Making it identical is optional, and would mean replacing the engine's trigonometry in the rig code |
 | How big a sweep can be before it needs sampling | A3 build: generate all up to 256, sample above |
 | Recipes are code, so a mod that ships a recipe runs code | Out of scope. Version 1 loads only the game's own bundle |

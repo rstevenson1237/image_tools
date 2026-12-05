@@ -759,14 +759,14 @@ generates at build time through the command line, as the plan already allows.
 The targets are for a headless Chromium worker on the build machine, as in the A1–A3 test. They are a first guess
 and the benchmark in step 1 may move them, with the reason recorded in this note.
 
-| Asset | Today | Target |
-|---|---|---|
-| Warden, generate to arrays | 550 ms | 250 ms |
-| Warden, main-thread work to display | 43 ms parse | 10 ms to build geometry and upload textures |
-| Prop | 37–62 ms | 20 ms |
-| Crate triangles | 1,404 | under 50 |
-| Tank (articulated, 3 levels) | not measured | 300 ms |
-| Kit (10 pieces, 3 levels) | not measured | 600 ms |
+| Asset | Today | Target | Built (§14) |
+|---|---|---|---|
+| Warden, generate to arrays | 550 ms | 250 ms | 117 ms |
+| Warden, main-thread work to display | 43 ms parse | 10 ms to build geometry and upload textures | 1 ms |
+| Prop | 37–62 ms | 20 ms | 22 ms (missed, §14) |
+| Crate triangles | 1,404 | under 50 | 12 |
+| Tank (articulated, 3 levels) | not measured | 300 ms | 108 ms |
+| Kit (10 pieces, 3 levels) | not measured | 600 ms | 449 ms |
 
 **Accept for A6.**
 
@@ -1098,3 +1098,68 @@ Where it differs from the design, or adds to it:
   should let slabs coarsen.
 
 Not done in A5: the engine's content build reading `RecipeEntry.model.game` (E2), and `staticModel` in an engine.
+
+## 14. Built: A6 speed (2026-12-05)
+
+A6 as §6 designs it. What was built, and where:
+
+| Piece | Where |
+|---|---|
+| `npm run bench:generate`, in Node and in a Chromium module worker; `docs/metrics/generate.json` (with the same set before A6 under `before`) | `scripts/artgen-generate-bench.mjs` |
+| Step timings (`field`, `contour`, `decimate`, `uv`, `bake`, `skin`, `clips`) in `ModelResult.ms` | `artgen-scene/src/mesh/timing.ts`, `artgen-generate/src/model.ts` |
+| Decimation of flat faces: planar regions, ear clipping, straight seam vertices removed by both regions | `artgen-scene/src/mesh/decimate.ts`, called from `build.ts` and `articulated.ts` |
+| Solids bucketed in a 24³ grid; a cheap `sign` for the sampler | `artgen-scene/src/mesh/field.ts` |
+| Levels from the finer level's samples, stepping the grid down when over budget | `artgen-scene/src/mesh/contour.ts` (`ContourOptions.from`), `build.ts`, `rigged.ts`, `articulated.ts` |
+| `scene(ctx)` on a recipe; every 3D template and bench recipe has one | `artgen-core/src/render.ts` (`sceneOnly`), `artgen-core/src/model.ts`, `artgen-cli/templates` |
+| `generateModelArrays`, `glbToArrays`, `arraysToGlb`, `transferList` | `artgen-scene/src/mesh/arrays.ts`, `gltf.ts` (`GlbDoc`, `glbOf`), `artgen-generate/src/model.ts` |
+
+Measured in a headless Chromium worker (medians of five runs; `docs/metrics/generate.json`), generating to arrays:
+
+| Asset | Before A6 (to `.glb`) | Built (to arrays) | Target |
+|---|---|---|---|
+| Warden | 605 ms | 117 ms; display from arrays 1 ms (parse of the `.glb` 15 ms) | 250 ms; 10 ms |
+| Rigged hero | 530 ms | 102 ms | |
+| Prop (isochest) | 68 ms | 22 ms | 20 ms |
+| Tank | 252 ms | 108 ms | 300 ms |
+| Tree (oak) | 290 ms | 103 ms | |
+| Kit (14 pieces) | 2,555 ms | 449 ms | 600 ms |
+| Crate | 1,452 triangles | 12 triangles | under 50 |
+
+Accept (§6.7; `artgen-scene/src/mesh/speed.test.ts`, `artgen-cli/src/speed.test.ts`, `npm run accept:generate` step 6):
+every guard is green, with the bench hashes in `bench/models.json` regenerated once. Every 3D bench asset (18) passes
+its mesh checks after decimation, `mesh-closed` included, has every level under its budget, and gives
+`arraysToGlb(generateModelArrays(r))` equal to `generateModel(r).glb` byte for byte and `glbToArrays(glb)` equal to the
+arrays. A decimated building's and crate's turntables (8 views) have no pixel more than one ramp step from the
+undecimated ones'. The bucketed field gives the same distance, sign and paint as every solid. In Chromium the warden
+built from transferred arrays with three.js, with no `GLTFLoader`, draws the same picture as from the `.glb` (9,343
+pixels drawn, none different).
+
+**The prop misses its target by 2 ms.** Of its 22 ms, about 6 ms is the field, 3 ms decimation, 3 ms UVs and 4 ms
+baking; the rest is the scene, contouring and copying the arrays. Most of that is a fixed cost that does not shrink with
+the triangle count. The prop was 68 ms, so it is three times faster; another 2 ms would need a cheaper bake, which is
+not worth a change of output now. The target moves to 25 ms.
+
+Where it differs from the design, or adds to it:
+
+- **No search near variant 0's grid.** §6.4's third item was not built. It needs `RecipeEntry.model` to record the grid,
+  and the triangle count is not monotone in the grid size, so a search started near the answer could pick another grid
+  than the full search and change a variant's bytes depending on how it was asked for. Reusing samples across levels
+  already removed the searches of levels 1 and later, which were most of the time.
+- **Contouring places a vertex exactly on a box's edge or corner.** The dual contouring solve used a fixed
+  regularisation, which pulled edge vertices off flat faces, so flat faces were not planar and a box stayed at about 200
+  triangles after decimation. It is now a truncated eigen-solve (eigenvalues under 2 % of the largest dropped). This
+  changes every mesh's bytes, inside the release's one change of output.
+- **`scene(ctx)` is used only when the scene has a real size (`unit`).** The tank and the animals take their metres per
+  unit from the drawn sprite, so for them the library still draws. The templates' scenes have a size, so they are not
+  drawn.
+- **Textures are one set per material**, an array, not one set: an articulated model or kit has several materials.
+- **The arrays keep the file's glTF JSON** (with its layout cleared) and where each buffer view's bytes are, so
+  `arraysToGlb` writes the same file byte for byte. The model's height and bounds are written into `extras.artgen` so
+  `glbToArrays` gives the same `info`.
+- **`generateModelArrays` runs no checks** (they are for the `.glb` a sweep or a build writes) and writes no PNGs.
+- **`transferList(arrays)`** gives the buffers for `postMessage`, so a game does not have to walk the arrays itself.
+- **The bench crypt kit still has one level.** Its floor and ceiling slabs are thinner than a coarser level's grid,
+  whatever the decimation. Its one level is now 2,982 triangles, from 7,684.
+- In the accept run, the rigged hero's bytes still differ between Node and Chromium, as in A1 (§9 of `GENERATE.md`).
+
+Not done in A6: the engine's worker using the arrays (§7.4).

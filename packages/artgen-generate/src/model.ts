@@ -6,10 +6,13 @@ import { clipSpecs, meshSettings, modelScene, type Direction } from 'artgen-core
 import { metresPerUnit } from 'artgen-scene/direction.ts';
 import { buildMesh, type MeshResult } from 'artgen-scene/mesh/build.ts';
 import { meshChecks } from 'artgen-scene/mesh/checks.ts';
-import { meshGlb, readGlb } from 'artgen-scene/mesh/gltf.ts';
-import { buildRigged, riggedChecks, riggedGlb, type RiggedModel } from 'artgen-scene/mesh/rigged.ts';
-import { articulatedChecks, articulatedGlb, buildArticulated, type ArticulatedModel } from 'artgen-scene/mesh/articulated.ts';
+import { sceneField } from 'artgen-scene/mesh/field.ts';
+import { glbOf, meshDoc, type GlbDoc } from 'artgen-scene/mesh/gltf.ts';
+import { arrayBuffers, arraysGlb, docArrays, glbArrays } from 'artgen-scene/mesh/arrays.ts';
+import { buildRigged, riggedChecks, riggedDoc, type RiggedModel } from 'artgen-scene/mesh/rigged.ts';
+import { articulatedChecks, articulatedDoc, buildArticulated, type ArticulatedModel } from 'artgen-scene/mesh/articulated.ts';
 import { kitChecks } from 'artgen-scene/mesh/kit.ts';
+import { resetSteps } from 'artgen-scene/mesh/timing.ts';
 import type { Scene3D, V3 } from 'artgen-scene/t2/scene3d.ts';
 import { FLYER_SPEED } from 'artgen-scene/anim/rigs.ts';
 import { KIT_ROOT } from 'artgen-scene/anim/kit3d.ts';
@@ -18,12 +21,12 @@ import {
   type ClipGame, type Collision, type GameData, type GameOverrides, type PieceCollision, type SocketNode,
 } from 'artgen-scene/mesh/game.ts';
 import { directionHash, modelDefaults, requestKey } from './key.ts';
-import type { GenerateRequest, LoadedRecipe, ModelOptions, ModelResult } from './types.ts';
+import type { GenerateRequest, LoadedRecipe, ModelArrays, ModelOptions, ModelResult } from './types.ts';
 import { enforce } from './vary.ts';
 import { now } from './version.ts';
 
 /** A model and what it was built from: the result, and for the command line the scene, the first level and the rigged or articulated model. */
-export interface ModelBuild { result: ModelResult; scene: Scene3D; cell: string; mesh: MeshResult; rigged?: RiggedModel; articulated?: ArticulatedModel }
+export interface ModelBuild { result: ModelResult; scene: Scene3D; cell: string; mesh: MeshResult; rigged?: RiggedModel; articulated?: ArticulatedModel; doc: GlbDoc }
 
 /**
  * Generate a model: the `.glb` bytes, what they carry, the checks and the cache key. Takes from 40 ms to about a second.
@@ -35,16 +38,44 @@ export function generateModel(recipe: LoadedRecipe, direction: Direction, reques
 }
 
 /**
+ * The model as arrays a worker can transfer (A6, docs/BREADTH3D.md §6.5), with no PNG encoding: for display. The `.glb`
+ * stays the cache format, and `arraysToGlb` of these arrays is `generateModel`'s `.glb` byte for byte.
+ */
+export function generateModelArrays(recipe: LoadedRecipe, direction: Direction, request: GenerateRequest = {}, options: ModelOptions = {}): ModelArrays {
+  enforce(recipe.entry, direction, request, options.unreviewed);
+  const b = modelBuild(recipe, direction, request, options, undefined, false), { glb: _, ...rest } = b.result;
+  return docArrays(b.doc, b.result.form, rest.info);
+}
+
+/** The arrays of `.glb` bytes the library wrote (a cache hit, read in the worker): equal to `generateModelArrays`' for the same request. */
+export function glbToArrays(glb: Uint8Array): ModelArrays {
+  const a = glbArrays(glb, 'static', undefined), json = a.gltf.json as Parameters<typeof infoOf>[0] & Parameters<typeof formOf>[0];
+  return { ...a, form: formOf(json), info: infoOf(json) };
+}
+
+/** The `.glb` bytes of arrays: the bytes `generateModel` returns for the same request. */
+export function arraysToGlb(arrays: ModelArrays): Uint8Array {
+  return arraysGlb(arrays);
+}
+
+/** Every buffer the arrays hold, once each: the transfer list for `postMessage(arrays, transferList(arrays))`. */
+export function transferList(arrays: ModelArrays): ArrayBuffer[] {
+  return arrayBuffers(arrays);
+}
+
+/**
  * `generateModel`, keeping what the command line also writes (the turntable, the clip strip). `label` names the recipe in
- * errors. It does not enforce the variant approval: the command line's `mesh`, `rig` and `sweep` work on recipes before
+ * errors. With `write` false (the arrays), the `.glb` is not written and the checks are not run. It does not enforce
+ * the variant approval: the command line's `mesh`, `rig` and `sweep` work on recipes before
  * anyone approved them.
  */
-export function modelBuild(recipe: LoadedRecipe, direction: Direction, request: GenerateRequest = {}, options: ModelOptions = {}, label?: string): ModelBuild {
+export function modelBuild(recipe: LoadedRecipe, direction: Direction, request: GenerateRequest = {}, options: ModelOptions = {}, label?: string, write = true): ModelBuild {
   const brief = recipe.entry.brief, id = recipe.entry.id, t0 = now();
+  resetSteps();
   const { scene, form, cell } = modelScene(recipe.module, direction, brief, request, { form: options.form, cell: options.cell, label });
   const t1 = now(), set = meshSettings(brief, options), mpu = options.scale ?? metresPerUnit(scene, direction), seed = request.seed ?? 1;
-  let glb: Uint8Array, checks: ModelResult['checks'], mesh: MeshResult, rigged: RiggedModel | undefined, articulated: ArticulatedModel | undefined, t2: number;
-  let game: GameData, clipGame: Record<string, ClipGame> = {}, problems: string[] = [];
+  let doc: GlbDoc, checks: ModelResult['checks'], mesh: MeshResult, rigged: RiggedModel | undefined, articulated: ArticulatedModel | undefined, t2: number;
+  let game: GameData, problems: string[] = [];
   if (form === 'articulated' || form === 'kit') {
     const d = modelDefaults(brief, options);
     articulated = buildArticulated(scene, { ...set, seed, lods: d.lods, keys: d.keys, clips: clipSpecs(brief, direction) });
@@ -52,56 +83,70 @@ export function modelBuild(recipe: LoadedRecipe, direction: Direction, request: 
     t2 = now();
     // a kit (A4d): each piece a root node at its own origin, and the kit checks (seams, cell, pieces, look)
     const g = articulatedGame(scene, articulated, brief, mpu);
-    game = g.game; clipGame = g.clips ?? {}; problems = g.unknown;
-    glb = articulatedGlb(articulated, { name: id, metresPerUnit: mpu, kit: scene.kit, game: g.game, clipGame: g.clips, sockets: g.sockets });
-    checks = articulatedChecks(articulated, { budget: set.budget, metresPerUnit: mpu, height: scene.kit ? undefined : brief.height });
-    if (scene.kit) checks.push(...kitChecks(articulated, scene.kit, { look: set.look, brief: brief.kit }));
+    game = g.game; problems = g.unknown;
+    doc = articulatedDoc(articulated, { name: id, metresPerUnit: mpu, kit: scene.kit, game: g.game, clipGame: g.clips, sockets: g.sockets });
+    checks = write ? articulatedChecks(articulated, { budget: set.budget, metresPerUnit: mpu, height: scene.kit ? undefined : brief.height }) : [];
+    if (scene.kit && write) checks.push(...kitChecks(articulated, scene.kit, { look: set.look, brief: brief.kit }));
   } else if (form === 'rigged') {
     const d = modelDefaults(brief, options);
     rigged = buildRigged(scene, { ...set, seed, lods: d.lods, keys: d.keys, clips: clipSpecs(brief, direction) });
     mesh = rigged.lods[0].result;
     t2 = now();
     const g = riggedGame(scene, rigged, brief, mpu);
-    game = g.game; clipGame = g.clips ?? {}; problems = g.unknown;
-    glb = riggedGlb(rigged, { name: id, metresPerUnit: mpu, game: g.game, clipGame: g.clips, sockets: g.sockets });
-    checks = riggedChecks(rigged, { budget: set.budget, metresPerUnit: mpu, height: brief.height });
+    game = g.game; problems = g.unknown;
+    doc = riggedDoc(rigged, { name: id, metresPerUnit: mpu, game: g.game, clipGame: g.clips, sockets: g.sockets });
+    checks = !write ? [] : riggedChecks(rigged, { budget: set.budget, metresPerUnit: mpu, height: brief.height });
   } else {
     // levels of detail (A5): each a quarter of the previous budget at half the texel density, never below 60 triangles
-    const d = modelDefaults(brief, options), levels: { result: MeshResult; budget: number }[] = [];
+    const d = modelDefaults(brief, options), levels: { result: MeshResult; budget: number }[] = [], field = sceneField(scene);
     for (let i = 0; i < Math.max(1, Math.min(4, d.lods)); i++) {
       const b = Math.max(MIN_LOD, Math.floor(set.budget / 4 ** i));
       if (i && b >= levels[i - 1].budget) break;
-      levels.push({ result: buildMesh(scene, { ...set, seed, budget: b, texels: Math.max(0.5, set.texels / 2 ** i) }), budget: b });
+      levels.push({ result: buildMesh(scene, { ...set, seed, budget: b, texels: Math.max(0.5, set.texels / 2 ** i), field, from: levels[i - 1]?.result }), budget: b });
     }
     mesh = levels[0].result;
     t2 = now();
     const g = staticGame(scene, levels.map(l => l.result), brief, mpu);
     game = g.game; problems = g.unknown;
-    glb = meshGlb(mesh, { name: id, metresPerUnit: mpu, levels, game: g.game, sockets: g.sockets });
-    checks = meshChecks(mesh.mesh, { budget: set.budget, atlas: mesh.atlas, texels: mesh.texels, metresPerUnit: mpu, height: brief.height });
+    doc = meshDoc(mesh, { name: id, metresPerUnit: mpu, levels, game: g.game, sockets: g.sockets });
+    checks = !write ? [] : meshChecks(mesh.mesh, { budget: set.budget, atlas: mesh.atlas, texels: mesh.texels, metresPerUnit: mpu, height: brief.height });
   }
   // sockets naming a bone or part the model has not
   checks.push({ id: 'game-sockets', status: problems.length ? 'fail' : 'pass', detail: problems.length ? `sockets on bones or parts the model has not: ${problems.join(', ')}` : `${game.sockets.length} sockets` });
-  const t3 = now(), json = readGlb(glb).json, art = json.extras.artgen, levels = rigged || articulated;
-  // an articulated model's meshes sit at their pivots: its box comes from the first level, in glTF's frame about its origin
-  const bounds = articulated
+  // the box and height (A6: in the file, so the arrays of a cached file carry the same info); an articulated model's meshes
+  // sit at their pivots, so its box comes from the first level, in glTF's frame about its origin
+  const art = doc.json.extras.artgen, pos = doc.json.accessors[doc.json.meshes[0].primitives[0].attributes.POSITION];
+  art.height = Math.round((mesh.bounds[5] - mesh.bounds[2]) * mpu * 1000) / 1000;
+  art.bounds = articulated
     ? ((b, [cx, cy]) => [(b[0] - cx) * mpu, b[2] * mpu, (b[1] - cy) * mpu, (b[3] - cx) * mpu, b[5] * mpu, (b[4] - cy) * mpu].map(v => Math.fround(v)))(mesh.bounds, scene.kit ? [0, 0] : articulated.origin)
-    : (pos => [...pos.min, ...pos.max])(json.accessors[json.meshes[0].primitives[0].attributes.POSITION]);
-  const info: ModelResult['info'] = {
-    metresPerUnit: mpu, height: Math.round((mesh.bounds[5] - mesh.bounds[2]) * mpu * 1000) / 1000,
-    bounds: bounds as ModelResult['info']['bounds'],
-    lods: art.lods ? art.lods.map((l: { triangles: number; budget: number; distance: number }) => ({ triangles: l.triangles, budget: l.budget, distance: l.distance })) : [{ triangles: art.triangles, budget: art.budget, distance: 0 }],
-    clips: levels ? Object.fromEntries(Object.entries(art.clips as Record<string, { duration: number; loop: boolean }>).map(([k, c]) => [k, { duration: c.duration, loop: c.loop, ...clipGame[k] }])) : {},
-    game,
-    ...(art.parts && { parts: art.parts }), ...(art.kit && { kit: art.kit }),
-  };
+    : [...pos.min, ...pos.max];
+  const glb = write ? glbOf(doc) : new Uint8Array(0), t3 = now(), info = infoOf(doc.json);
   const key = requestKey(recipe.entry, directionHash(direction), 'model', request, options);
-  const ms = (a: number, b: number) => Math.round((b - a) * 10) / 10;
-  return { result: { glb, form, rigged: form === 'rigged', info, checks, key, ms: { scene: ms(t0, t1), build: ms(t1, t2), encode: ms(t2, t3) } }, scene, cell, mesh, rigged, articulated };
+  const ms = (a: number, b: number) => Math.round((b - a) * 10) / 10, steps = resetSteps();
+  const timing: ModelResult['ms'] = { scene: ms(t0, t1), build: ms(t1, t2), encode: ms(t2, t3), field: 0, contour: 0, decimate: 0, uv: 0, bake: 0, skin: 0, clips: 0 };
+  for (const k of Object.keys(steps) as (keyof typeof steps)[]) timing[k] = ms(0, steps[k]);
+  return { result: { glb, form, rigged: form === 'rigged', info, checks, key, ms: timing }, scene, cell, mesh, rigged, articulated, doc };
 }
 
 /** The smallest budget a level of detail gets. */
 const MIN_LOD = 60;
+
+/** A model's info from its file's `extras.artgen` (as the file stores it, so a written file and an unwritten one agree). */
+export function infoOf(json: { extras: { artgen: unknown } }): ModelResult['info'] {
+  const art = JSON.parse(JSON.stringify(json.extras.artgen));
+  return {
+    metresPerUnit: art.metresPerUnit, height: art.height, bounds: art.bounds,
+    lods: art.lods ? art.lods.map((l: { triangles: number; budget: number; distance: number }) => ({ triangles: l.triangles, budget: l.budget, distance: l.distance })) : [{ triangles: art.triangles, budget: art.budget, distance: 0 }],
+    clips: art.clips ? Object.fromEntries(Object.entries(art.clips as Record<string, { keys: number }>).map(([k, { keys: _, ...c }]) => [k, c])) : {},
+    game: art.game,
+    ...(art.parts && { parts: art.parts }), ...(art.kit && { kit: art.kit }),
+  };
+}
+
+/** A model's form from its file. */
+export function formOf(json: { skins?: unknown[]; extras: { artgen: { form?: string } } }): ModelResult['form'] {
+  return json.skins?.length ? 'rigged' : ((json.extras.artgen.form as ModelResult['form'] | undefined) ?? 'static');
+}
 
 type GameOut = { game: GameData; sockets: SocketNode[]; unknown: string[]; clips?: Record<string, ClipGame> };
 

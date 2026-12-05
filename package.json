@@ -29,6 +29,7 @@
     "accept:rig": "node scripts/artgen-rig-accept.mjs",
     "accept:kit": "node scripts/artgen-kit-accept.mjs",
     "accept:generate": "node scripts/artgen-generate-accept.mjs",
+    "bench:generate": "node scripts/artgen-generate-bench.mjs",
     "accept:tilemap": "node scripts/artgen-tilemap-accept.mjs",
     "accept:release": "node scripts/artgen-release-acceptance.mjs",
     "fixtures:install": "npm run build -w artgen-dist && node scripts/artgen-fixtures.mjs"

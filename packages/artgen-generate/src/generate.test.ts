@@ -35,8 +35,8 @@ describe('the bundle', () => {
     console.log(`artgen-generate: ${(built.all.bytes / 1024).toFixed(1)} KB, model path ${(built.models.bytes / 1024).toFixed(1)} KB`);
   });
 
-  test('it exports the three calls and the two constants', () => {
-    expect(Object.keys(lib).sort()).toEqual(['GENERATION', 'VERSION', 'directionHash', 'generateModel', 'generateSprites', 'requestKey']);
+  test('it exports the calls, the array helpers (A6) and the two constants', () => {
+    expect(Object.keys(lib).sort()).toEqual(['GENERATION', 'VERSION', 'arraysToGlb', 'directionHash', 'generateModel', 'generateModelArrays', 'generateSprites', 'glbToArrays', 'requestKey', 'transferList']);
     expect(lib.VERSION).toBe('9.9.9');
     expect(lib.GENERATION).toBe(source.GENERATION);
   });
@@ -56,7 +56,7 @@ describe('generateModel', () => {
     expect(a.info.game.collision.shape).not.toBe('none');
     expect(a.info.bounds[1]).toBeCloseTo(0, 2);
     expect(a.info.height).toBeCloseTo(a.info.bounds[4], 2);
-    expect(Object.keys(a.ms)).toEqual(['scene', 'build', 'encode']);
+    expect(Object.keys(a.ms)).toEqual(['scene', 'build', 'encode', 'field', 'contour', 'decimate', 'uv', 'bake', 'skin', 'clips']);
   }, 60_000);
 
   test('variants and overrides are other requests: other keys, and other models where the recipe declares parameters', async () => {

@@ -1,30 +1,30 @@
 {
-  "about": "sha256 of the .glb files `artgen mesh` and `artgen rig` write for the 3D-mode bench assets, in Node. generateModel must return these bytes. Regenerated once for the A1\u2013A6 release's change of output (A5: game data, levels of detail for static meshes, the planted walk; docs/BREADTH3D.md \u00a713); otherwise they change only with a rise of GENERATION.",
+  "about": "sha256 of the .glb files `artgen mesh` and `artgen rig` write for the 3D-mode bench assets, in Node. generateModel must return these bytes. Regenerated once for the A1–A6 release's change of output (A5: game data, levels of detail for static meshes, the planted walk; docs/BREADTH3D.md §13; A6: decimated flat faces, levels from reused samples, the box and height in the file; §14); otherwise they change only with a rise of GENERATION.",
   "mesh": {
-    "p6/car": "aa1e5aaac570bc5a64c85046969c5fecc0d1d644e1c73337b5d8cf39182b7f11",
-    "p6/house": "1910cb47b38389b7b345c57d9b6716e02db030ee8accb453dcfee4f55e490eac",
-    "p6/imp": "67e157ad40421d53af9f153ae57d6195af30aa305d244149e084979bd3b9cf15",
-    "p6/isohero-toon": "8c865f786a4eabf8693d441eae1bbf7677e40ad165dfd440d49e31a04db4c0e2",
-    "p6/isospider-toon": "c9ba945de0abbbbdbfef45b173baadf48496e57811fef9e77e844979ccf21aef",
-    "p6/skeleton": "2f2811391739cba790c31c44a65ffffac34e90e2bbf040cab0e97bbbd693d63b",
-    "pipeline/isochest": "cce23c1bbbfd5bf7c9ff1760e2251c8057e4864f31c619c2d1972521cd9fb7bf",
-    "r7/rigged-hero": "f2b35bb45b00afb58dbb1767f08f61135adf88d114ecaa609425c3b573f6adff",
-    "a4/hall": "027f562b1ac118b35b2631e099606f111506cd6c68ec2adf938553be9bfeb11e",
-    "a4/oak": "c6717da7b2f8c18abd450a29e0a76ab0519aa3326900a0cfb6455fb6bbecb63a",
-    "a4/cask": "ae195eeb40e405b8b3f50dd69dc4c6cceb8f8f6a80069e38e118dc2ef129b9c9",
-    "a5/post": "0605222fa68129d9b9be863d8831d652d1363dbd992993c63eca86434a7bc491"
+    "p6/car": "7e0d665d9a96a9d15b1dc7f97a6842b2f78938be742642d9cc8316f10430b352",
+    "p6/house": "ce5ade80000fbf75c2cc417c14d7f7aeaeb189f57ef057313db0806d317b7d10",
+    "p6/imp": "fc6a35d42fd4b3b461ce76ab65bd49ae7edbf8d377a5c986017a228e8d39fcb1",
+    "p6/isohero-toon": "bc598a7d815261c6462bf524f1103fa5c3f27d43aa172cb78292a7370e49b5d9",
+    "p6/isospider-toon": "0f22b45d182eedc5e14537a8aca630386fe4539ded005084db2844ca38ea0664",
+    "p6/skeleton": "0980a1d3b325e84ef701134f555a8f95ba431b38cca8143a7d52ab393e0dbab8",
+    "pipeline/isochest": "745b39bb53604158c9f5aa90c7a2d1dc189f489b73f9e4a5ad0900577ebcdb79",
+    "r7/rigged-hero": "93565113678a4142cfc0bc936d706a63c9afcb9468903c85c436d09c5fc4e597",
+    "a4/hall": "57b209e2fcafe6dccf050d0b7d7955285b08b49d3b61212395fe9e3000a83531",
+    "a4/oak": "2991de88d41896df510411d932894de0515f9b214e00d9faebf7fc2afa8e58c1",
+    "a4/cask": "b78054dd86b79e50a9bb8b428fd1afbf71114a58000faa45df9be72a3948dce6",
+    "a5/post": "c547fce81e37b1e37cbce9bd49838db3da264bbd9e7e839056e907dae5e0768c"
   },
   "rig": {
-    "r7/rigged-hero": "6056575b810cba94e50cf973a423c0261672799e6d4d99de9111b457e8837f42",
-    "a4/wolf": "b03d79a037be3b8e6c99c7a5d1dab963e85d13200d7fe631a41845d0733fcb7a",
-    "a4/bat": "697b2bb45d4c73c7d7cac56a0406d3e1c7a8a6c01a78a40812cb257c3d88aa8a",
-    "a4/snake": "0d9636c5a9198652c71ba0cfbc10295242c1d02bd08365b34dd115f13d4d4de3"
+    "r7/rigged-hero": "f9a29e370904b3ec5967122934d988715a78358230e36cfb76d2c69dfa9cc7d2",
+    "a4/wolf": "94d0a4d5c574d7935a63edab54556064078c2a9f10104102a584b888be3f4990",
+    "a4/bat": "30b3841768038f7164d7d63c61fd56a1c6ca96f86563148f4dfb008013b0addb",
+    "a4/snake": "bdc614a666e7aad8eb50b26c5c384ca789f5eee792148b6392fa605d5978d613"
   },
   "parts": {
-    "a4/tank": "23eebbd51d3527ff62fe28a7c4d5656231725e35e812b0587a1cf1fb9336f870",
-    "a4/apc": "307bab647995660350cc97c13a6a4e5a315f57d8096f5ab0b9c93006d48251f0"
+    "a4/tank": "57147b4148bc78da3de5f1d4d1e7556b384244672c2cbfcdb6135fd6e57ec83e",
+    "a4/apc": "c2b191b1d1b574734d19d395e1612bfca773058e9c5b23e3bd3990a375b03bdc"
   },
   "kit": {
-    "a4/crypt-kit": "9b0de4d1acaf1a764fee637e5dd40983df6de24b15b98b57bf0e70edc6e39c2c"
+    "a4/crypt-kit": "a2dc49a42d2012ac0385c92d5d551bca1c869272636428cddc247e9034f96109"
   }
 }

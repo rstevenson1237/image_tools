@@ -53,7 +53,14 @@ export function kitChecks(m: ArticulatedModel, kit: KitLayout, o: { look?: strin
   out.push({ id: 'kit-cell', status: cellIssue ? 'fail' : 'pass', detail: cellIssue ?? `a cell is ${Math.round((kit.dims.cell / unit) * m.k)} voxels` });
   // seams
   const half = kit.dims.cell / unit / 2, H = kit.dims.height / unit, T = Math.max(kit.dims.wall, kit.dims.floor) / unit, step = voxel / 2, inset = voxel / 4;
-  const fails: string[] = [], flags: string[] = [];
+  const fails: string[] = [], flags: string[] = [], sections = new Map<string, ReturnType<typeof section>>();
+  // a piece's section at one end, sampled once however many pieces it joins (A6)
+  const sectionOf = (name: string, f: SceneField, origin: V3, axis: 'x' | 'y', end: 1 | -1, kind: KitPieceKind, span: [number, number, number, number]) => {
+    const k = `${name}|${axis}|${end}|${kind}`;
+    let x = sections.get(k);
+    if (!x) sections.set(k, (x = section(f, origin, axis, end, half, span, step, inset)));
+    return x;
+  };
   let pairs = 0;
   for (const [a, bs, axis] of JOINS) for (const pa of kit.pieces.filter(p => p.kind === a)) for (const pb of kit.pieces.filter(p => bs.includes(p.kind))) {
     const fa = m.geometry.get(pa.name)?.field, fb = m.geometry.get(pb.name)?.field;
@@ -63,7 +70,7 @@ export function kitChecks(m: ArticulatedModel, kit: KitLayout, o: { look?: strin
     const span: [number, number, number, number] = a === 'wall' ? [-T, T, -voxel, H + voxel] : [-half - voxel, half + voxel, -T - voxel, voxel];
     // stairs go down (or up) toward −y, so the floor beside them meets their +y edge
     const [ea, eb]: [1 | -1, 1 | -1] = axis === 'y' ? [-1, 1] : [1, -1];
-    const sa = section(fa, pa.origin, axis, ea, half, span, step, inset), sb = section(fb, pb.origin, axis, eb, half, span, step, inset);
+    const sa = sectionOf(pa.name, fa, pa.origin, axis, ea, a, span), sb = sectionOf(pb.name, fb, pb.origin, axis, eb, a, span);
     let worst = 0, solid = 0, differ = 0;
     sa.forEach((x, i) => {
       const y = sb[i];

@@ -27,6 +27,8 @@ export interface AssetModule {
   params?: Record<string, unknown>;
   render(ctx: any): unknown;
   anchors?(ctx: any): unknown;
+  /** The cell's 3D-mode scene without drawing it: a model is generated from it when present. */
+  scene?(ctx: any): unknown;
 }
 
 /** A finish module: changes a sprite's pixels after the base draws it. */
@@ -176,7 +178,8 @@ export interface ModelResult {
   };
   checks: Check[];
   key: string;
-  ms: { scene: number; build: number; encode: number };
+  /** Milliseconds: the scene, meshing (`build`) and writing (`encode`), and the meshing steps within `build`. */
+  ms: { scene: number; build: number; encode: number; field: number; contour: number; decimate: number; uv: number; bake: number; skin: number; clips: number };
 }
 
 export interface SpritesOptions {
@@ -193,6 +196,40 @@ export interface SpritesResult {
   key: string;
 }
 
+/** A mesh node of a model as arrays: a level of detail, a part or a piece. */
+export interface ArrayMesh {
+  node: string; parent: string | null; lod: number;
+  /** Index into `ModelArrays.textures`. */
+  texture: number;
+  position: Float32Array; normal: Float32Array; tangent: Float32Array; uv: Float32Array;
+  joints?: Uint8Array; weights?: Float32Array; sway?: Float32Array;
+  index: Uint16Array | Uint32Array;
+}
+export interface ArrayNode { name: string; parent: string | null; translation: [number, number, number]; rotation: [number, number, number, number] }
+/** One material's textures as raw RGBA, width × height × 4 bytes each. */
+export interface ArrayTextures { width: number; height: number; color: Uint8Array; normal: Uint8Array; roughMetal: Uint8Array }
+export interface ArrayClip { name: string; duration: number; times: Float32Array; tracks: { node: string; path: 'rotation' | 'translation'; values: Float32Array }[] }
+export type ViewSource =
+  | { mesh: number; attribute: 'position' | 'normal' | 'tangent' | 'uv' | 'joints' | 'weights' | 'sway' | 'index' }
+  | { texture: number; map: 'color' | 'normal' | 'roughMetal' }
+  | { clip: number; times: true } | { clip: number; track: number } | { skin: true } | { extra: number };
+
+/** A model as arrays a worker can transfer: every typed array in a buffer of its own (see `transferList`). */
+export interface ModelArrays {
+  form: ModelForm;
+  meshes: ArrayMesh[];
+  /** Every node of the file, parents first. */
+  nodes: ArrayNode[];
+  textures: ArrayTextures[];
+  clips: ArrayClip[];
+  /** A rigged model's skin. */
+  skin?: { joints: string[]; inverseBindMatrices: Float32Array };
+  info: ModelResult['info'];
+  /** For `arraysToGlb`: the file's glTF JSON and where each buffer view's bytes are. */
+  gltf: { json: unknown; views: ViewSource[] };
+  extra: Uint8Array[];
+}
+
 /**
  * Generate a model. Refused (an error naming the asset, the request and the limit) unless the request is variant 0 with no
  * overrides, or inside the entry's `vary` approval: variants 1 to `variants`, overrides of `open` parameters only.
@@ -204,3 +241,11 @@ export declare function generateSprites(recipe: LoadedRecipe, direction: Directi
 export declare function requestKey(entry: RecipeEntry, directionHash: string, what: 'model' | 'sprites', request?: GenerateRequest, options?: object): string;
 /** The hash of an art direction, as a recipe bundle records it. */
 export declare function directionHash(direction: Direction): string;
+/** Generate a model as arrays, with no PNG encoding: for display. Refused as `generateModel` is. */
+export declare function generateModelArrays(recipe: LoadedRecipe, direction: Direction, request?: GenerateRequest, options?: ModelOptions): ModelArrays;
+/** The arrays of `.glb` bytes the library wrote: for a cache hit, read in the worker. */
+export declare function glbToArrays(glb: Uint8Array): ModelArrays;
+/** The `.glb` bytes for arrays: the same bytes `generateModel` returns for the same request. */
+export declare function arraysToGlb(arrays: ModelArrays): Uint8Array;
+/** Every buffer the arrays hold, once each: the transfer list for `postMessage`. */
+export declare function transferList(arrays: ModelArrays): ArrayBuffer[];

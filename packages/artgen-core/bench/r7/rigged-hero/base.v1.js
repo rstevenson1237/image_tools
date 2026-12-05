@@ -49,6 +49,11 @@ function dir(a, b) { const d = b.map((x, i) => x - a[i]), n = Math.hypot(...d) |
 /** A slab's box centred on a point (w across, d deep, h tall, its bottom at the point's z). */
 function box([x, y, z], w, d, h) { return { x: x - w / 2, y: y - d / 2, z, w, d, h }; }
 
+/** The 3D-mode scene alone: the model is built from it without drawing the sprite (A6). */
+export function scene(ctx) {
+  return model(ctx).m;
+}
+
 export function render(ctx) {
   return model(ctx).m.render(...ctx.size, { ...view(ctx), facing: ctx.facing });
 }
