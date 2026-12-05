@@ -14629,23 +14629,27 @@ function corridorGeom(c, index, rooms, byId2, lineOf, spec, startA, startB) {
     const B = !startB && !Array.isArray(b) && c.via?.length ? squareStart(b, [c.via[c.via.length - 2], c.via[c.via.length - 1]], width) : pb;
     pts2 = c.via?.length ? [...A, ...c.via, ...B] : how === "around" ? around(pa, pb, a, b, width, rooms, spec) ?? route(a, b, width, "auto", rooms) : route(a, b, width, how, rooms);
   } else {
-    const port = (e, other) => {
-      if ("room" in e && e.port) {
-        const g = byId2.get(e.room), p2 = onOutline(g.outline, e.port[0], e.port[1]), a2 = wallNormal(g, p2[0], p2[1]) * Math.PI / 180;
+    const port = (e2, other) => {
+      if ("room" in e2 && e2.port) {
+        const g = byId2.get(e2.room), p2 = onOutline(g.outline, e2.port[0], e2.port[1]), a2 = wallNormal(g, p2[0], p2[1]) * Math.PI / 180;
         return { p: p2, dir: [Math.round(Math.cos(a2) * 1e9) / 1e9, Math.round(Math.sin(a2) * 1e9) / 1e9], room: g };
       }
-      if ("room" in e) {
-        const g = byId2.get(e.room);
-        return e.side ? sidePort(g, e.side, e.offset, width) : { p: [g.cx, g.cy], room: g };
+      if ("room" in e2) {
+        const g = byId2.get(e2.room);
+        return e2.side ? sidePort(g, e2.side, e2.offset, width) : { p: [g.cx, g.cy], room: g };
       }
-      if ("at" in e) return { p: e.at };
-      return junctionPort(lineOf.get(e.corridor) ?? [0, 0, 0, 0], e.near ?? other);
+      if ("at" in e2) return { p: e2.at };
+      return junctionPort(lineOf.get(e2.corridor) ?? [0, 0, 0, 0], e2.near ?? other);
     };
-    const guess = (e) => "room" in e ? [byId2.get(e.room).cx, byId2.get(e.room).cy] : "at" in e ? e.at : e.near ?? [spec.cols / 2, spec.rows / 2];
+    const guess = (e2) => "room" in e2 ? [byId2.get(e2.room).cx, byId2.get(e2.room).cy] : "at" in e2 ? e2.at : e2.near ?? [spec.cols / 2, spec.rows / 2];
     const b0 = "corridor" in c.to ? null : port(c.to, guess(c.from)), a = port(c.from, b0 ? b0.stub ?? b0.p : guess(c.to)), b = b0 ?? port(c.to, a.stub ?? a.p);
     const A = a.stub ?? a.p, B = b.stub ?? b.p;
     const mid = c.via?.length ? [...A, ...c.via, ...B] : how === "straight" ? [...A, ...B] : how === "around" ? around(A, B, a.room ?? A, b.room ?? B, width, rooms, spec) ?? portRoute(a, b, width) : how === "hv" ? [...A, B[0], A[1], ...B] : how === "vh" ? [...A, A[0], B[1], ...B] : portRoute(a, b, width);
     pts2 = tidy([...a.p, ...mid, ...b.p]);
+    const NEAR = 0.05;
+    if ("room" in c.from && c.from.port && pts2.length > 4 && Math.hypot(pts2[2] - pts2[0], pts2[3] - pts2[1]) < NEAR) pts2.splice(2, 2);
+    const e = pts2.length;
+    if ("room" in c.to && c.to.port && e > 4 && Math.hypot(pts2[e - 4] - pts2[e - 2], pts2[e - 3] - pts2[e - 1]) < NEAR) pts2.splice(e - 4, 2);
   }
   if (c.curve === "smooth") pts2 = smoothLine2(pts2);
   const ends = [[c.from, pts2], [c.to, reversed(pts2)]].map(([e, path]) => {
@@ -14720,8 +14724,11 @@ function layoutDungeon(spec) {
   }
   const corridors = geoms, doors = [];
   corridors.forEach((g, index) => g.ends.forEach((p2, i) => {
-    const kind = spec.corridors[index].doors?.[i];
-    if (p2 && kind) doors.push({ kind, x: p2.x, y: p2.y, angle: p2.angle, width: g.width, corridor: index });
+    const kind = spec.corridors[index].doors?.[i], end = i ? spec.corridors[index].to : spec.corridors[index].from;
+    if (!p2 || !kind) return;
+    const room3 = "room" in end ? byId2.get(end.room) : void 0, flush = room3 ? flushEnds(room3.outline, p2, g.width) : void 0;
+    const span = room3 && !g.outline ? openingSpan(room3.outline, g.pts, i, p2, g.width) : void 0;
+    doors.push({ kind, x: p2.x, y: p2.y, angle: p2.angle, width: g.width, corridor: index, ...flush?.some(Boolean) ? { flush } : {}, ...span ? { span } : {} });
   }));
   corridors.forEach((g, index) => (spec.corridors[index].midDoors ?? []).forEach((d) => {
     const along2 = typeof d.at === "number" ? d.at : nearestOnLine(g.pts, d.at[0], d.at[1]).along, p2 = pointAlong(g.pts, along2);
@@ -14735,6 +14742,69 @@ function layoutDungeon(spec) {
     partitionStyle.push(null);
   }
   return l;
+}
+function flushEnds(outline2, p2, width) {
+  const a = p2.angle * Math.PI / 180, nx = Math.cos(a), ny = Math.sin(a), ex = -ny * width / 2, ey = nx * width / 2, n = outline2.length / 2, e = 1e-6;
+  const on = (x, y) => {
+    for (let i = 0; i < n; i++) {
+      const x0 = outline2[2 * i], y0 = outline2[2 * i + 1], x1 = outline2[(2 * i + 2) % outline2.length], y1 = outline2[(2 * i + 3) % outline2.length];
+      const L2 = Math.hypot(x1 - x0, y1 - y0);
+      if (L2 < e || Math.abs(((x1 - x0) * ny - (y1 - y0) * nx) / L2) > 1e-3) continue;
+      if (segmentDistance(x, y, [x0, y0], [x1, y1]) < 1e-3) return true;
+    }
+    return false;
+  };
+  return [on(p2.x - ex, p2.y - ey), on(p2.x + ex, p2.y + ey)];
+}
+function openingSpan(outline2, pts2, end, p2, width) {
+  const n = pts2.length / 2, at4 = (i) => end ? [pts2[2 * (n - 1 - i)], pts2[2 * (n - 1 - i) + 1]] : [pts2[2 * i], pts2[2 * i + 1]];
+  const [x0, y0] = at4(0);
+  let next4;
+  for (let i = 1; i < n && !next4; i++) {
+    const q = at4(i);
+    if (Math.hypot(q[0] - x0, q[1] - y0) > 1e-3) next4 = q;
+  }
+  if (!next4) return void 0;
+  const L2 = Math.hypot(next4[0] - x0, next4[1] - y0), a = p2.angle * Math.PI / 180;
+  if (((next4[0] - x0) * Math.cos(a) + (next4[1] - y0) * Math.sin(a)) / L2 > Math.cos(3 * Math.PI / 180)) return void 0;
+  const m = outline2.length / 2, seg = [];
+  let total = 0, start = 0, bestD = Infinity;
+  for (let i = 0; i < m; i++) {
+    const ax = outline2[2 * i], ay = outline2[2 * i + 1], dx = outline2[(2 * i + 2) % outline2.length] - ax, dy = outline2[(2 * i + 3) % outline2.length] - ay, len3 = Math.hypot(dx, dy);
+    if (len3 < 1e-12) continue;
+    const t = Math.max(0, Math.min(1, ((p2.x - ax) * dx + (p2.y - ay) * dy) / (len3 * len3))), d = Math.hypot(ax + t * dx - p2.x, ay + t * dy - p2.y);
+    if (d < bestD) {
+      bestD = d;
+      start = total + t * len3;
+    }
+    seg.push({ ax, ay, dx, dy, s: total, len: len3 });
+    total += len3;
+  }
+  if (!seg.length || bestD > 1e-3) return void 0;
+  const point2 = (s2) => {
+    s2 = (s2 % total + total) % total;
+    const g = seg.find((g2) => s2 <= g2.s + g2.len) ?? seg[seg.length - 1], t = (s2 - g.s) / g.len;
+    return [g.ax + t * g.dx, g.ay + t * g.dy];
+  };
+  const run2 = [x0, y0, next4[0], next4[1]], covered = (s2) => {
+    const [x, y] = point2(s2);
+    return inBand(run2, width, x, y);
+  };
+  const reach = Math.min(total / 2, 3 * width), step = 0.02;
+  const edge2 = (dir) => {
+    let s2 = 0;
+    while (s2 < reach && covered(start + dir * (s2 + step))) s2 += step;
+    if (s2 >= reach) return void 0;
+    let lo = s2, hi = s2 + step;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (covered(start + dir * mid)) lo = mid;
+      else hi = mid;
+    }
+    return point2(start + dir * lo);
+  };
+  const A = edge2(-1), B = edge2(1);
+  return A && B ? [A, B] : void 0;
 }
 function layoutConnections(spec, rooms, byId2) {
   const connections = (spec.connections ?? []).map((c, index) => {
@@ -15620,6 +15690,9 @@ var init_underlay = __esm({
 });
 
 // ../artgen-mapgen/src/dungeon/marks.ts
+function markScale(ppu, pageScale) {
+  return pageScale ? { note: pointsToPx(PAGE_PT.dungeon.note, pageScale) / ppu, mark: PAGE_SYMBOL_MM * pageScale / ppu } : void 0;
+}
 function centroid(p2) {
   let a = 0, x = 0, y = 0;
   for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
@@ -15641,7 +15714,8 @@ function spanAt(outline2, x, y) {
   for (let i = 0; i + 1 < xs.length; i += 2) if (x >= xs[i] - 1e-9 && x <= xs[i + 1] + 1e-9) return [xs[i], xs[i + 1]];
   return [x, x];
 }
-function wrapNote(text3, max2) {
+function wrapNote(text3, max2, size2 = NOTE) {
+  const noteWidth = (t) => textBox(t, 0, 0, size2, { bold: false }).w;
   const lines2 = [];
   for (const word of text3.split(/\s+/).filter(Boolean)) {
     const last = lines2[lines2.length - 1];
@@ -15650,8 +15724,9 @@ function wrapNote(text3, max2) {
   }
   return lines2.length ? lines2 : [text3];
 }
-function placeExits(g) {
-  const r = g.room, exits = r.exits ?? [];
+function placeExits(g, scale2 = DEFAULT_MARK_SCALE, outsideOk = false) {
+  const r = g.room, exits = r.exits ?? [], NOTE2 = scale2.note, MARK = scale2.mark, LINE_GAP = NOTE2 * 1.25;
+  const noteWidth = (t) => textBox(t, 0, 0, NOTE2, { bold: false }).w, wrap3 = (t, max2) => wrapNote(t, max2, NOTE2);
   const onSide = (s2) => exits.filter((x) => x.at === void 0 && x.side === s2);
   return exits.map((x) => {
     const group = x.at === void 0 && x.side ? onSide(x.side) : [], n = group.length, rank = group.indexOf(x);
@@ -15668,7 +15743,7 @@ function placeExits(g) {
     const lines2 = [];
     if (x.text) {
       const dir = x.side === "s" ? -1 : 1;
-      let ny = sy + dir * 1.1;
+      let ny = sy + dir * (1.1 + (MARK - DEFAULT_MARK_SCALE.mark) / 2 + (NOTE2 - DEFAULT_MARK_SCALE.note) / 2);
       const free = (y) => {
         const [a, b] = spanAt(g.outline, sx, y);
         return b - a <= 0 ? Infinity : Math.max(0.5, b - a - 2 * NOTE_PAD);
@@ -15678,12 +15753,12 @@ function placeExits(g) {
       if (n > 1 && !horizontal2) {
         const lay = (lines3) => {
           const total = MARK + 0.1 + LINE_GAP * lines3, top = r.y + span * rank + Math.max(0, (span - total) / 2);
-          return { sy: top + MARK / 2, ny: top + MARK + 0.1 + NOTE / 2 };
+          return { sy: top + MARK / 2, ny: top + MARK + 0.1 + NOTE2 / 2 };
         };
-        text3 = wrapNote(x.text, free(lay(1).ny));
+        text3 = wrap3(x.text, free(lay(1).ny));
         ({ sy, ny } = lay(text3.length));
-        text3 = wrapNote(x.text, free(ny));
-      } else text3 = wrapNote(x.text, Math.min(free(ny), cap));
+        text3 = wrap3(x.text, free(ny));
+      } else text3 = wrap3(x.text, Math.min(free(ny), cap));
       text3.forEach((t, j) => {
         const w = noteWidth(t), [a, b] = spanAt(g.outline, sx, ny + (dir > 0 ? j : j - text3.length + 1) * LINE_GAP);
         const lo = a + NOTE_PAD + w / 2, hi = b - NOTE_PAD - w / 2;
@@ -15691,8 +15766,9 @@ function placeExits(g) {
         lines2.push({ text: t, x: cx, y: ny + (dir > 0 ? j : j - text3.length + 1) * LINE_GAP });
       });
     }
+    const markY = sy;
     if (lines2.length && x.at === void 0 && !(n > 1 && !horizontal2)) {
-      const lo = r.y + NOTE_PAD, hi = r.y + r.h - NOTE_PAD, half = NOTE * 0.65;
+      const lo = r.y + NOTE_PAD, hi = r.y + r.h - NOTE_PAD, half = NOTE2 * 0.65;
       const top = Math.min(sy - MARK / 2, ...lines2.map((q) => q.y - half)), bottom = Math.max(sy + MARK / 2, ...lines2.map((q) => q.y + half));
       const dy = bottom > hi ? Math.max(hi - bottom, lo - top) : top < lo ? Math.min(lo - top, hi - bottom) : 0;
       if (dy) {
@@ -15700,17 +15776,34 @@ function placeExits(g) {
         for (const q of lines2) q.y += dy;
       }
     }
-    return { x: sx, y: sy, angle: x.angle ?? (x.side ? TOWARD[x.side] : -90), lines: lines2 };
+    let outside2 = false;
+    if (outsideOk && x.text && lines2.length) {
+      const half = NOTE2 * 0.65;
+      outside2 = lines2.some((q) => {
+        const w = noteWidth(q.text), [a, b] = spanAt(g.outline, q.x, q.y);
+        return b - a <= 0 || q.x - w / 2 < a - 1e-6 || q.x + w / 2 > b + 1e-6 || q.y - half < r.y - 1e-6 || q.y + half > r.y + r.h + 1e-6;
+      });
+      if (outside2) {
+        sy = markY;
+        lines2.splice(0, lines2.length, { text: x.text, x: sx, y: sy });
+      }
+    }
+    return { x: sx, y: sy, angle: x.angle ?? (x.side ? TOWARD[x.side] : -90), lines: lines2, outside: outside2 };
   });
 }
-function fileMarks(spec, l) {
+function fileMarks(spec, l, scale2) {
   const out = { symbols: [], labels: [] };
+  let group = 0;
   l.rooms.forEach((g) => {
-    const placed = placeExits(g);
+    const placed = placeExits(g, scale2, !!scale2);
     (g.room.exits ?? []).forEach((x, j) => {
-      const source = `rooms[${g.index}].exits[${j}]`, p2 = placed[j];
+      const source = `rooms[${g.index}].exits[${j}]`, p2 = placed[j], note = { group: group++, outside: p2.outside, at: [p2.x, p2.y], room: g.index };
       out.symbols.push({ mark: { kind: x.kind, x: p2.x, y: p2.y, angle: p2.angle }, source });
-      for (const line3 of p2.lines) out.labels.push({ mark: { text: line3.text, x: line3.x, y: line3.y, kind: "note" }, source });
+      for (const line3 of p2.lines) {
+        const mark = { text: line3.text, x: line3.x, y: line3.y, kind: "note" };
+        NOTE_OF.set(mark, note);
+        out.labels.push({ mark, source });
+      }
     });
   });
   (spec.areas ?? []).forEach((a, i) => {
@@ -15720,15 +15813,15 @@ function fileMarks(spec, l) {
   });
   return out;
 }
-function withMarks(spec, l) {
-  const m = fileMarks(spec, l);
+function withMarks(spec, l, scale2) {
+  const m = fileMarks(spec, l, scale2);
   return {
     spec: m.symbols.length || m.labels.length ? { ...spec, overlay: { symbols: [...spec.overlay.symbols, ...m.symbols.map((s2) => s2.mark)], labels: [...spec.overlay.labels, ...m.labels.map((s2) => s2.mark)] } } : spec,
     symbolPath: [...spec.overlay.symbols.map((_, i) => `overlay.symbols[${i}]`), ...m.symbols.map((s2) => s2.source)],
     labelPath: [...spec.overlay.labels.map((_, i) => `overlay.labels[${i}]`), ...m.labels.map((s2) => s2.source)]
   };
 }
-var EXIT_INSET, TOWARD, NOTE, LINE_GAP, MARK, NOTE_PAD, noteWidth;
+var EXIT_INSET, TOWARD, DEFAULT_MARK_SCALE, NOTE_OF, NOTE, NOTE_PAD;
 var init_marks = __esm({
   "../artgen-mapgen/src/dungeon/marks.ts"() {
     "use strict";
@@ -15736,11 +15829,10 @@ var init_marks = __esm({
     init_geom2();
     EXIT_INSET = 0.9;
     TOWARD = { n: -90, e: 0, s: 90, w: 180 };
-    NOTE = 12 / 40;
-    LINE_GAP = NOTE * 1.25;
-    MARK = 0.9;
+    DEFAULT_MARK_SCALE = { note: 12 / 40, mark: 0.9 };
+    NOTE_OF = /* @__PURE__ */ new WeakMap();
+    NOTE = DEFAULT_MARK_SCALE.note;
     NOTE_PAD = 0.1;
-    noteWidth = (text3) => textBox(text3, 0, 0, NOTE, { bold: false }).w;
   }
 });
 
@@ -15752,7 +15844,7 @@ function roomLabelLayout(spec, l, o = {}) {
     return { x: s2.x - z / 2, y: s2.y - z / 2, w: z, h: z };
   });
   const noteSize = (o.pageScale ? pointsToPx(PAGE_PT.dungeon.note, o.pageScale) : 12 * u) / k;
-  for (const { mark: n, source } of fileMarks(spec, l).labels) if (source.startsWith("rooms[")) taken.push(textBox(n.text, n.x, n.y + noteSize * 0.35, noteSize, { bold: false }));
+  for (const { mark: n, source } of fileMarks(spec, l, markScale(k, o.pageScale)).labels) if (source.startsWith("rooms[") && !NOTE_OF.get(n)?.outside) taken.push(textBox(n.text, n.x, n.y + noteSize * 0.35, noteSize, { bold: false }));
   const out = [];
   for (const g of l.rooms) {
     const hasBadge = numbers3 && g.number !== void 0, text3 = labels ? g.room.label : void 0;
@@ -15841,18 +15933,75 @@ function labelSize2(l, u, pageScale) {
 }
 function dungeonLabelLayout(spec, k, pageScale, l = layoutDungeon(spec), numbers3 = spec.numbers) {
   const raw = spec.overlay.labels.map((lb) => ({ x: lb.x * k, y: lb.y * k }));
-  if (!pageScale) return { at: raw, unplaced: [] };
-  const u = pageUnit(pageScale), obstacles = spec.overlay.symbols.map((s2) => {
-    const z = PAGE_SYMBOL_MM * pageScale * (s2.scale ?? 1);
+  if (!pageScale) return { at: raw, unplaced: [], leaders: [] };
+  const u = pageUnit(pageScale), mark = PAGE_SYMBOL_MM * pageScale, obstacles = spec.overlay.symbols.map((s2) => {
+    const z = mark * (s2.scale ?? 1);
     return { x: s2.x * k - z / 2, y: s2.y * k - z / 2, w: z, h: z };
   });
   for (const r of roomLabelLayout(spec, l, { ppu: k, pageScale, numbers: numbers3 })) for (const b of [r.badge, r.name]) if (b) obstacles.push({ x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k });
-  const items = spec.overlay.labels.map((lb) => {
+  const boxOf4 = (lb) => {
     const size2 = labelSize2(lb, u, pageScale), text3 = lb.kind === "area" ? lb.text.toUpperCase() : lb.text;
-    return { x: lb.x * k, y: lb.y * k, box: textBox(text3, lb.x * k, lb.y * k + size2 * 0.35, size2, { bold: lb.kind !== "note", spacing: lb.kind === "area" ? size2 * 0.16 : 0 }), clear: 0 };
+    return textBox(text3, lb.x * k, lb.y * k + size2 * 0.35, size2, { bold: lb.kind !== "note", spacing: lb.kind === "area" ? size2 * 0.16 : 0 });
+  };
+  const units = [], byGroup = /* @__PURE__ */ new Map();
+  spec.overlay.labels.forEach((lb, i) => {
+    const note = NOTE_OF.get(lb), box2 = boxOf4(lb), at5 = note ? byGroup.get(note.group) : void 0;
+    if (at5 === void 0) {
+      if (note) byGroup.set(note.group, units.length);
+      units.push({ lines: [i], box: box2, x: lb.x * k, y: lb.y * k, ...note?.outside ? { outside: { at: note.at, room: note.room } } : {} });
+      return;
+    }
+    const u0 = units[at5], x0 = Math.min(u0.box.x, box2.x), y0 = Math.min(u0.box.y, box2.y);
+    u0.box = { x: x0, y: y0, w: Math.max(u0.box.x + u0.box.w, box2.x + box2.w) - x0, h: Math.max(u0.box.y + u0.box.h, box2.y + box2.h) - y0 };
+    u0.lines.push(i);
   });
-  const placed = placeLabels(items, obstacles, { x: 0, y: 0, w: spec.cols * k, h: spec.rows * k }, pageScale * 0.3);
-  return { at: placed.map((p2) => ({ x: p2.x, y: p2.y })), unplaced: placed.flatMap((p2, index) => p2.placed ? [] : [{ index, text: spec.overlay.labels[index].text }]) };
+  const inside3 = units.filter((v) => !v.outside), outside2 = units.filter((v) => v.outside), gap = pageScale * 0.3;
+  const placed = placeLabels(inside3.map((v) => ({ x: v.x, y: v.y, box: v.box, clear: 0 })), obstacles, { x: 0, y: 0, w: spec.cols * k, h: spec.rows * k }, gap);
+  const at4 = raw.map((p2) => ({ ...p2 })), unplaced = [], leaders = [], taken = obstacles.slice();
+  const move = (v, dx, dy) => {
+    for (const i of v.lines) at4[i] = { x: raw[i].x + dx, y: raw[i].y + dy };
+  };
+  inside3.forEach((v, j) => {
+    const p2 = placed[j];
+    move(v, p2.x - v.x, p2.y - v.y);
+    taken.push({ ...v.box, x: v.box.x + p2.x - v.x, y: v.box.y + p2.y - v.y });
+    if (!p2.placed) for (const i of v.lines) unplaced.push({ index: i, text: spec.overlay.labels[i].text });
+  });
+  const W4 = spec.cols * k, H = spec.rows * k;
+  for (const v of outside2) {
+    const [mx, my] = [v.outside.at[0] * k, v.outside.at[1] * k], { w, h } = v.box, own = v.outside.room;
+    const floorAt2 = (x, y) => ownersAt(l, x / k, y / k).filter((o) => !("room" in o && o.room === own)).length ? 2 : ownersAt(l, x / k, y / k).length ? 1 : 0;
+    const cost2 = (b2) => {
+      let worst = 0;
+      for (const fx2 of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) worst = Math.max(worst, floorAt2(b2.x + fx2 * b2.w, b2.y + fy * b2.h));
+      return worst;
+    };
+    let best;
+    for (const r of [0.6, 0.9, 1.3, 1.8, 2.5, 3.4, 4.5]) {
+      for (let s2 = 0; s2 < 16; s2++) {
+        const ang = s2 * Math.PI / 8, dx = Math.cos(ang), dy = Math.sin(ang);
+        const reach = r * mark + Math.min(Math.abs(dx) > 1e-9 ? w / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-9 ? h / 2 / Math.abs(dy) : Infinity);
+        const b2 = { x: mx + dx * reach - w / 2, y: my + dy * reach - h / 2, w, h };
+        if (b2.x < 0 || b2.y < 0 || b2.x + w > W4 || b2.y + h > H || taken.some((t) => overlaps(b2, t, gap))) continue;
+        const c = cost2(b2);
+        if (c < 2 && (!best || c < best.c)) best = { b: b2, c };
+        if (best?.c === 0) break;
+      }
+      if (best) break;
+    }
+    if (!best) {
+      for (const i of v.lines) unplaced.push({ index: i, text: spec.overlay.labels[i].text });
+      taken.push(v.box);
+      continue;
+    }
+    const { b } = best, cx = b.x + w / 2, cy = b.y + h / 2;
+    move(v, cx - (v.box.x + w / 2), cy - (v.box.y + h / 2));
+    taken.push(b);
+    const nx = Math.max(b.x, Math.min(b.x + w, mx)), ny = Math.max(b.y, Math.min(b.y + h, my)), d = Math.hypot(nx - mx, ny - my);
+    if (d > mark / 2) leaders.push([mx + (nx - mx) / d * (mark / 2), my + (ny - my) / d * (mark / 2), nx, ny]);
+  }
+  unplaced.sort((p2, q) => (p2.index ?? 0) - (q.index ?? 0));
+  return { at: at4, unplaced, leaders };
 }
 function dungeonLayersFor(spec, over = {}) {
   const on = Object.fromEntries(DUNGEON_LAYERS.map((l) => [l, true]));
@@ -15883,8 +16032,8 @@ function hatchPattern(k, INK3, cells = 4) {
   }
   return `<pattern id="hatch" patternUnits="userSpaceOnUse" width="${n1(T2)}" height="${n1(T2)}"><path d="${d}" stroke="${INK3}" stroke-width="${n1(sw)}" stroke-linecap="round"/></pattern>`;
 }
-function doorSvg(dr, k, t, u, pal, glyph = "bar") {
-  const INK3 = pal.ink, PAPER2 = pal.floor, TH = { ink: INK3, paper: pal.paper, halo: PAPER2 };
+function doorSvg(door3, k, t, u, pal, glyph = "bar") {
+  const dr = drawnDoor(door3), INK3 = pal.ink, PAPER2 = pal.floor, TH = { ink: INK3, paper: pal.paper, halo: PAPER2 };
   const W4 = dr.width * k, d = Math.max(t * 1.5, 0.28 * k), hw = W4 / 2, sw = n1(Math.max(1, 1.4 * u));
   const rect = (x, y, w, h, fill2) => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="${fill2}"${fill2 === PAPER2 ? ` stroke="${INK3}" stroke-width="${sw}"` : ""}/>`;
   const leaves = (n) => {
@@ -15905,7 +16054,12 @@ function doorSvg(dr, k, t, u, pal, glyph = "bar") {
   else if (dr.kind === "portcullis") {
     const n = Math.max(3, Math.round(dr.width * 4));
     for (let i = 0; i < n; i++) g += `<circle cy="${n1(-hw + W4 * (i + 0.5) / n)}" r="${n1(Math.max(1.2, 0.06 * k))}" fill="${INK3}"/>`;
-  } else if (dr.kind === "arch") g = rect(-d / 2, -hw - d * 0.25, d, d * 0.6, INK3) + rect(-d / 2, hw - d * 0.35, d, d * 0.6, INK3);
+  } else if (dr.kind === "arch") {
+    const s2 = Math.min(0.25 * k, W4 / 4), [f0, f1] = dr.flush ?? [false, false];
+    if (f0) g += rect(-t / 2, -hw - t / 2, t, s2 + t / 2, INK3);
+    if (f1) g += rect(-t / 2, hw - s2, t, s2 + t / 2, INK3);
+    g += rect(-d / 2, -hw + (f0 ? s2 : 0) - d * 0.25, d, d * 0.6, INK3) + rect(-d / 2, hw - (f1 ? s2 : 0) - d * 0.35, d, d * 0.6, INK3);
+  }
   const off2 = dr.inner ? 0 : t / 2, ox = dr.x * k + Math.cos(dr.angle * Math.PI / 180) * off2, oy = dr.y * k + Math.sin(dr.angle * Math.PI / 180) * off2;
   let out = `<g transform="translate(${n1(ox)} ${n1(oy)}) rotate(${n1(dr.angle)})">${g}</g>`;
   if (dr.kind === "secret") {
@@ -15913,6 +16067,15 @@ function doorSvg(dr, k, t, u, pal, glyph = "bar") {
     out += haloText("S", ox, oy + fs * 0.35, fs, INK3, TH, 'font-weight="700"');
   }
   return out;
+}
+function drawnDoor(d) {
+  if (!d.span) return d;
+  const [[ax, ay], [bx, by]] = d.span, w = Math.hypot(bx - ax, by - ay);
+  if (w < 1e-6) return d;
+  let a = Math.atan2(bx - ax, -(by - ay));
+  const da = d.angle * Math.PI / 180;
+  if (Math.cos(a) * Math.cos(da) + Math.sin(a) * Math.sin(da) < 0) a += Math.PI;
+  return { ...d, x: (ax + bx) / 2, y: (ay + by) / 2, angle: a * 180 / Math.PI, width: w, flush: void 0 };
 }
 function wrapText(text3, max2) {
   const lines2 = [];
@@ -15950,7 +16113,9 @@ function dungeonFurniture(spec, o = {}, l = o.layout ?? layoutDungeon(spec), on 
   if (on.legend) {
     const kinds = [...new Set(spec.overlay.symbols.map((s2) => s2.kind))];
     if (kinds.length) {
-      const rh = 22 * u, fs = 12 * u, cw = 190 * u, rows3 = Math.max(6, Math.floor(fr.h * 0.34 / rh)), cols = Math.ceil(kinds.length / rows3), per = Math.ceil(kinds.length / cols);
+      const rh = 22 * u, fs = 12 * u, f3 = spec.furniture, beside = f3?.place === "outside" && f3.side === "right";
+      const cw = 36 * u + Math.max(...kinds.map((kind) => textBox(LEGEND_NAMES(kind), 0, 0, fs, { bold: false }).w)) + 14 * u;
+      const rows3 = Math.max(6, Math.floor((beside ? fr.h - 2 * pad - 12 * u : fr.h * 0.34) / rh)), cols = Math.ceil(kinds.length / rows3), per = Math.ceil(kinds.length / cols);
       const w = cols * cw, h = per * rh + 12 * u;
       items.push({
         id: "legend",
@@ -15998,12 +16163,13 @@ function dungeonFurniture(spec, o = {}, l = o.layout ?? layoutDungeon(spec), on 
   return placeFurniture(items, fr, f.place, f.side ?? "bottom", pad, (b) => coversContent(spec, l, k, b));
 }
 function dungeonRenderSize(spec, o = {}) {
-  const k = o.ppu ?? 40, fr = frameOf(o.crop, spec.cols, spec.rows, k), band = dungeonFurniture(spec, o).band;
+  const k = o.ppu ?? 40, fr = frameOf(o.crop, spec.cols, spec.rows, k), l = o.layout ?? layoutDungeon(spec);
+  const band = dungeonFurniture(withMarks(spec, l, markScale(k, o.pageScale)).spec, o, l).band;
   return { width: fr.w + band.right, height: fr.h + band.bottom, band };
 }
 function renderDungeonSvg(file, o = {}) {
-  const l = o.layout ?? layoutDungeon(file), spec = withMarks(file, l).spec, on = dungeonLayersFor(spec, o.layers);
-  const k = o.ppu ?? 40, W4 = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, t = 0.14 * k * spec.style.wall, fr = frameOf(o.crop, spec.cols, spec.rows, k);
+  const k = o.ppu ?? 40, l = o.layout ?? layoutDungeon(file), spec = withMarks(file, l, markScale(k, o.pageScale)).spec, on = dungeonLayersFor(spec, o.layers);
+  const W4 = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, t = 0.14 * k * spec.style.wall, fr = frameOf(o.crop, spec.cols, spec.rows, k);
   const tp = 0.14 * k * (spec.style.partition ?? spec.style.wall), rock = rockOf(spec), pal = paletteOf(spec), rockFill = pal.rock;
   const INK3 = pal.ink, PAPER2 = pal.paper, FLOOR = pal.floor, WALL = pal.wall, TH = { ink: INK3, paper: PAPER2, halo: FLOOR };
   const parts = [`<rect width="${W4}" height="${H}" fill="${PAPER2}"/>`], defs = [];
@@ -16116,6 +16282,8 @@ function renderDungeonSvg(file, o = {}) {
     }).join("")}</g>`);
   if (on.cellars && ofFill("cellar").length)
     parts.push(`<g id="cellars" fill="none" stroke="${INK3}" stroke-width="${n1(Math.max(1.4 * u, t * 0.7))}" stroke-dasharray="${n1(6 * u)} ${n1(4 * u)}" stroke-linejoin="round">${ofFill("cellar").map((g) => `<path d="${pathData([{ pts: g.outline, closed: true }], k)}"/>`).join("")}</g>`);
+  const labelLay = dungeonLabelLayout(spec, k, o.pageScale, l, on.numbers);
+  if (on.labels && labelLay.leaders.length) parts.push(`<g id="leaders" stroke="${INK3}" stroke-width="${n1(Math.max(1, 0.8 * u))}" stroke-linecap="round">${labelLay.leaders.map(([x1, y1, x2, y2]) => `<path d="M${n1(x1)} ${n1(y1)}L${n1(x2)} ${n1(y2)}"/>`).join("")}</g>`);
   if (on.numbers || on.labels) {
     let nums4 = "", names = "";
     const placed = new Map(roomLabelLayout(spec, l, { ppu: k, pageScale: o.pageScale, numbers: on.numbers, labels: on.labels }).map((r) => [r.room, r]));
@@ -16133,7 +16301,7 @@ function renderDungeonSvg(file, o = {}) {
     if (names) parts.push(`<g id="room-labels">${names}</g>`);
   }
   if (on.labels && spec.overlay.labels.length) {
-    const at4 = dungeonLabelLayout(spec, k, o.pageScale, l, on.numbers).at;
+    const { at: at4 } = labelLay;
     const g = spec.overlay.labels.map((lb, i) => {
       const base = labelSize2(lb, u, o.pageScale), lx = at4[i].x / k, ly = at4[i].y / k;
       const attrs2 = lb.kind === "area" ? `font-weight="700" letter-spacing="${n1(base * 0.16)}"` : lb.kind === "name" ? 'font-weight="700"' : 'font-style="italic"';
@@ -16167,6 +16335,7 @@ var init_render2 = __esm({
     init_underlay();
     init_roomlabels();
     init_marks();
+    init_floor();
     init_walls();
     DUNGEON_LAYERS = ["underlay", "rock", "floors", "buildings", "enclosure", "rings", "grid", "edging", "exits", "doors", "symbols", "cellars", "numbers", "labels", "legend", "title", "scale", "compass"];
     INK2 = "#000000";
@@ -19094,6 +19263,7 @@ __export(dungeon_exports, {
   linkEnds: () => linkEnds,
   linked: () => linked,
   lintDungeon: () => lintDungeon,
+  markScale: () => markScale,
   measureGrid: () => measureGrid,
   nameSize: () => nameSize,
   nestedCandidates: () => nestedCandidates,
@@ -19632,8 +19802,8 @@ var init_spec3 = __esm({
     WATER_KINDS = ["river", "stream", "canal", "moat", "pond", "lake", "sea"];
     WATER_LINES = ["river", "stream", "canal", "moat"];
     WATER_WIDTH_FT = { river: 40, stream: 8, canal: 20, moat: 20, pond: 0, lake: 0, sea: 0 };
-    WALL_KINDS = ["curtain", "stone", "palisade", "fence", "hedge", "drystone", "ruined"];
-    WALL_THICK_FT = { curtain: 10, stone: 6, palisade: 2, fence: 1, hedge: 4, drystone: 2, ruined: 6 };
+    WALL_KINDS = ["curtain", "stone", "palisade", "fence", "hedge", "drystone", "ruined", "cavern"];
+    WALL_THICK_FT = { curtain: 10, stone: 6, palisade: 2, fence: 1, hedge: 4, drystone: 2, ruined: 6, cavern: 8 };
     TOWER_SHAPES = ["round", "square"];
     GATE_KINDS2 = ["gatehouse", "gate", "postern", "opening"];
     BUILDING_KINDS = [
@@ -19745,7 +19915,7 @@ var init_theme2 = __esm({
         },
         roof: { tile: "#b9785b", thatch: "#d2b56e", slate: "#7f8796", stone: "#a8a194", wood: "#9a7a55" },
         ridge: "#5b3b2a",
-        wall: { curtain: "#9b9284", stone: "#a69e90", palisade: "#7b5a39", fence: "#7b5a39", hedge: "#6f9a5a", drystone: "#9b9284", ruined: "#a69e90" },
+        wall: { curtain: "#9b9284", stone: "#a69e90", palisade: "#7b5a39", fence: "#7b5a39", hedge: "#6f9a5a", drystone: "#9b9284", ruined: "#a69e90", cavern: "#8c8276" },
         tower: "#b8b0a2",
         floor: "#f3ead6",
         outerWall: "#3b342b",
@@ -19790,7 +19960,7 @@ var init_theme2 = __esm({
         },
         roof: { tile: "#d0d0d0", thatch: "#e6e6e6", slate: "#a8a8a8", stone: "#bdbdbd", wood: "#c4c4c4" },
         ridge: "#000000",
-        wall: { curtain: "#6e6e6e", stone: "#8a8a8a", palisade: "#000000", fence: "#000000", hedge: "#ffffff", drystone: "#ffffff", ruined: "#9a9a9a" },
+        wall: { curtain: "#6e6e6e", stone: "#8a8a8a", palisade: "#000000", fence: "#000000", hedge: "#ffffff", drystone: "#ffffff", ruined: "#9a9a9a", cavern: "#c8c8c8" },
         tower: "#bdbdbd",
         floor: "#ffffff",
         outerWall: "#000000",
@@ -20230,6 +20400,55 @@ function roofSvg(g, k, p2, u) {
   }
   return g2;
 }
+function cavernLine(w) {
+  const pts2 = w.closed ? [...w.pts, w.pts[0], w.pts[1]] : w.pts, step = Math.max(0.5, w.thickness * 0.45), r = rng(idSeed(`cavern-${w.index}`));
+  const at4 = [];
+  for (let i = 0; i + 3 < pts2.length; i += 2) {
+    const dx = pts2[i + 2] - pts2[i], dy = pts2[i + 3] - pts2[i + 1], len3 = Math.hypot(dx, dy);
+    if (len3 < 1e-9) continue;
+    const n = Math.max(1, Math.round(len3 / step));
+    for (let j = 0; j < n; j++) at4.push({ x: pts2[i] + dx * j / n, y: pts2[i + 1] + dy * j / n, nx: -dy / len3, ny: dx / len3, off: 0 });
+  }
+  if (!w.closed && at4.length) {
+    const q = at4[at4.length - 1];
+    at4.push({ ...q, x: pts2[pts2.length - 2], y: pts2[pts2.length - 1] });
+  }
+  const raw = at4.map(() => (r() - 0.5) * 2 * w.thickness), m = raw.length;
+  at4.forEach((q, i) => {
+    let s2 = 0, c = 0;
+    for (let d = -1; d <= 1; d++) {
+      const j = i + d;
+      if (w.closed || j >= 0 && j < m) {
+        const wt = d ? 1 : 2;
+        s2 += raw[(j % m + m) % m] * wt;
+        c += wt;
+      }
+    }
+    q.off = s2 / c;
+  });
+  if (!w.closed && m) {
+    at4[0].off = 0;
+    at4[m - 1].off = 0;
+  }
+  return at4;
+}
+function cavernSvg(w, k, p2, sw, th, W4, H) {
+  const at4 = cavernLine(w), m = at4.length;
+  if (m < 2) return "";
+  const rough = (extra) => at4.flatMap((q) => [q.x + q.nx * (q.off + extra), q.y + q.ny * (q.off + extra)]);
+  const ring3 = rough(0), out = w.closed ? area2(w.pts) > 0 ? -1 : 1 : 1, path = (q, closed) => pathData([{ pts: q, closed }], k);
+  let g = "";
+  if (w.closed) g += `<path d="M${-k} ${-k}H${n1(W4 + k)}V${n1(H + k)}H${-k}Z${path(ring3, true)}" fill="${p2.wall.cavern}" fill-rule="evenodd"/>`;
+  g += `<path d="${path(rough(out * w.thickness * 0.45), w.closed)}" fill="none" stroke="${p2.ink}" stroke-width="${n1(sw * 0.7)}" stroke-opacity="0.55" stroke-linejoin="round"/>`;
+  let face2 = "";
+  for (let i = 0; i < m; i += 2) {
+    const q = at4[i], x = q.x + q.nx * q.off, y = q.y + q.ny * q.off, len3 = w.thickness * (0.35 + 0.25 * (i * 7 % 5) / 4);
+    face2 += `M${n1(x * k)} ${n1(y * k)}L${n1((x + q.nx * out * len3) * k)} ${n1((y + q.ny * out * len3) * k)}`;
+  }
+  g += `<path d="${face2}" stroke="${p2.ink}" stroke-width="${n1(sw * 0.8)}" stroke-linecap="round" stroke-opacity="0.8"/>`;
+  g += `<path d="${path(ring3, w.closed)}" fill="none" stroke="${p2.ink}" stroke-width="${n1(Math.max(sw * 2.2, th * 0.12))}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  return g;
+}
 function wallSvg(w, k, p2, u, W4, H, defs) {
   const d = line(w.pts, k, w.closed), th = w.thickness * k, sw = Math.max(0.8, 1.1 * u), tone = p2.wall[w.kind];
   const mid = `wall-gates-${w.index}`, cut2 = w.gates.map((g2) => `<rect x="${n1(-g2.width * k / 2)}" y="${n1(-th * 2)}" width="${n1(g2.width * k)}" height="${n1(th * 4)}" transform="translate(${n1(g2.x * k)} ${n1(g2.y * k)}) rotate(${n1(g2.angle)})" fill="#000"/>`).join("");
@@ -20251,6 +20470,7 @@ function wallSvg(w, k, p2, u, W4, H, defs) {
   else if (w.kind === "stone") body3 = S4(th + 2 * sw, p2.ink) + S4(th, tone);
   else if (w.kind === "ruined") body3 = S4(th + 2 * sw, p2.ink, ` stroke-dasharray="${n1(k * 3)} ${n1(k * 1.2)} ${n1(k * 1.5)} ${n1(k * 0.9)}"`) + S4(th, tone, ` stroke-dasharray="${n1(k * 3)} ${n1(k * 1.2)} ${n1(k * 1.5)} ${n1(k * 0.9)}"`);
   else if (w.kind === "drystone") body3 = S4(th + 2 * sw, p2.ink) + S4(th, p2.ripples ? p2.paper : tone) + S4(th * 0.45, p2.ink, ` stroke-dasharray="${n1(th * 0.3)} ${n1(th * 0.5)}" stroke-opacity="0.7"`);
+  else if (w.kind === "cavern") body3 = cavernSvg(w, k, p2, sw, th, W4, H);
   else if (w.kind === "palisade") body3 = S4(th * 0.5, p2.wall.palisade) + dots(th * 0.95, th / 2, p2.ripples ? p2.paper : "#a07a50", p2.ink);
   else if (w.kind === "hedge") body3 = S4(th, p2.ripples ? p2.paper : tone, ' stroke-linecap="round" stroke-linejoin="round"') + dots(th * 0.7, th * 0.52, p2.ripples ? p2.paper : tone, p2.treeDark);
   else body3 = S4(Math.max(sw, th * 0.6), tone) + dots(Math.max(1, 6 / Math.max(1, th / k)) * k * 0.25 + k, Math.max(sw, th * 0.7), tone, p2.ink);
@@ -20430,7 +20650,8 @@ function siteSvg(spec, o) {
     }
     parts.push(`<g id="bridges">${g}</g>`);
   }
-  if (on.walls && l.walls.length) parts.push(`<g id="walls">${l.walls.map((w) => wallSvg(w, k, p2, u, W4, H, defs)).join("")}</g>`);
+  const caverns = on.walls ? l.walls.filter((w) => w.kind === "cavern") : [], others = on.walls ? l.walls.filter((w) => w.kind !== "cavern") : [];
+  if (others.length) parts.push(`<g id="walls">${others.map((w) => wallSvg(w, k, p2, u, W4, H, defs)).join("")}</g>`);
   const txt = textSizes(u, o.pageScale);
   if (on.buildings && l.buildings.length) {
     let g = "";
@@ -20465,6 +20686,7 @@ function siteSvg(spec, o) {
     g += `<path d="${ln2(s2)}" stroke="${p2.grid}" stroke-opacity="${p2.gridOpacity}" stroke-width="${n1(0.9 * u)}"/>`;
     parts.push(`<g id="grid" fill="none">${g}</g>`);
   }
+  if (caverns.length) parts.push(`<g id="caverns">${caverns.map((w) => wallSvg(w, k, p2, u, W4, H, defs)).join("")}</g>`);
   if (on.symbols && spec.overlay.symbols.length)
     parts.push(`<g id="symbols">${spec.overlay.symbols.map((s2) => {
       const sym = SYMBOLS3[s2.kind] ?? SYMBOLS2.trap;
@@ -21044,12 +21266,29 @@ function generateSettlement(spec, ctx = {}) {
   }
   let lay = layoutSettlement(s2);
   const wet = (x, y, pad = 0) => ground2.water(x, y) || lay.water.some((w) => w.area ? inPolygon(w.pts, x, y) || pad > 0 && nearestOnLine([...w.pts, w.pts[0], w.pts[1]], x, y).d < pad : nearestOnLine(w.pts, x, y).d < w.width / 2 + pad);
+  const kept = s2.buildings, keptGrid = new Grid2(cols, rows3);
+  for (const b of kept) keptGrid.poly(rotatePts(footprint(b), b.angle ?? 0, b.x + b.w / 2, b.y + b.h / 2), 0.6, false);
+  const keptAt = (x, y) => kept.length > 0 && x >= 0 && y >= 0 && x < cols && y < rows3 && keptGrid.taken(x, y);
   let C3 = [cols * (0.42 + rand() * 0.16), rows3 * (0.42 + rand() * 0.16)];
+  if (kept.length) {
+    const mid = [kept.reduce((a, b) => a + b.x + b.w / 2, 0) / kept.length, kept.reduce((a, b) => a + b.y + b.h / 2, 0) / kept.length];
+    const half = g.market && !castleOnly ? ft(big ? 45 : 30) : 2, clear = ([x, y]) => !keptGrid.poly(flat2([[x - half, y - half * 0.75], [x + half, y - half * 0.75], [x + half, y + half * 0.75], [x - half, y + half * 0.75]]), 0.5, true);
+    C3 = mid;
+    for (let r = 0; r < Math.max(cols, rows3) && !clear(C3); r += 1) {
+      const ring3 = [];
+      for (let i = 0; i < Math.max(8, r * 6); i++) {
+        const a = i / Math.max(8, r * 6) * Math.PI * 2;
+        ring3.push([mid[0] + Math.cos(a) * r, mid[1] + Math.sin(a) * r]);
+      }
+      const hit = ring3.find((q) => q[0] > 4 && q[1] > 4 && q[0] < cols - 4 && q[1] < rows3 - 4 && clear(q));
+      if (hit) C3 = hit;
+    }
+  }
   for (let r = 0; r < Math.max(cols, rows3) && wet(C3[0], C3[1], 4); r += 1) C3 = [C3[0] + (rand() - 0.5) * r * 0.8, C3[1] + (rand() - 0.5) * r * 0.8].map((v, i) => Math.max(4, Math.min((i ? rows3 : cols) - 4, v)));
   const occ = new Grid2(cols, rows3);
   for (let y = 0.25; y < rows3; y += 0.5) for (let x = 0.25; x < cols; x += 0.5) if (wet(x, y, 0.3)) occ.mark(x, y);
   for (const b of s2.buildings) occ.poly(rotatePts(footprint(b), b.angle ?? 0, b.x + b.w / 2, b.y + b.h / 2), 0.3, false);
-  const roadCost = (x, y) => (wet(x, y) ? 14 : 1) + ground2.slope(x, y) * 40 + (x <= 0 || y <= 0 || x >= cols || y >= rows3 ? 3 : 0);
+  const roadCost = (x, y) => (wet(x, y) ? 14 : 1) + ground2.slope(x, y) * 40 + (x <= 0 || y <= 0 || x >= cols || y >= rows3 ? 3 : 0) + (keptAt(x, y) ? 400 : 0);
   const addRoad = (kind, pts2, label4) => {
     const r = { kind, points: pts2, curve: "smooth", ...label4 && { label: label4 }, origin: ORIGIN2 };
     s2.roads.push(r);
@@ -21097,9 +21336,26 @@ function generateSettlement(spec, ctx = {}) {
   if (!castleOnly) {
     const lanes = s2.kind === "hamlet" ? 1 : s2.kind === "village" ? 3 : s2.kind === "city" ? 18 : big ? 10 : 4, sideKind = big ? "street" : "lane";
     if (g.streets === "grid" && big) {
-      const step = ft(140);
-      for (let x = C3[0] - Rcore; x <= C3[0] + Rcore; x += step) addRoad("street", [r22(x), r22(C3[1] - Rcore), r22(x), r22(C3[1] + Rcore)]).curve = "none";
-      for (let y = C3[1] - Rcore; y <= C3[1] + Rcore; y += step) addRoad("street", [r22(C3[0] - Rcore), r22(y), r22(C3[0] + Rcore), r22(y)]).curve = "none";
+      const step = ft(140), half = ft(ROAD_WIDTH_FT.street) / 2, minRun = 3;
+      const runs = (a, b) => {
+        const len3 = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len3, uy = (b[1] - a[1]) / len3, out = [];
+        let start = null;
+        for (let t = 0; t <= len3 + 1e-9; t += 0.5) {
+          const x = a[0] + ux * t, y = a[1] + uy * t, free = [-half, 0, half].every((o) => !keptAt(x - uy * o, y + ux * o));
+          if (free && start === null) start = t;
+          if ((!free || t + 0.5 > len3 + 1e-9) && start !== null) {
+            const end = free ? len3 : t - 0.5;
+            if (end - start >= minRun) out.push([[a[0] + ux * start, a[1] + uy * start], [a[0] + ux * end, a[1] + uy * end]]);
+            start = null;
+          }
+        }
+        return out;
+      };
+      const street = (a, b) => {
+        for (const [p2, q] of runs(a, b)) addRoad("street", [r22(p2[0]), r22(p2[1]), r22(q[0]), r22(q[1])]).curve = "none";
+      };
+      for (let x = C3[0] - Rcore; x <= C3[0] + Rcore; x += step) street([x, C3[1] - Rcore], [x, C3[1] + Rcore]);
+      for (let y = C3[1] - Rcore; y <= C3[1] + Rcore; y += step) street([C3[0] - Rcore, y], [C3[0] + Rcore, y]);
     } else {
       if (g.streets === "radial" && big) addRoad("street", flat2([...blob(C3, Rcore * 0.55, Rcore * 0.55, 14, 0.1, rand), blob(C3, Rcore * 0.55, Rcore * 0.55, 14, 0.1, rng(0))[0]]));
       for (let i = 0, tries2 = 0; i < lanes && tries2 < lanes * 8; tries2++) {
@@ -21946,6 +22202,23 @@ function validateSettlementGraph(g) {
       } else e.push(`${at4}.${k}: {gate}, {street} or {building}`);
     }
     if (!s2.past.length && !(s2.from && s2.to)) e.push(`${at4}: a street that runs past no building needs both ends`);
+    if (s2.crosses !== void 0) {
+      if (!Array.isArray(s2.crosses)) e.push(`${at4}.crosses: a list of street ids`);
+      else s2.crosses.forEach((c, j) => {
+        if (!streets.has(c)) e.push(`${at4}.crosses[${j}]: no street ${JSON.stringify(c)}`);
+        else if (streets.get(c) === i) e.push(`${at4}.crosses[${j}]: a street cannot cross itself`);
+      });
+    }
+    if (s2.fill !== void 0) {
+      const f = s2.fill;
+      if (!f || typeof f !== "object") e.push(`${at4}.fill: {kind?, share, w?, h?, side?}`);
+      else {
+        if (!(isNum5(f.share) && f.share > 0 && f.share <= 1)) e.push(`${at4}.fill.share: the share of its frontage, above 0 and at most 1`);
+        if (f.kind !== void 0 && !BUILDING_KINDS.includes(f.kind)) e.push(`${at4}.fill.kind: a building kind`);
+        for (const k of ["w", "h"]) if (f[k] !== void 0 && !(isNum5(f[k]) && f[k] > 0)) e.push(`${at4}.fill.${k}: cells, above 0`);
+        if (f.side !== void 0 && !["left", "right", "both"].includes(f.side)) e.push(`${at4}.fill.side: left, right or both`);
+      }
+    }
   });
   const deps = (i) => [g.streets[i].from, g.streets[i].to].flatMap((end) => end && "street" in end && streets.has(end.street) ? [streets.get(end.street)] : []);
   const state = /* @__PURE__ */ new Map();
@@ -22166,6 +22439,7 @@ function* streetCrossings(m) {
   const joinEnd = (S4, T2, k) => k === 0 && S4.s.from && "street" in S4.s.from && S4.s.from.street === T2.id || k === S4.pts.length - 2 && S4.s.to && "street" in S4.s.to && S4.s.to.street === T2.id;
   for (let a = 0; a < m.ss.length; a++) for (let b = a + 1; b < m.ss.length; b++) {
     const A = m.ss[a], B = m.ss[b];
+    if (A.s.crosses?.includes(B.id) || B.s.crosses?.includes(A.id)) continue;
     for (let i = 0; i + 1 < A.pts.length; i++) for (let j = 0; j + 1 < B.pts.length; j++) {
       if (joinEnd(A, B, i) || joinEnd(B, A, j)) continue;
       if (segmentCross(A.pts[i], A.pts[i + 1], B.pts[j], B.pts[j + 1])) yield [a, b];
@@ -22576,6 +22850,36 @@ function wallOutline(boxes, gap, shape2) {
   }
   return out.length >= 3 ? out : h;
 }
+function fillStreets(m, boxes, perCell) {
+  const out = [];
+  const taken = boxes;
+  for (const st of m.ss) {
+    const f = st.s.fill;
+    if (!f) continue;
+    const kind = f.kind ?? "house", ft = SIZE_FT[kind], w = f.w ?? (ft[0] + ft[1]) / 2 / perCell, h = f.h ?? (ft[2] + ft[3]) / 2 / perCell;
+    const pitch = w / f.share, sides = f.side === "left" ? [-1] : f.side === "right" ? [1] : [-1, 1];
+    const runs = [];
+    let total = 0;
+    for (let k = 0; k + 1 < st.pts.length; k++) {
+      const a = st.pts[k], b = st.pts[k + 1], len3 = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len3 < 1e-9) continue;
+      runs.push({ a, len: len3, ux: (b[0] - a[0]) / len3, uy: (b[1] - a[1]) / len3, at: total });
+      total += len3;
+    }
+    let n = 0;
+    for (const side2 of sides) for (let t = w / 2; t + w / 2 <= total + 1e-9; t += pitch) {
+      const r = runs.find((q) => t <= q.at + q.len + 1e-9) ?? runs[runs.length - 1], along2 = t - r.at;
+      const nx = -r.uy * side2, ny = r.ux * side2, off2 = st.width / 2 + m.setback + h / 2;
+      const cx = r.a[0] + r.ux * along2 + nx * off2, cy = r.a[1] + r.uy * along2 + ny * off2;
+      const box2 = boxOf3(cx, cy, w, h, Math.atan2(r.uy, r.ux) / DEG2);
+      if (along2 - w / 2 < -1e-6 || along2 + w / 2 > r.len + 1e-6) continue;
+      if ([...taken, ...out.map((o) => o.box)].some((b) => boxGap(box2, b) < m.least - 1e-6)) continue;
+      if (m.ss.some((o) => o.pts.some((p2, k) => k + 1 < o.pts.length && segBoxDist(box2, p2, o.pts[k + 1]) < o.width / 2 - 1e-6))) continue;
+      out.push({ id: `${st.id.replace(/[^\w-]+/g, "-")}-f${++n}`, kind, box: box2, street: st.i });
+    }
+  }
+  return out;
+}
 function writeFile(m, g, energyTotal, seed, tries) {
   const terms = {}, { boxes, nearest } = energy(m, terms);
   const perCell = g.scale?.perCell ?? 5, unit5 = g.scale?.unit ?? "ft";
@@ -22588,7 +22892,8 @@ function writeFile(m, g, energyTotal, seed, tries) {
       }
     }
   }
-  const inside3 = m.bs.filter((b) => !b.g.outside).map((b) => boxes[b.i]);
+  const filled = fillStreets(m, boxes, perCell);
+  const inside3 = [...m.bs.filter((b) => !b.g.outside).map((b) => boxes[b.i]), ...filled.map((f) => f.box)];
   const wallKind = g.wall && g.wall.kind || "stone";
   const thick = WALL_THICK_FT[wallKind] / perCell;
   const outline2 = m.walled && inside3.length ? wallOutline(inside3, m.wallGap + thick / 2, g.wall && g.wall.shape || "hull") : null;
@@ -22618,7 +22923,7 @@ function writeFile(m, g, energyTotal, seed, tries) {
     }
   }
   const margin = g.margin ?? DEFAULT_MARGIN;
-  const all = [...boxes.flatMap(corners2), ...m.ss.flatMap((s2) => s2.pts), ...outline2 ?? [], ...gatePts];
+  const all = [...boxes.flatMap(corners2), ...filled.flatMap((f) => corners2(f.box)), ...m.ss.flatMap((s2) => s2.pts), ...outline2 ?? [], ...gatePts];
   const x0 = Math.min(...all.map((p2) => p2[0])) - margin, y0 = Math.min(...all.map((p2) => p2[1])) - margin;
   const x1 = Math.max(...all.map((p2) => p2[0])) + margin, y1 = Math.max(...all.map((p2) => p2[1])) + margin;
   const ox = Math.floor(x0), oy = Math.floor(y0), cols = Math.ceil(x1 - ox), rows3 = Math.ceil(y1 - oy);
@@ -22677,6 +22982,14 @@ function writeFile(m, g, energyTotal, seed, tries) {
       origin: "graph"
     });
   });
+  for (const f of filled) {
+    const w = f.box.hw * 2, h = f.box.hh * 2;
+    let angle = Math.atan2(f.box.s, f.box.c) / DEG2;
+    while (angle > 90) angle -= 180;
+    while (angle <= -90) angle += 180;
+    angle = r13(angle);
+    spec.buildings.push({ id: f.id, kind: f.kind, shape: "rect", x: sx(f.box.cx - w / 2), y: sy(f.box.cy - h / 2), w: r13(w), h: r13(h), ...angle && { angle }, number: false, origin: "graph" });
+  }
   for (const gt of m.gates) if (gt.g.label) {
     const i = gt.i;
     spec.overlay.labels.push({ text: gt.g.label, x: sx(gatePts[i][0]), y: sy(gatePts[i][1] - 2), kind: "note", origin: "graph" });
@@ -22715,7 +23028,8 @@ function writeFile(m, g, energyTotal, seed, tries) {
     let len3 = 0, turn = 0;
     for (let k = 0; k + 1 < st.pts.length; k++) len3 += Math.hypot(st.pts[k + 1][0] - st.pts[k][0], st.pts[k + 1][1] - st.pts[k][1]);
     for (let k = 1; k + 1 < st.pts.length; k++) turn = Math.max(turn, angleDiff(bearingOf2(st.pts[k][0] - st.pts[k - 1][0], st.pts[k][1] - st.pts[k - 1][1]), bearingOf2(st.pts[k + 1][0] - st.pts[k][0], st.pts[k + 1][1] - st.pts[k][1])));
-    return { id: st.id, length: r13(len3), buildings: st.stops.length, turn: Math.round(turn) };
+    const nFill = filled.filter((f) => f.street === st.i).length;
+    return { id: st.id, length: r13(len3), buildings: st.stops.length, turn: Math.round(turn), ...st.s.fill && { filled: nFill } };
   });
   const median = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
   const report2 = {
@@ -22755,6 +23069,7 @@ var init_graph2 = __esm({
     init_rng();
     init_geom2();
     init_spec3();
+    init_generate3();
     BUILDING_DRAW_KEYS = ["roof", "stories", "href", "wing", "number", "points"];
     DEFAULT_GAP = 2;
     DEFAULT_LEAST = 1;
@@ -24713,7 +25028,15 @@ var init_schema = __esm({
           past: arr2("the buildings it runs past, in order from its start: an id, or {id, side}; a building lines the first street that names it, and a later one runs past its front", anyOf("", { type: "string" }, obj2("a building and its side", { id: str3("the building"), side: oneOf2("left or right, walking from its start (default: alternating)", ["left", "right"]) }, ["id"]))),
           from: streetEnd("starts"),
           to: streetEnd("ends"),
-          label: str3("its name, drawn along it")
+          label: str3("its name, drawn along it"),
+          crosses: arr2("streets it may cross: a crossing with one of these is a junction, not a fault (either street naming the other is enough)", { type: "string" }),
+          fill: obj2("line it with unkeyed buildings of one kind round what is placed: lots at a share of its frontage, facing it at the setback; a lot too close to a building or across a street is left empty", {
+            kind: oneOf2("the building kind (default house)", BUILDING_KINDS),
+            share: num4("the share of its frontage built on, above 0 and at most 1"),
+            w: num4("cells along a lot's front (default: the kind's middle size)"),
+            h: num4("cells deep (default: the kind's middle size)"),
+            side: oneOf2("which sides, walking from its start (default both)", ["left", "right", "both"])
+          }, ["share"])
         }, ["past"])),
         gates: arr2("gates in the wall", obj2("a gate", {
           id: str3("its id"),
@@ -26782,7 +27105,10 @@ function planPasses(input) {
     const a = scores.get(approved);
     return state({ action: "ready", final: approved, best: best.version, issues: a.gate === false ? a.failing ?? ["gate failed"] : [], why: "approved by the user; nothing newer since" });
   }
-  const userBases = bases.filter(isUserBase), target = userBases.length ? { version: userBases[userBases.length - 1].name, score: scores.get(userBases[userBases.length - 1].name).score } : best;
+  const userBases = bases.filter(isUserBase), lastUserBase = userBases[userBases.length - 1];
+  const iteration = lastUserBase ? bases.filter((b) => b.n >= lastUserBase.n) : [], kept = iteration.filter((b) => !shapeRejected(b.name));
+  const head = kept[kept.length - 1] ?? lastUserBase;
+  const target = head ? { version: head.name, score: scores.get(head.name).score } : best;
   if (gates.includes("shape")) {
     const g = shapeGate(target.version, nextBase, pid(nextBase));
     if (g) return state(g);
@@ -26796,8 +27122,10 @@ function planPasses(input) {
   }
   const lastUser = [...userFb ?? []].reverse().find((f) => vs.some((v) => v.name === f.opens))?.opens;
   let cands;
-  if (lastUser && parseVersion(lastUser).kind === "base") cands = [lastUser, ...finishes.filter((f) => input.finishBase?.[f.name] === lastUser).map((f) => f.name)];
-  else if (lastUser) cands = finishes.filter((f) => f.n >= parseVersion(lastUser).n && input.finishBase?.[f.name] === input.finishBase?.[lastUser]).map((f) => f.name);
+  if (lastUser && parseVersion(lastUser).kind === "base") {
+    const line3 = new Set(bases.filter((b) => b.n >= parseVersion(lastUser).n).map((b) => b.name));
+    cands = [...line3, ...finishes.filter((f) => line3.has(input.finishBase?.[f.name] ?? "")).map((f) => f.name)];
+  } else if (lastUser) cands = finishes.filter((f) => f.n >= parseVersion(lastUser).n && input.finishBase?.[f.name] === input.finishBase?.[lastUser]).map((f) => f.name);
   else cands = [...bases, ...finishes].map((v) => v.name);
   if (cands.some((v) => !shapeRejected(v))) cands = cands.filter((v) => !shapeRejected(v));
   const passing = cands.filter((v) => scores.get(v).gate !== false), pool2 = passing.length ? passing : cands;
@@ -36167,7 +36495,8 @@ function readUnderlay(p2, ref, m) {
   return { map: spec, field: map_exports.generateMap(spec) };
 }
 async function renderDungeonFiles(p2, ref, o = {}) {
-  const m = readDungeon(p2, ref), layout4 = dungeon_exports.layoutDungeon(m), id2 = typeof ref === "string" ? ref : fileStem(ref.file);
+  let m = readDungeon(p2, ref);
+  const layout4 = dungeon_exports.layoutDungeon(m), warnings = [], id2 = typeof ref === "string" ? ref : fileStem(ref.file);
   const out = o.out ?? (typeof ref === "string" ? join4(dungeonsDir(p2), id2, "out") : dirname3(dungeonFile(p2, ref)));
   const formats2 = o.formats ?? ["svg", "png"], files = [];
   if (o.fit && o.ppu !== void 0) throw new Error("--fit and --ppu both set the scale: use one");
@@ -36178,18 +36507,41 @@ async function renderDungeonFiles(p2, ref, o = {}) {
   const pageScale = o.pageScale ?? (o.fit ? PX_PER_MM : void 0), underlay = readUnderlay(p2, ref, m);
   const view = { layers: o.layers, layout: layout4, ...window && { crop: crop3 }, pageScale };
   let ppu = o.fit ? fitPpu(crop3[2], crop3[3], o.fit) : o.ppu ?? 40;
-  const fits = (k) => {
-    const r = dungeon_exports.dungeonRenderSize(m, { ...view, ppu: k }), f = o.fit.unit === "mm" ? PX_PER_MM : 1;
-    return r.width <= o.fit.w * f + 1e-6 && r.height <= o.fit.h * f + 1e-6;
-  };
-  if (o.fit && !fits(ppu)) {
-    let lo = 0, hi = ppu;
-    for (let i = 0; i < 40; i++) {
-      const mid = (lo + hi) / 2;
-      if (fits(mid)) lo = mid;
-      else hi = mid;
+  if (o.fit) {
+    const fit3 = o.fit, f = fit3.unit === "mm" ? PX_PER_MM : 1, start = ppu;
+    const scaleFor = (spec) => {
+      const fits = (k3) => {
+        const r = dungeon_exports.dungeonRenderSize(spec, { ...view, ppu: k3 });
+        return r.width <= fit3.w * f + 1e-6 && r.height <= fit3.h * f + 1e-6;
+      };
+      if (fits(start)) return start;
+      const step = 0.97, least = 0.5;
+      let k2 = start;
+      while (k2 >= least && !fits(k2)) k2 *= step;
+      if (k2 < least) return null;
+      let lo = k2, hi = k2 / step;
+      for (let i = 0; i < 20; i++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const side2 = m.furniture?.side ?? "bottom", band = () => dungeon_exports.dungeonRenderSize(m, { ...view, ppu: start }).band;
+    let k = scaleFor(m);
+    if (k === null && m.furniture && m.furniture.place !== "over") {
+      const other = side2 === "right" ? "bottom" : "right", moved = { ...m, furniture: { ...m.furniture, side: other } }, k2 = scaleFor(moved);
+      if (k2 !== null) {
+        warnings.push(`--fit ${fit3.w}x${fit3.h}${fit3.unit}: the furniture band does not fit ${side2 === "right" ? "right of" : "below"} the map at any scale, so it is drawn ${other === "right" ? "right of" : "below"} it (set furniture.side to ${other} to keep it there)`);
+        m = moved;
+        k = k2;
+      }
     }
-    ppu = lo;
+    if (k === null) {
+      const b = band();
+      throw new Error(`--fit ${fit3.w}x${fit3.h}${fit3.unit}: no scale fits the map and its furniture band (${Math.round(side2 === "right" ? b.right : b.bottom)} px ${side2 === "right" ? "right of" : "below"} the map, sized on the page), on either side: fit a larger box, or leave the legend off (--layers legend=off)`);
+    }
+    ppu = k;
   }
   const px = dungeon_exports.dungeonRenderSize(m, { ...view, ppu }), size2 = [Math.round(px.width), Math.round(px.height)];
   if (formats2.includes("png")) await initNodeMapSvg();
@@ -36205,8 +36557,8 @@ async function renderDungeonFiles(p2, ref, o = {}) {
   }
   return { files: files.map((f) => relative2(process.cwd(), f)), rooms: m.rooms.length, corridors: m.corridors.length, doors: layout4.doors.length, size: size2, crop: crop3, ppu, svg: svgSize([0, 0, px.width, px.height], 1, unit5), pageScale: pageScale ?? null, unplaced: [
     ...dungeon_exports.roomLabelLayout(m, layout4, { ppu, pageScale }).filter((r) => !r.placed).map((r) => ({ room: m.rooms[r.room].id, text: m.rooms[r.room].label ?? String(layout4.rooms[r.room].number ?? "") })),
-    ...dungeon_exports.dungeonLabelLayout(dungeon_exports.withMarks(m, layout4).spec, ppu, pageScale, layout4).unplaced
-  ] };
+    ...dungeon_exports.dungeonLabelLayout(dungeon_exports.withMarks(m, layout4, dungeon_exports.markScale(ppu, pageScale)).spec, ppu, pageScale, layout4).unplaced
+  ], warnings };
 }
 function warningLines(m, max2 = 5) {
   const found = dungeon_exports.lintDungeon(m);
@@ -39018,7 +39370,7 @@ async function feedback(p2, id2, o) {
   if (!b) throw new Error(`no brief ${id2}`);
   requireLocked(p2);
   const row = await assetRow(p2, b), agent = o.by === "agent";
-  if (!["final", "approved", "exported", "stale"].includes(row.status)) throw new Error(`${id2} is ${row.status}: feedback applies to finished assets (wait for final)`);
+  if (!["final", "approved", "exported", "stale"].includes(row.status) && !o.force) throw new Error(`${id2} is ${row.status}: feedback applies to finished assets (wait for final, or pass --force to give it now)`);
   const a = openAsset(assetPathOf(p2, b)), mine = feedbackOf(a).filter((f) => f.by === "agent" === agent), iterations = mine.length + 1;
   const max2 = agent ? projectConfig(p2).review.rosterRevisions : a.budget?.maxUserIterations ?? 3;
   if (iterations > max2 && !o.force) throw new Error(agent ? `${id2}: ${iterations - 1} revisions from roster notes already (review.rosterRevisions ${max2}) \u2014 list the note for the user instead, or pass --force` : `${id2}: ${iterations - 1} user iterations already (budget.maxUserIterations ${max2}) \u2014 escalate: talk it through with the user, or pass --force`);
@@ -39418,7 +39770,7 @@ var init_version2 = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "639ff8f" : void 0;
+    BUILD_SHA = true ? "75df23f" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -42237,7 +42589,7 @@ ${next(i, m.id)}`, json: (m) => V({ cols: m.cols, rows: m.rows }) },
           "       artgen dungeon render <id> [--format svg|png|both] [--ppu 40 | --fit 180x260mm|px] [--page-scale px/mm] [--crop x,y,w,h] [--room id|F.3 \u2026 [--margin 2]] [--layers grid=off,labels=off] [--out dir]",
           "         (--room, repeated, crops round those rooms, their doors and the first --margin cells of each corridor)"
         ],
-        text: (r, i) => [`${i.path ?? i.id} ${r.size.join("\xD7")} px, ${r.ppu} px a cell, window ${r.crop.join(",")}: ${r.rooms} rooms, ${r.corridors} corridors, ${r.doors} doors`, ...r.unplaced.map((u) => u.room !== void 0 ? `  no free spot for room ${u.room}'s label "${u.text}"` : `  no free spot for label ${u.index} "${u.text}"`), ...r.files.map((f) => `  ${f}`)].join("\n"),
+        text: (r, i) => [`${i.path ?? i.id} ${r.size.join("\xD7")} px, ${r.ppu} px a cell, window ${r.crop.join(",")}: ${r.rooms} rooms, ${r.corridors} corridors, ${r.doors} doors`, ...(r.warnings ?? []).map((w) => `  warning: ${w}`), ...r.unplaced.map((u) => u.room !== void 0 ? `  no free spot for room ${u.room}'s label "${u.text}"` : `  no free spot for label ${u.index} "${u.text}"`), ...r.files.map((f) => `  ${f}`)].join("\n"),
         json: (r) => V(r)
       },
       mcp: { content: renderPreview },
@@ -43688,7 +44040,7 @@ ${next3(i, m.id)}`,
       module: "maps",
       effect: "write",
       summary: "Change a settlement's contents with a list of edits, in order.",
-      description: `Change a settlement's contents, in order. Site coordinates are cells (x right, y down; settlement_get says the cell size); a building's floor coordinates are plan cells (5 ft) from the footprint's top-left corner before it is turned. ops (each {op, \u2026fields}): building.add {kind, x, y, w, h, shape?: rect|L|T|circle|octagon|poly, points?, wing?: [w,h] (L/T), angle? (degrees), roof?: gable|hip|flat|battlement|cone|thatch|none, stories?, label?, number? (false hides it), href?, id?} | building.set {id, \u2026the same} | building.move {id, x, y} | building.rm {id} | interior {id, seed?, stories?} (lay its floors out: rooms, doors, windows, stairs, furniture by kind) | interior.clear {id} | floor.add {building, level (0 ground, 1 up, -1 cellar), name?} | floor.rm {building, level} | room.add {building, level, shape?: rect|circle|octagon|cave|poly, x, y, w, h, points?, label?, id?} | room.set {building, level, id, \u2026} | room.rm {building, level, id} | connect {building, level, a, b, kind?: door|secret|locked|portcullis|arch|open, at?, width?} (a door in the wall two rooms share) | disconnect {building, level, index} | door {building, level, at: [x,y], kind?, width?} (in the outer wall) | window {building, level, at, width?} | fixture.add {building, level, kind, x, y (its centre), w?, h? (default: the kind's true size), angle?, label?} | fixture.rm {building, level, index} | prop.add {kind, x, y, w?, h?, angle?} (a fixture on the site: well, cart, stall, \u2026) | prop.rm {index} | road.add {kind: highway|street|lane|alley|path|track, points: [x,y,\u2026], width?, curve?: smooth, label?} | water.add {kind: river|stream|canal|moat (lines, width?) | pond|lake|sea (areas), points} | wall.add {kind: curtain|stone|palisade|fence|hedge|drystone|ruined, points, closed?, thickness?, towers?: {shape: round|square, size?, at?: "corners"|[vertex indices], every? (cells)}} | wall.gate {index, at, kind?: gatehouse|gate|postern|opening, width?, drawbridge?} | area.add {kind: field|garden|orchard|wood|scrub|marsh|graveyard|market|square|yard|paddock|rubble, points, label?} | tree.add {kind: tree|conifer|bush|rock|boulder|stump|reeds, x, y, size?} | tree.scatter {kind, area: [x,y,\u2026], count, seed?} | label {text, x, y, kind?: name|note|area|street, size?, angle?, href?} | symbol {kind, x, y, scale?, angle?} | road.rm, water.rm, wall.rm, area.rm, tree.rm, label.rm, symbol.rm {index}.`,
+      description: `Change a settlement's contents, in order. Site coordinates are cells (x right, y down; settlement_get says the cell size); a building's floor coordinates are plan cells (5 ft) from the footprint's top-left corner before it is turned. ops (each {op, \u2026fields}): building.add {kind, x, y, w, h, shape?: rect|L|T|circle|octagon|poly, points?, wing?: [w,h] (L/T), angle? (degrees), roof?: gable|hip|flat|battlement|cone|thatch|none, stories?, label?, number? (false hides it), href?, id?} | building.set {id, \u2026the same} | building.move {id, x, y} | building.rm {id} | interior {id, seed?, stories?} (lay its floors out: rooms, doors, windows, stairs, furniture by kind) | interior.clear {id} | floor.add {building, level (0 ground, 1 up, -1 cellar), name?} | floor.rm {building, level} | room.add {building, level, shape?: rect|circle|octagon|cave|poly, x, y, w, h, points?, label?, id?} | room.set {building, level, id, \u2026} | room.rm {building, level, id} | connect {building, level, a, b, kind?: door|secret|locked|portcullis|arch|open, at?, width?} (a door in the wall two rooms share) | disconnect {building, level, index} | door {building, level, at: [x,y], kind?, width?} (in the outer wall) | window {building, level, at, width?} | fixture.add {building, level, kind, x, y (its centre), w?, h? (default: the kind's true size), angle?, label?} | fixture.rm {building, level, index} | prop.add {kind, x, y, w?, h?, angle?} (a fixture on the site: well, cart, stall, \u2026) | prop.rm {index} | road.add {kind: highway|street|lane|alley|path|track, points: [x,y,\u2026], width?, curve?: smooth, label?} | water.add {kind: river|stream|canal|moat (lines, width?) | pond|lake|sea (areas), points} | wall.add {kind: curtain|stone|palisade|fence|hedge|drystone|ruined|cavern (closed: solid rock beyond it), points, closed?, thickness?, towers?: {shape: round|square, size?, at?: "corners"|[vertex indices], every? (cells)}} | wall.gate {index, at, kind?: gatehouse|gate|postern|opening, width?, drawbridge?} | area.add {kind: field|garden|orchard|wood|scrub|marsh|graveyard|market|square|yard|paddock|rubble, points, label?} | tree.add {kind: tree|conifer|bush|rock|boulder|stump|reeds, x, y, size?} | tree.scatter {kind, area: [x,y,\u2026], count, seed?} | label {text, x, y, kind?: name|note|area|street, size?, angle?, href?} | symbol {kind, x, y, scale?, angle?} | road.rm, water.rm, wall.rm, area.rm, tree.rm, label.rm, symbol.rm {index}.`,
       params: {
         id: idParam("the settlement id", "settlement edit: <id>"),
         path: pathParam("settlement"),
@@ -43863,7 +44215,7 @@ ${next3(i, m.id)}`,
       "wall",
       "Add a wall, put a gate in one, or remove one.",
       [
-        "       artgen settlement wall <id> add curtain|stone|palisade|fence|hedge|drystone|ruined --points x,y,\u2026 [--closed] [--thickness n] [--towers round|square [--tower-size n] [--tower-every n]]",
+        "       artgen settlement wall <id> add curtain|stone|palisade|fence|hedge|drystone|ruined|cavern --points x,y,\u2026 [--closed] [--thickness n] [--towers round|square [--tower-size n] [--tower-every n]]",
         "                  | wall <id> gate <i> --at x,y [--kind gatehouse|gate|postern|opening] [--width n] [--drawbridge] | wall <id> rm <i>"
       ],
       { closed: p.bool("a closed ring"), thickness: p.num("thickness"), towers: p.str("round | square"), tower_size: p.num("tower size"), tower_every: p.num("a tower every n cells"), at: AT, kind: p.str("gate: gatehouse | gate | postern | opening"), drawbridge: p.bool("gate: with a drawbridge") }
@@ -44071,7 +44423,7 @@ ${next3(i, m.id)}`,
       module: "maps",
       effect: "write",
       summary: "Lay a settlement out to a graph: buildings lining streets, at the spacing, distances and bearings asked, in a wall with gates.",
-      description: `Lay a settlement out from a graph (artgen schema settlement-graph): its buildings (id, w along the front and h back from it in cells, kind (a building kind, or an area kind such as market drawn as open ground), shape, turns?, at? a fixed top-left, angle?, outside? the wall, gap?, draw?), its streets (kind, width?, past: the buildings it runs past in order, each an id or {id, side: left|right}, from?/to?: {gate}, {street} (a junction) or {building}), its gates (id, bearing: the side it stands on, kind, road?: the road out to the edge), ties between buildings (a, b, distance? between centres, bearing?, hold?), the wall (kind, gap, towers, shape hull|box, or false), spacing {gap: the target to a building's nearest neighbour, least, setback from a street}, bend (the most a street turns at one building), footprint, scale, seed and tries. A building that lines a street faces it, turned with it; the wall is drawn round what stands inside, each gate where its street meets it, a road out of each. Writes a new settlement file (everything origin "graph"); the report gives each building's place, the gaps against the target, each tie against its own, each street, the energy by term, and faults (ties a quarter off or 45\xB0 off, buildings closer than least or across a street, streets that cross or turn past their bend).`,
+      description: `Lay a settlement out from a graph (artgen schema settlement-graph): its buildings (id, w along the front and h back from it in cells, kind (a building kind, or an area kind such as market drawn as open ground), shape, turns?, at? a fixed top-left, angle?, outside? the wall, gap?, draw?), its streets (kind, width?, past: the buildings it runs past in order, each an id or {id, side: left|right}, from?/to?: {gate}, {street} (a junction) or {building}, crosses?: the streets it may cross at a junction, fill?: {kind?, share, w?, h?, side?} lines it with unkeyed buildings round what is placed), its gates (id, bearing: the side it stands on, kind, road?: the road out to the edge), ties between buildings (a, b, distance? between centres, bearing?, hold?), the wall (kind, gap, towers, shape hull|box, or false), spacing {gap: the target to a building's nearest neighbour, least, setback from a street}, bend (the most a street turns at one building), footprint, scale, seed and tries. A building that lines a street faces it, turned with it; the wall is drawn round what stands inside, each gate where its street meets it, a road out of each. Writes a new settlement file (everything origin "graph"); the report gives each building's place, the gaps against the target, each tie against its own, each street, the energy by term, and faults (ties a quarter off or 45\xB0 off, buildings closer than least or across a street, streets that cross (unless one names the other in crosses) or turn past their bend).`,
       params: {
         id: idParam("the new settlement's id", "settlement layout: <id> (or --file)"),
         path: pathParam("settlement"),
