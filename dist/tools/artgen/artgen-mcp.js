@@ -7113,6 +7113,16 @@ function bodyRig(plan2, o) {
         rel5[n] = pose.angles[n];
       }
     });
+    if (o.continuous && clip.lift && spec.chain) {
+      let at4;
+      for (const n of spec.chain) {
+        const [a, b] = p3[n], L2 = lengths[n], A = at4 ?? a;
+        const fx2 = b[0] - a[0], fz = b[2] - a[2], fl2 = Math.hypot(fx2, fz) || 1, dy = Math.max(-L2, Math.min(L2, b[1] - a[1])), h3 = Math.sqrt(L2 * L2 - dy * dy);
+        const B = [A[0] + fx2 / fl2 * h3, A[1] + dy, A[2] + fz / fl2 * h3];
+        p3[n] = [A, B];
+        at4 = B;
+      }
+    }
     return { p3, rel: rel5 };
   };
   let fc = 0;
@@ -7377,7 +7387,7 @@ var init_rigs = __esm({
           for (let i = 0; i < n; i++) lift[`seg${i}`] = [up(i), up(i + 1)];
           return { angles: rel5, root, lift };
         };
-        return { groups: [{ plane: "ground", sign: 1, bones, z: {}, origin: [0, 0, 0] }], clip, anchorBones: { head: ["seg0", 0], tail: [`seg${n - 1}`, 1] } };
+        return { groups: [{ plane: "ground", sign: 1, bones, z: {}, origin: [0, 0, 0] }], clip, anchorBones: { head: ["seg0", 0], tail: [`seg${n - 1}`, 1] }, chain: Object.keys(bones) };
       },
       turret({ H, len: len3, prop: prop2 }) {
         const hullH = H * prop2("hullH"), at4 = prop2("turretAt");
@@ -8384,7 +8394,7 @@ function buildMesh(scene, o = {}) {
     bounds: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]
   };
 }
-var MESH_BUDGETS, meshBudget;
+var MESH_BUDGETS, meshBudget, meshCell;
 var init_build = __esm({
   "../artgen-scene/src/mesh/build.ts"() {
     "use strict";
@@ -8407,6 +8417,7 @@ var init_build = __esm({
       kit: 8e3
     };
     meshBudget = (kind) => kind && MESH_BUDGETS[kind] || 2e3;
+    meshCell = (budget, extent) => extent > 0 && budget > 0 ? extent * Math.sqrt(12 / budget) : 0;
   }
 });
 
@@ -9013,7 +9024,13 @@ function buildRigged(scene, o) {
     }
     return { ...c, times, poses };
   });
-  return { rig: pose.rig, skeleton, lods, clips: clips2 };
+  const vs = scene.voxelSet(), filled = new Set(vs.cells.map((c) => c.v.join(","))), shown5 = /* @__PURE__ */ new Set();
+  for (const c of vs.cells) {
+    const [x, y, z] = c.v;
+    if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, d]) => !filled.has(`${x + a},${y + b},${z + d}`))) shown5.add(vs.parts[c.part]);
+  }
+  const partNames = [...new Set(field.solids.filter((x) => x.geometry && shown5.has(x.part)).map((x) => x.part))];
+  return { rig: pose.rig, partNames, skeleton, lods, clips: clips2 };
 }
 function riggedChecks(m, o) {
   const lod0 = m.lods[0], out = meshChecks(lod0.result.mesh, { budget: o.budget, atlas: lod0.result.atlas, texels: lod0.result.texels, metresPerUnit: o.metresPerUnit, height: o.height });
@@ -9061,6 +9078,15 @@ function riggedChecks(m, o) {
     }
   }
   out.push({ id: "skin-stretch", status: most > limit ? "flag" : "pass", detail: `an edge stretches at most ${most.toFixed(2)}\xD7${at4 ? ` (${at4})` : ""}${most > limit ? `, over ${limit}\xD7: blend the joint wider or split the part at it` : ""}` });
+  const lost = m.lods.map((l) => {
+    const has2 = new Set([...l.result.mesh.part].map((p2) => l.result.mesh.parts[p2]));
+    return (m.partNames ?? []).filter((n) => !has2.has(n));
+  });
+  out.push({
+    id: "part-lost",
+    status: lost[0].length ? "fail" : lost.some((x) => x.length) ? "flag" : "pass",
+    detail: lost.some((x) => x.length) ? lost.map((x, i) => x.length ? `LOD${i} lost ${x.join(", ")}` : "").filter(Boolean).join("; ") + ": make the part thicker than a grid cell (ctx.lib.meshCell), or hide it inside another part" : `every named part (${(m.partNames ?? []).length}) is in every level`
+  });
   const over = m.lods.filter((l) => l.result.mesh.indices.length / 3 > l.budget);
   out.push({ id: "lod-budget", status: over.length ? "fail" : "pass", detail: m.lods.map((l, i) => `LOD${i} ${l.result.mesh.indices.length / 3}/${l.budget}`).join(", ") });
   return out;
@@ -25096,6 +25122,11 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
     get pxPerMetre() {
       return pxPerMetre(dir);
     },
+    /**
+     * A4b: the side of a mesh grid cell (model units) a triangle budget gives a model `extent` units across, about: a part
+     * thinner than a cell can vanish from the mesh (`part-lost`), so make thin parts (a wing membrane) 1.5 cells thick.
+     */
+    meshCell: (budget, extent) => meshCell(budget, extent),
     line: line3,
     post: {
       ...post_exports,
@@ -25436,6 +25467,7 @@ var init_render4 = __esm({
     init_particles();
     init_scene();
     init_scene3d();
+    init_build();
     init_vox();
     FACINGS = {
       1: ["s"],
@@ -35552,7 +35584,7 @@ function validateBrief(b, where = "brief") {
   if (b.rigged !== void 0) {
     if (typeof b.rigged !== "boolean") e.push(`${at4}: rigged must be true or false`);
     else if (b.rigged && b.kind !== "character" && b.kind !== "creature") e.push(`${at4}: rigged applies to characters and creatures`);
-    else if (b.rigged && b.body !== void 0 && b.body !== "humanoid") e.push(`${at4}: rigged figures are humanoid for now (the rigged template is the biped; other bodies: ctx.lib.rigs.body3d by hand)`);
+    else if (b.rigged && b.body !== void 0 && !["humanoid", "quadruped", "large", "flyer", "serpent"].includes(b.body)) e.push(`${at4}: a rigged figure's body is humanoid, quadruped, large, flyer or serpent`);
   }
   if (b.autotile !== void 0 && !["wang16", "blob47"].includes(b.autotile)) e.push(`${at4}: autotile must be wang16 or blob47`);
   if (b.surface !== void 0 && !["wall", "floor", "ceiling", "sky"].includes(b.surface)) e.push(`${at4}: surface must be wall, floor, ceiling or sky`);
@@ -39138,8 +39170,8 @@ function removeBriefFile(p2, id2) {
 function templateFor(b, dir) {
   const view = b.view ?? dir.camera.view, figure = ["character", "creature"].includes(b.kind);
   if (figure && b.rigged) {
-    const t = findTemplate(view, "character-rigged");
-    return t.kind === "character-rigged" ? t : { ...findTemplate("fp", "character-rigged"), fallback: view !== "fp" };
+    const kind = b.body && b.body !== "humanoid" ? `creature-rigged-${b.body === "large" ? "quadruped" : b.body}` : "character-rigged", t = findTemplate(view, kind);
+    return t.kind === kind ? t : { ...findTemplate("fp", kind), fallback: view !== "fp" };
   }
   if (figure && b.body && b.body !== "humanoid") return findTemplate(view, `creature-${b.body}`);
   if (b.kind === "kit") return findTemplate("fp", "kit");
@@ -39770,7 +39802,7 @@ var init_version2 = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "75df23f" : void 0;
+    BUILD_SHA = true ? "5fdc603" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -45958,7 +45990,7 @@ var init_art_production = __esm({
         gates: p.list("string", "stages the user approves before the pipeline goes on: placeholder, shape (replaces review.gates for this brief)"),
         rotate: p.oneOf(["rotsprite"], "make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8", { error: "rotsprite" }),
         rotate_from: p.str("the facing a rotated asset draws (default e)"),
-        rigged: p.bool("a rigged 3D figure (a humanoid built along the 3D body rig; artgen rig exports its skinned .glb)"),
+        rigged: p.bool("a rigged 3D figure built along the 3D body rig of its body (humanoid, or with --body quadruped, large, flyer or serpent); artgen rig exports its skinned .glb"),
         vary: p.int("reviewed variants: how many variant numbers (1..n) a game may generate (artgen sweep, then approve)"),
         open: p.list("string", "with vary: parameters a game may set, and the values allowed, as name=min..max or name=a|b, height=0.8..1.2,lid=true|false"),
         break_contract: p.bool("allow changing an exported animation's contract")

@@ -42,12 +42,18 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
   `P.at(bone, u, fwd, side, up)` places things in the body's frame (eyes, keys, a held item). Model frame: x right on
   screen, y toward the viewer (the body's forward), z up, the feet on z = 0, the body's right at −x. Start from the
   template `fp/character-rigged` (brief `rigged: true`); it draws in the brief's view at the brief's `height`.
+- Rigged creatures (A4b): `brief add <id> --kind creature --rigged --body quadruped|large|flyer|serpent` starts from
+  `fp/creature-rigged-quadruped` (`large` too, with the large proportions), `-flyer` or `-serpent`, built the same way
+  along `body3d('quadruped' | 'large' | 'flyer' | 'serpent', …)`. A quadruped's height is the top of its back, a
+  serpent's how high its head rears; a flyer hovers over its shadow (the origin) and its wings are membranes over the wing
+  bones. Keep a part that meets a joint thinner than about half the shorter bone (the body as an ellipsoid that ends at
+  the hips and shoulders, slim limbs), or `skin-stretch` flags it: the skin blends only that far across a joint.
 - The sprites are the rig's poses (every state, facing and frame); `artgen rig <id> [--lods n] [--keys n] [--out dir]`
   meshes the bind pose (idle, t = 0) under the budget, skins it to the bones (a vertex follows the bone of the part it lies
   on, blended across each joint), samples each brief state as a clip as long as the sprite's (a one-frame state: 2 s) and
   adds levels of detail (a quarter of the budget each): `out/<id>.rigged.glb` and `out/<id>-clips.png` (a row per clip).
 - Its checks: the mesh checks on LOD0, then `skin-weights`, `skin-bound` (fails on a bone the rig hasn't; flags parts
-  without one), `clip-lengths`, `skin-stretch` and `lod-budget`. **`skin-stretch` flags parts that touch in the bind pose
+  without one), `clip-lengths`, `skin-stretch`, `part-lost` (a named part the mesh drops: fails on LOD0, flags a later level; make it thicker than `ctx.lib.meshCell(budget, extent)`, the mesh's grid cell, or hide it inside another part) and `lod-budget`. **`skin-stretch` flags parts that touch in the bind pose
   but move apart** (a hand against the hip, a long coat skirt over swinging thighs, a prop at the hip where the hand hangs):
   the mesh bridges them and the bridge tears when they part. Leave a gap of half a unit or more between parts on
   different bones, or end a skirt near the hip joints.
