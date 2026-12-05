@@ -5,6 +5,8 @@
  *
  *   variants 1..vary.variants          each generated and checked: the sprite gate, and the mesh and skin checks of
  *                                      its model when the recipe builds one (all of them up to 256, a spread sample above)
+ *                                      and its game data against variant 0's (A5): a collision size 15 % off, a
+ *                                      speed or event 10 % off, fails it (after scaling by height, with vary.scales)
  *   each open parameter                its lowest, middle and highest value, on a few of those variants
  *   art/sheets/sweep-<id>.png          the contact sheet: `--sample` variants, always with the ones nearest the extremes
  *                                      of each parameter (a bench asset: its out/<id>-sweep.png)
@@ -14,6 +16,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { contactSheet, paramSchema, resolveParams, type BriefVary, type Grid, type LedgerEntry, type OpenValues } from 'artgen-core';
 import { modelBuild } from 'artgen-generate/model.ts';
+import { gameDrift } from 'artgen-scene/mesh/game.ts';
 import type { LoadedRecipe } from 'artgen-generate';
 import { contextFor, ledgerFor, loadBase, passState, renderVersion, versionsIn, type AssetDir } from './asset.ts';
 import { initNodeSvg, writeGrid } from './node.ts';
@@ -76,6 +79,11 @@ function attempt(what: SweepFailure['what'], f: () => SweepFailure[]): SweepFail
   try { return f(); } catch (e) { return [{ what, id: 'error', detail: (e as Error).message.split('\n')[0] }]; }
 }
 
+/** Variant 0's model, or nothing when it does not build (each run then reports its own failure). */
+function attempt0<T>(f: () => T): T | undefined {
+  try { return f(); } catch { return undefined; }
+}
+
 /** The version a sweep checks: the final the bundle would export (with the base it binds), else the latest base. */
 export async function sweepVersion(a: AssetDir): Promise<{ base: string; finish?: string; version: string }> {
   const st = await passState(a), final = st.next.action === 'ready' ? st.next.final : undefined;
@@ -111,6 +119,9 @@ export async function sweepAsset(a: AssetDir, o: { sample?: number; sheet?: stri
   const numbers = sweepVariants(vary.variants, o.all), plan: { variant: number; params?: Record<string, unknown> }[] = numbers.map(variant => ({ variant }));
   for (const [k, allowed] of Object.entries(open)) for (const x of probeValues(allowed)) for (const variant of spread(numbers, PROBE_VARIANTS)) plan.push({ variant, params: { [k]: x } });
 
+  // game data holds for every variant only if it stays near variant 0's (A5, docs/BREADTH3D.md §5.2)
+  const scales = vary.scales?.height, v0 = model ? attempt0(() => modelBuild(recipe, a.dir, { variant: 0 }, {}, label).result) : undefined;
+  const h0 = resolveParams(declared, 0, {}).height;
   const runs: (SweepRun & { grid?: Grid })[] = [];
   for (const q of plan) {
     let grid: Grid | undefined;
@@ -120,8 +131,14 @@ export async function sweepAsset(a: AssetDir, o: { sample?: number; sheet?: stri
       grid = r.render.cells[0]?.grid;
       failures.push(...r.report.checks.filter(c => c.status === 'fail').map(c => ({ what: 'sprites' as const, id: c.id, detail: c.detail ?? '' })));
     } catch (e) { failures.push({ what: 'sprites', id: 'error', detail: (e as Error).message.split('\n')[0] }); }
-    if (model) failures.push(...attempt('model', () => modelBuild(recipe, a.dir, q, {}, label).result.checks.filter(c => c.status === 'fail').map(c => ({ what: 'model' as const, id: c.id, detail: c.detail }))));
     const values = resolveParams(declared, q.variant, q.params ?? {});
+    if (model) failures.push(...attempt('model', () => {
+      const b = modelBuild(recipe, a.dir, q, {}, label), m = b.result, out = m.checks.filter(c => c.status === 'fail').map(c => ({ what: 'model' as const, id: c.id, detail: c.detail }));
+      const ratio = typeof values.height === 'number' && typeof h0 === 'number' && h0 > 0 ? values.height / h0 : 1;
+      const drift = v0 ? gameDrift(v0.info, m.info, { ratio, scales, voxel: m.info.metresPerUnit / b.scene.k }) : [];
+      if (drift.length) out.push({ what: 'model', id: 'game-drift', detail: drift.join('; ') });
+      return out;
+    }));
     runs.push({ variant: q.variant, ...(q.params && { params: q.params }), values: Object.fromEntries(Object.keys(schema).concat(Object.keys(q.params ?? {})).map(k => [k, values[k]])), failures, grid });
   }
 

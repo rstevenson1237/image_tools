@@ -18,6 +18,7 @@ import { buildMesh, type MeshOptions, type MeshResult } from './build.ts';
 import { meshChecks, type MeshCheck } from './checks.ts';
 import { sceneField } from './field.ts';
 import { ARRAY_BUFFER, binWriter, CLAMP, ELEMENT_ARRAY_BUFFER, glMeshArrays, materialOf, NEAREST, typedBytes } from './gltf.ts';
+import { socketNodeJson, type ClipGame, type GameData, type SocketNode } from './game.ts';
 import { jointPoses, skeletonOf, skinPose, skinWeights, type JointPose, type Skeleton, type Skin, type SkinOptions } from './skin.ts';
 import { orbitCamera, rasterMesh, viewOfMesh, type ViewMesh } from './view.ts';
 
@@ -160,6 +161,10 @@ export interface RiggedGlbOptions {
   metresPerUnit: number;
   /** Switch distances of the levels, metres (default: the model's height × 0, 4, 12, 30). */
   distances?: number[];
+  /** Game data (A5): `extras.artgen.game`, each clip's speed and events, and the sockets as nodes under their bones. */
+  game?: GameData;
+  clipGame?: Record<string, ClipGame>;
+  sockets?: SocketNode[];
 }
 
 /** Row-major 3×3 rotation → glTF quaternion [x, y, z, w]. */
@@ -249,6 +254,11 @@ export function riggedGlb(m: RiggedModel, o: RiggedGlbOptions): Uint8Array {
     return { name: c.state, samplers, channels };
   });
 
+  // sockets (A5): empty nodes under their bones, so they move with the clips
+  for (const k of o.sockets ?? []) {
+    const bi = k.parent === null ? -1 : sk.bones.indexOf(k.parent), parent = nodes[bi < 0 ? 0 : jointNode[bi]];
+    nodes.push(socketNodeJson(k)); (parent.children ??= []).push(nodes.length - 1);
+  }
   const unlit = m.lods[0].result.look === 'baked';
   const json = {
     asset: { version: '2.0', generator: 'artgen' }, ...(unlit && { extensionsUsed: ['KHR_materials_unlit'] }),
@@ -258,7 +268,8 @@ export function riggedGlb(m: RiggedModel, o: RiggedGlbOptions): Uint8Array {
     extras: {
       artgen: {
         rig: { plan: m.rig.plan, set: m.rig.set, height: m.rig.height, bones: sk.bones }, metresPerUnit: s, look: m.lods[0].result.look, mode: m.lods[0].result.mode,
-        lods: lodInfo, clips: Object.fromEntries(m.clips.map(c => [c.state, { duration: c.duration, loop: c.loop, keys: c.times.length }])),
+        lods: lodInfo, clips: Object.fromEntries(m.clips.map(c => [c.state, { duration: c.duration, loop: c.loop, keys: c.times.length, ...o.clipGame?.[c.state] }])),
+        ...(o.game && { game: o.game }),
       },
     },
   };

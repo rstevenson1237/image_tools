@@ -130,6 +130,9 @@ type Vox = Map<string, { v: V3; ramp: FaceRamp; solid: string; mat: string[]; pa
 const key = (v: V3) => `${v[0]},${v[1]},${v[2]}`;
 const FACING_ROT: Record<string, number> = { s: 0, w: 90, n: 180, e: 270 };
 
+/** A declared socket (A5): model units, bind pose; `forward` is a unit vector. */
+export interface SceneSocket { name: string; bone?: string; at: V3; forward: V3 }
+
 export class Scene3D {
   readonly specs: Spec3[] = [];
   readonly k: number;
@@ -144,6 +147,8 @@ export class Scene3D {
   readonly kit?: KitLayout;
   /** Metres per model unit, when the scene sets it (`unit`, or a kit's). */
   readonly unit?: number;
+  /** Sockets (A5, docs/BREADTH3D.md §5.5): named points that move with a bone or a part, in model units in the bind pose. */
+  readonly sockets: SceneSocket[] = [];
   private warnings: string[] = [];
 
   constructor(dir: DirContext, opts: Scene3DOptions = {}) {
@@ -153,6 +158,21 @@ export class Scene3D {
   }
 
   add(...s: Spec3[]): this { this.specs.push(...s); return this; }
+
+  /**
+   * Declare a socket (A5): a named point for a held sword, a muzzle flash, a health bar or a rider. `at` is in model units
+   * in the bind pose, `bone` the bone or part it moves with (none: the model's root), `forward` the direction its local
+   * +z points (default the model's forward, +y). The `.glb` gets an empty node `socket_<name>` under that bone's node.
+   */
+  socket(name: string, o: { bone?: string; at: V3; forward?: V3 }): this {
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`3D socket ${JSON.stringify(name)}: name it with lowercase letters, digits and - (hand, hand-l, muzzle)`);
+    if (this.sockets.some(x => x.name === name)) throw new Error(`3D socket ${name}: declared twice`);
+    if (!(Array.isArray(o.at) && o.at.length === 3 && o.at.every(Number.isFinite))) throw new Error(`3D socket ${name}: at must be [x, y, z] in model units`);
+    const f = o.forward ?? [0, 1, 0], l = Math.hypot(f[0], f[1], f[2]);
+    if (!(l > 0)) throw new Error(`3D socket ${name}: forward must be a direction`);
+    this.sockets.push({ name, ...(o.bone !== undefined && { bone: o.bone }), at: [...o.at] as V3, forward: [f[0] / l, f[1] / l, f[2] / l] });
+    return this;
+  }
 
   private ramp(m: Spec3['mat']): string[] | undefined {
     if (m === undefined) return undefined;

@@ -164,7 +164,9 @@ export async function recipeEntry(p: Project, row: AssetRow): Promise<{ entry: R
     model = generateModel({ entry, module }, a.dir);
     const i = model.info;
     entry.can = model.form === 'static' ? ['model', 'sprites'] : ['model', model.form, 'sprites'];
-    entry.model = { height: i.height, bounds: i.bounds, clips: i.clips, lods: i.lods.map(l => l.distance), ...(i.parts && { parts: i.parts }) };
+    // game data (A5, docs/BREADTH3D.md §5.7): variant 0's, with how it scales with an open parameter
+    const scales = (b.vary as { scales?: Record<string, ('collision' | 'speed')[]> } | undefined)?.scales;
+    entry.model = { height: i.height, bounds: i.bounds, clips: i.clips, lods: i.lods.map(l => l.distance), ...(i.parts && { parts: i.parts }), game: { ...i.game, ...(scales && { scales }) } };
     // a kit's dimensions and pieces, so a level builder can plan a level without generating (A4d)
     if (i.kit) entry.kit = i.kit;
   }
@@ -262,7 +264,7 @@ export async function exportModels(p: Project, rows: AssetRow[], o: { generator?
     const m = generateModel({ entry, module }, a.dir), file = `${a.brief.id}.${MODEL_SUFFIX[m.form]}.glb`;
     written.push({ file, glb: m.glb });
     list.push({
-      id: a.brief.id, file, version, rigged: m.rigged, clips: m.info.clips, height: m.info.height, bounds: m.info.bounds, lods: m.info.lods.map(l => l.distance),
+      id: a.brief.id, file, version, rigged: m.rigged, clips: m.info.clips, height: m.info.height, bounds: m.info.bounds, lods: m.info.lods.map(l => l.distance), game: m.info.game,
       ...(m.form === 'articulated' && { form: m.form, parts: m.info.parts }), ...(m.form === 'kit' && { form: m.form, kit: m.info.kit }),
     });
     out.push({ id: a.brief.id, file: rel(p, join(dir, file)), version, rigged: m.rigged, form: m.form, triangles: m.info.lods[0].triangles });
@@ -288,7 +290,7 @@ export function readModelsManifest(p: Project): ModelsManifest | undefined {
 /** The models `assets.ts` lists, with their addresses, when `export --models` has run. */
 export function modelsTs(p: Project): ModelsTsEntry[] | undefined {
   const m = readModelsManifest(p), dir = recipePaths(p).modelDir;
-  return m?.models.map(({ file, version: _, ...x }) => ({ id: x.id, url: siteUrl(dir, file), rigged: x.rigged, clips: x.clips, height: x.height, bounds: x.bounds, lods: x.lods, ...(x.form && { form: x.form, ...(x.parts && { parts: x.parts }), ...(x.kit && { kit: x.kit }) }) }));
+  return m?.models.map(({ file, version: _, ...x }) => ({ id: x.id, url: siteUrl(dir, file), rigged: x.rigged, clips: x.clips, height: x.height, bounds: x.bounds, lods: x.lods, ...(x.game && { game: x.game }), ...(x.form && { form: x.form, ...(x.parts && { parts: x.parts }), ...(x.kit && { kit: x.kit }) }) }));
 }
 
 /** The pack manifests already on disk, for an `assets.ts` written without exporting packs (`export --models` alone). */

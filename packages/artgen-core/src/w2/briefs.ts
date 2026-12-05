@@ -52,6 +52,29 @@ export interface BriefEntry extends Brief {
   building?: BuildingBrief;
   /** A plant (A4c, §4.6): `kind: plant` only; the template's family. */
   plant?: PlantBrief;
+  /** Game data (A5, docs/BREADTH3D.md §5): a collision shape in place of the fitted default, and events added or moved (shares of the clip). */
+  game?: GameBrief;
+}
+
+export const GAME_COLLISIONS = ['capsule', 'box', 'cylinder', 'hull', 'none'] as const;
+export interface GameBrief { collision?: (typeof GAME_COLLISIONS)[number]; events?: Record<string, Record<string, number>> }
+
+/** The problems with a brief's `game` block (A5); empty when it holds. */
+export function gameBriefIssues(g: unknown): string[] {
+  if (!isObj(g) || Object.keys(g).some(k => k !== 'collision' && k !== 'events')) return ['game takes collision and events'];
+  const e: string[] = [];
+  if (g.collision !== undefined && !(GAME_COLLISIONS as readonly unknown[]).includes(g.collision)) e.push(`game.collision must be ${GAME_COLLISIONS.join(', ')}`);
+  if (g.events !== undefined) {
+    if (!isObj(g.events)) e.push('game.events must map a state to { event: share of the clip }');
+    else for (const [state, ev] of Object.entries(g.events)) {
+      if (!isObj(ev)) { e.push(`game.events.${state} must map event names to shares of the clip (0 to 1)`); continue; }
+      for (const [k, t] of Object.entries(ev)) {
+        if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(k)) e.push(`game.events.${state}: ${JSON.stringify(k)} is not an event name`);
+        else if (!(typeof t === 'number' && t >= 0 && t <= 1)) e.push(`game.events.${state}.${k} must be a share of the clip (0 to 1)`);
+      }
+    }
+  }
+  return e;
 }
 
 export const VEHICLE_DRIVES = ['tracks', 'wheels', 'hover', 'none'] as const;
@@ -125,11 +148,15 @@ export function kitBriefIssues(b: Record<string, unknown>): string[] {
 export type OpenValues = { min: number; max: number } | unknown[];
 
 /** A brief's `vary` block (A3). */
-export interface BriefVary { variants: number; open?: Record<string, OpenValues> }
+export interface BriefVary {
+  variants: number; open?: Record<string, OpenValues>;
+  /** What game data scales in proportion to an open parameter (A5, BREADTH3D §5.2): `{ height: ['collision', 'speed'] }`; height only in version 1. */
+  scales?: Record<string, ('collision' | 'speed')[]>;
+}
 
 /** The problems with a brief's `vary` block (empty when it holds). */
 export function varyIssues(v: unknown): string[] {
-  if (!isObj(v) || Object.keys(v).some(k => k !== 'variants' && k !== 'open')) return ['vary takes variants and open'];
+  if (!isObj(v) || Object.keys(v).some(k => !['variants', 'open', 'scales'].includes(k))) return ['vary takes variants, open and scales'];
   const e: string[] = [];
   if (!(Number.isInteger(v.variants) && (v.variants as number) >= 1)) e.push('vary.variants must be a whole number of variants a game may use (at least 1)');
   if (v.open !== undefined) {
@@ -139,6 +166,13 @@ export function varyIssues(v: unknown): string[] {
       const ok = isObj(x) && Object.keys(x).length === 2 && typeof x.min === 'number' && typeof x.max === 'number' && Number.isFinite(x.min) && Number.isFinite(x.max);
       if (!ok) e.push(`vary.open.${k} must be { min, max } (numbers) or a list of values`);
       else if ((x.min as number) > (x.max as number)) e.push(`vary.open.${k}: min is greater than max`);
+    }
+  }
+  if (v.scales !== undefined) {
+    if (!isObj(v.scales)) e.push('vary.scales must map a parameter to what scales with it: { height: [collision, speed] }');
+    else for (const [k, x] of Object.entries(v.scales)) {
+      if (k !== 'height') e.push(`vary.scales.${k}: only height may scale game data`);
+      else if (!(Array.isArray(x) && x.length && x.every(w => w === 'collision' || w === 'speed') && new Set(x).size === x.length)) e.push('vary.scales.height must list collision, speed or both');
     }
   }
   return e;
@@ -260,6 +294,7 @@ export function validateBrief(b: unknown, where = 'brief'): string[] {
     }
   }
   if (b.vary !== undefined) for (const m of varyIssues(b.vary)) e.push(`${at}: ${m}`);
+  if (b.game !== undefined) for (const m of gameBriefIssues(b.game)) e.push(`${at}: ${m}`);
   for (const m of kitBriefIssues(b)) e.push(`${at}: ${m}`);
   for (const m of breadthBriefIssues(b)) e.push(`${at}: ${m}`);
   if (b.rotate !== undefined) {

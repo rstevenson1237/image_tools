@@ -3,12 +3,14 @@
 // normal maps, so the lamp (a flickering point light at the camera) shades it (P6d). Floor and walls tile the exported
 // textures. A night warden makes his rounds the other way: a rigged 3D model (`artgen export --models`: a skinned .glb
 // with a clip per state and levels of detail, listed in `assets.ts` as `Models.warden`) loaded through the runtime's
-// `riggedModel`, walking on its walk clip and turning to strike when the ghoul comes near (R7b). All art comes through the vendored artgen runtime (the `art` blocks are the art code).
+// `riggedModel`, walking on its walk clip and turning to strike when the ghoul comes near (R7b). A linen hamper stands by
+// the beds: a static 3D model with levels of detail (`Models.hamper`) loaded through `staticModel`, which shows the level
+// for the camera's distance (A5). All art comes through the vendored artgen runtime (the `art` blocks are the art code).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // art
 import { loadPack } from './art/runtime/index.js';
-import { billboardAngle, riggedModel, threeAdapter, threeLitAdapter, tileTexture } from './art/runtime/adapters/three.js';
+import { billboardAngle, riggedModel, staticModel, threeAdapter, threeLitAdapter, tileTexture } from './art/runtime/adapters/three.js';
 import { Assets, Models, Packs } from './art/assets';
 // /art
 
@@ -37,6 +39,9 @@ const ghoul = lit.sprite(Assets.ghoul, { state: 'walk', parent: scene });
 // the warden: metres in the file; the ward is drawn at 24 px a unit, where the 1.7 m figure would tower over the sprites
 const warden = await riggedModel(new GLTFLoader(), Models.warden.url, { state: 'walk' });
 scene.add(warden.object.scale.setScalar(0.8) && warden.object);
+// the hamper: a static model at the same scale as the warden, by the foot of the far bed (its lid has a `top` socket)
+const hamper = await staticModel(new GLTFLoader(), Models.hamper.url);
+scene.add(hamper.object.scale.setScalar(0.8) && hamper.at(-1.4, 0, 2.8).object);
 // /art
 // the player's oil lamp: a warm point light carried at the camera, flickering; a little cold ambient for the ward
 const lamp = new THREE.PointLight('#ffc890', 3, 6, 1.4);
@@ -62,8 +67,8 @@ renderer.setAnimationLoop(now => {
   ghoul.at(gx, 0, gz).face(billboardAngle(heading, ghoul.node, camera)).update(dt);
   if (near && warden.state === 'walk') warden.play('attack'); else if (warden.state === 'attack' && warden.done) warden.play('walk');
   warden.at(wx, 0, wz).face(Math.atan2(Math.sin(b), -Math.cos(b))).update(dt, camera);
-  props.forEach(p => p.update(dt)); lamps.update(dt);
+  props.forEach(p => p.update(dt)); lamps.update(dt); hamper.update(camera);
   // /art
   renderer.render(scene, camera);
 });
-Object.assign(globalThis, { __game: { renderer, scene, camera, ghoul, warden, lamp, setTime: (v: number) => { t = v; } } });
+Object.assign(globalThis, { __game: { renderer, scene, camera, ghoul, warden, hamper, lamp, setTime: (v: number) => { t = v; } } });

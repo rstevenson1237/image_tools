@@ -1,0 +1,12 @@
+{
+  "id": "post",
+  "kind": "prop",
+  "view": "iso",
+  "size": [32, 48],
+  "states": ["idle"],
+  "height": 1.2,
+  "vary": { "variants": 16 },
+  "notes": "A5 benchmark: a hitching post whose `height` parameter scales the whole post from 0.8 to 1.2 times — the sweep fails its game data without vary.scales and passes it with scales: { height: [collision] }",
+  "direction": "../../p6/direction.json",
+  "review": { "scale": 4, "sym": "x", "label": "A5: a post that scales with its height parameter" }
+}

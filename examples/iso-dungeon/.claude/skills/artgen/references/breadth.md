@@ -131,6 +131,34 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
   `rough`, `metal`, `sway`, `bone`). A chest with a lid or a lever is articulated: `ctx.lib.rigs.parts3d` with a `hinge`
   joint and an `open` state, as the vehicle template does.
 
+## Game data in the models (A5)
+- Every model carries game data for the engine's view side: `extras.artgen.game` in the `.glb` (a `collision` shape and the
+  `sockets`), each clip's `speed` and `events` in `extras.artgen.clips`, and the same in `ModelResult.info`, in the
+  recipe bundle (`RecipeEntry.model.game`) and in `assets.ts` (`Models`). **The simulation never reads a generated
+  model**: it takes these numbers from the content build, which copies them from the bundle (variant 0, in Node).
+- Collision, in metres in glTF's frame, fitted to the mesh as built: a biped's upright capsule (the rig's height, the
+  torso's radius, arms left out); a quadruped's or serpent's box (tail left out); a flyer's capsule round body and head;
+  a vehicle's root part's box; a building's box; a static prop's box, cylinder or hull, whichever volume is nearest the
+  mesh's (box first, then cylinder, within 10 %); a tree's trunk cylinder, as tall as the tree (grass none); a kit's boxes
+  per piece (`game.pieces`: a doorway two boxes and a lintel, a door's leaf a box with `part`). A brief can ask for
+  another shape: `game: { collision: capsule|box|cylinder|hull|none }`.
+- Speed and events are measured: a walk clip's `speed` is the ground speed (m/s) at which its planted feet do not slide
+  (play the clip at actual speed ÷ clip speed); `footL`/`footR` (`foot0`–`foot3`) when each foot comes down; an attack's
+  `hit` when the striking hand (head) reaches furthest; an articulated attack's `fire`, an `open` clip's `open`. Move or
+  add one as a share of the clip: `game: { events: { attack: { hit: 0.4 } } }`.
+- Sockets: `m.socket(name, { bone, at, forward })` in the scene (bind pose, model units; `forward` default +y) becomes an
+  empty node `socket_<name>` under its bone or part, its +z along `forward`; the runtime's `modelSocket(object, name)`
+  finds it (a sword in the hand). The templates declare `hand`, `hand-l`, `head`, `back` (biped), `head`, `back`
+  (quadruped), `muzzle` per barrel and `hatch` (vehicle), `entrance`, `rally`, `roof` (building). A socket on a bone the
+  model lacks fails `game-sockets`.
+- Static meshes, articulated models and kits now have levels of detail like rigged ones (3 by default, a quarter of the
+  budget each, `mesh.lods: 1` for one): `<id>_LOD<n>` under the root; the runtime's `staticModel(loader, url)` picks one
+  by distance. A coarser level that would lose a thin part (a floor slab) is not made.
+- Variants: the sweep compares each variant's game data with variant 0's and fails a collision size over 15 % off (two
+  voxels always hold), a speed or event over 10 %. A recipe whose `height` parameter scales the whole model declares it:
+  `vary: { variants: 16, scales: { height: [collision, speed] } }`, and the sweep compares after scaling (the engine
+  scales by the content's value). Only `height` may scale game data.
+
 ## Textures and tiles
 - `ctx.lib.tex.material(name, { size: ctx.size, scale, seed, ramps, range, params })` — `artgen texture --list`:
   stone cobble wood metal grass dirt sand snow water lava tech carpet brick. Seamless, palette-exact, with a normal map.

@@ -293,7 +293,7 @@ export function assetsTs(packs: { manifest: PackManifest; url: string }[], model
     for (const m of models) {
       // an articulated model (A4a) also says so, and lists its joints; the others' lines are as they were
       const parts = m.form === 'kit' ? `, form: "kit", kit: ${JSON.stringify(m.kit)}` : m.form ? `, form: ${JSON.stringify(m.form)}, parts: ${JSON.stringify(m.parts ?? [])}` : '';
-      out += `  ${ident(m.id)}: { id: ${JSON.stringify(m.id)}, url: ${url(m.url)}, rigged: ${m.rigged}, clips: ${JSON.stringify(m.clips)}, height: ${m.height}, bounds: ${JSON.stringify(m.bounds)}, lods: ${JSON.stringify(m.lods)}${parts} },\n`;
+      out += `  ${ident(m.id)}: { id: ${JSON.stringify(m.id)}, url: ${url(m.url)}, rigged: ${m.rigged}, clips: ${JSON.stringify(m.clips)}, height: ${m.height}, bounds: ${JSON.stringify(m.bounds)}, lods: ${JSON.stringify(m.lods)}${parts}${m.game ? `, game: ${JSON.stringify(m.game)}` : ''} },\n`;
     }
     out += '} as const;\n\nexport type ModelId = keyof typeof Models;\nexport type ClipOf<K extends ModelId> = keyof (typeof Models)[K][\'clips\'];\n';
   }
@@ -306,7 +306,8 @@ export interface ModelsTsEntry {
   /** The `.glb`'s address: site-root (`/assets/models/x.rigged.glb`) or relative. */
   url: string;
   rigged: boolean;
-  clips: Record<string, { duration: number; loop: boolean }>;
+  /** Each clip's length and loop; A5 adds a locomotion clip's `speed` (metres a second) and named `events` (seconds). */
+  clips: Record<string, { duration: number; loop: boolean; speed?: number; events?: Record<string, number> }>;
   /** Metres, from the ground. */
   height: number;
   /** Metres in glTF's frame (y up): min x, y, z, then max x, y, z. */
@@ -318,6 +319,8 @@ export interface ModelsTsEntry {
   parts?: { name: string; parent: string | null; kind: string; axis: [number, number, number]; limits: [number, number] | null; radius: number | null; pivot: [number, number, number] }[];
   /** Kits only: the dimensions (metres) and each piece (its kind, variant, origin rule and leaves), as `extras.artgen.kit`. */
   kit?: { cell: number; height: number; wall: number; floor: number; pieces: { name: string; kind: string; variant: number; origin: string; leaves: unknown[] }[] };
+  /** Game data (A5, docs/BREADTH3D.md §5): the collision shape (metres, glTF's frame), the sockets, and a kit's boxes per piece. */
+  game?: { collision: { shape: string } & Record<string, unknown>; sockets: { name: string; parent: string | null }[]; pieces?: Record<string, unknown[]> };
 }
 
 

@@ -44,7 +44,7 @@ describe('a brief\'s vary block (accept 1)', () => {
     expect(b({ variants: 64, open: { height: { min: 0.8, max: 1.2 }, lid: [true, false] } })).toEqual([]);
     expect(b({ variants: 0 })).toEqual(['brief barrel: vary.variants must be a whole number of variants a game may use (at least 1)']);
     expect(b({ variants: 2.5 })[0]).toMatch(/vary.variants must be a whole number/);
-    expect(b({ variants: 4, count: 3 })).toEqual(['brief barrel: vary takes variants and open']);
+    expect(b({ variants: 4, count: 3 })).toEqual(['brief barrel: vary takes variants, open and scales']);
     expect(b({ variants: 4, open: { lid: [] } })).toEqual(['brief barrel: vary.open.lid must list at least one value']);
     expect(b({ variants: 4, open: { height: { min: 1.2, max: 0.8 } } })).toEqual(['brief barrel: vary.open.height: min is greater than max']);
     expect(b({ variants: 4, open: { height: { min: 'a', max: 1 } } })[0]).toMatch(/vary.open.height must be \{ min, max \}/);
@@ -152,7 +152,7 @@ describe('a recipe that fails a check at one variant (accept 3)', () => {
   test('the sweep exits 1 and names the variant, its parameter values and the check; approve refuses', async () => {
     const at = join(mkdtempSync(join(tmpdir(), 'artgen-sweep-fail-')), 'crate');
     mkdirSync(at);
-    writeFileSync(join(at, 'brief.json'), JSON.stringify({ id: 'crate', kind: 'prop', view: 'iso', size: 'prop', direction: 'benchmark', review: { scale: 4, iso: true, sym: 'none' }, vary: { variants: 24, open: { width: { min: 5, max: 8 } } } }));
+    writeFileSync(join(at, 'brief.json'), JSON.stringify({ id: 'crate', kind: 'prop', view: 'iso', size: 'prop', direction: 'benchmark', review: { scale: 4, iso: true, sym: 'none' }, vary: { variants: 24, open: { width: { min: 5, max: 8 } } }, game: { collision: 'none' } }));
     const marks = Array.from({ length: 32 }, (_, i) => i);
     writeFileSync(join(at, 'base.v1.js'), [
       'export const meta = { name: \'crate\' };',

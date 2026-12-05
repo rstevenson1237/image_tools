@@ -52,6 +52,12 @@ function model(ctx) {
   const p = plan(ctx), m = ctx.lib.t2.scene3d({ k: K, unit: p.unit }), { W, D, S, storeys, wallTop } = p, e = 0.5, hx = W / 2, hy = D / 2;
   // the footing fills the footprint at every stage
   m.add({ type: 'box', name: 'footing', x: -hx, y: -hy, z: 0, w: W, d: D, h: 0.5, mat: 'stone' });
+  // sockets (A5), the same at every stage: the entrance on the ground at the door's side of the footprint, facing out; the
+  // rally point a cell further out; the roof's top (a flag, smoke, a health bar)
+  const out = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] }[p.door], edge = out[0] ? hx : hy;
+  m.socket('entrance', { at: [out[0] * edge, out[1] * edge, 0], forward: [out[0], out[1], 0] });
+  m.socket('rally', { at: [out[0] * (edge + U), out[1] * (edge + U), 0], forward: [out[0], out[1], 0] });
+  m.socket('roof', { at: [0, 0, wallTop + p.rise], forward: [0, 0, 1] });
   if (p.stage === 'site') {
     // a cleared site: the footing, stakes at the corners and a stack of timber
     for (const [x, y] of [[-hx + 0.6, -hy + 0.6], [hx - 0.6, -hy + 0.6], [-hx + 0.6, hy - 0.6], [hx - 0.6, hy - 0.6]]) m.add({ type: 'box', name: 'stake', x: x - 0.3, y: y - 0.3, z: 0.5, w: 0.6, d: 0.6, h: 1.5, mat: 'wood' });

@@ -62,8 +62,9 @@ describe.each(FIXTURES)('fixture %s', name => {
     expect(decodePNG(new Uint8Array(readFileSync(join(p.art, 'anchors', 'effect.png')))).w).toBe(strip.reduce((n, f) => n + f.w, 0) + strip.length - 1);
   });
 
-  // the billboard-crawler's rigged warden (R7b) came later and is still in the pipeline: the W2 record is the 10 sprite briefs
-  const spriteBriefs = () => readBriefs(p).filter(b => !b.rigged);
+  // the billboard-crawler's rigged warden (R7b) and its linen hamper (A5, a static model with levels of detail) came later
+  // and are still in the pipeline: the W2 record is the 10 sprite briefs
+  const spriteBriefs = () => readBriefs(p).filter(b => !b.rigged && b.id !== 'hamper');
 
   test('W2 record (PLAN P3): a 10-asset brief, every asset through r1-r3 + finish, both feedback routes, approved ≥ 6.5 with a passing gate', async () => {
     const briefs = spriteBriefs(), ledger = parseLedger(readFileSync(join(p.art, 'ledger.jsonl'), 'utf8'));

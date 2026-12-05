@@ -6,7 +6,7 @@
 //
 //   - each request gives identical bytes twice in the browser
 //   - the biped loads as a rigged model: a clip per state (idle, walk, attack, hurt), three levels of detail, 12 bones
-//   - the prop loads as one mesh
+//   - the prop loads as a mesh per level of detail (A5: three by default)
 //   - the page logs no errors
 //
 // Recorded, not required (§4.5): whether the browser's bytes match Node's for the same request, the times, and the longest
@@ -140,7 +140,7 @@ try {
     if (r.rigged) {
       ok(['idle', 'walk', 'attack', 'hurt'].every(c => r.clips.includes(c)), `${id}: loads through riggedModel with clips ${r.clips.join(', ')}`);
       ok(r.lods.length === 3 && r.bones === 12 && r.state === 'walk', `${id}: three levels (${r.lods.join(' / ')} triangles), ${r.bones} bones, walks`);
-    } else ok(r.meshes === 1, `${id}: loads as ${r.meshes} mesh`);
+    } else ok(r.meshes === 3, `${id}: loads as ${r.meshes} meshes, a level of detail each`);
     const same = r.shas[0] === node[id].sha;
     console.log(`  note ${id}: browser bytes ${same ? 'match' : 'DIFFER from'} Node's (Node took ${Math.round(node[id].ms)} ms)`);
   }

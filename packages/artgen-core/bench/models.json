@@ -1,29 +1,30 @@
 {
-  "about": "sha256 of the .glb files `artgen mesh` and `artgen rig` write for the 3D-mode bench assets, in Node, taken before A1 (docs/GENERATE.md). generateModel must return these bytes; they change only with a rise of GENERATION.",
+  "about": "sha256 of the .glb files `artgen mesh` and `artgen rig` write for the 3D-mode bench assets, in Node. generateModel must return these bytes. Regenerated once for the A1\u2013A6 release's change of output (A5: game data, levels of detail for static meshes, the planted walk; docs/BREADTH3D.md \u00a713); otherwise they change only with a rise of GENERATION.",
   "mesh": {
-    "p6/car": "80188bed2274df2e1951d2504e216a103e9f86182aeb23a29e1c5a99d3ce40a9",
-    "p6/house": "652ecc25d072c22ae939b214266171194efaaa737f1b67adb4b425aa79aef1a9",
-    "p6/imp": "2492d1a21ea3b15214b43184e233916dc443aaabe5e4f4d8facf9b2a8dd0d694",
-    "p6/isohero-toon": "c75888af0284c4207ad38a2c5a52f51ab0cc23833229ee1d0322ce36320f50c2",
-    "p6/isospider-toon": "44831ef579c1b52c8f5b54ac986a228b1526c1a825e24cc5935b1c6f256fd2a9",
-    "p6/skeleton": "bf6cd087eb65ef5d1ce6b381c8561a2ea78f4fed9a48fd904004761d82a6899d",
-    "pipeline/isochest": "0cc88886240549fbe789e8d3af6d847412ebe70db091bf08cbd4dfda7e858d74",
-    "r7/rigged-hero": "dfe61a6cef465434922e4bc0a4b6e0c88812e38f961db6494855d77149858dc9",
-    "a4/hall": "44d56a676018bc7f3146f02a0cfde3e55207e66350db32e2ff76d0108a9ee6ea",
-    "a4/oak": "79b48a398f2a4097b0d57dbd4310793dd8381dbbf722ab16f0fd200086f6159f",
-    "a4/cask": "ee7421cd5f4087da92256c5ce0855bcd653c84533946a2ef95a654775a12de77"
+    "p6/car": "aa1e5aaac570bc5a64c85046969c5fecc0d1d644e1c73337b5d8cf39182b7f11",
+    "p6/house": "1910cb47b38389b7b345c57d9b6716e02db030ee8accb453dcfee4f55e490eac",
+    "p6/imp": "67e157ad40421d53af9f153ae57d6195af30aa305d244149e084979bd3b9cf15",
+    "p6/isohero-toon": "8c865f786a4eabf8693d441eae1bbf7677e40ad165dfd440d49e31a04db4c0e2",
+    "p6/isospider-toon": "c9ba945de0abbbbdbfef45b173baadf48496e57811fef9e77e844979ccf21aef",
+    "p6/skeleton": "2f2811391739cba790c31c44a65ffffac34e90e2bbf040cab0e97bbbd693d63b",
+    "pipeline/isochest": "cce23c1bbbfd5bf7c9ff1760e2251c8057e4864f31c619c2d1972521cd9fb7bf",
+    "r7/rigged-hero": "f2b35bb45b00afb58dbb1767f08f61135adf88d114ecaa609425c3b573f6adff",
+    "a4/hall": "027f562b1ac118b35b2631e099606f111506cd6c68ec2adf938553be9bfeb11e",
+    "a4/oak": "c6717da7b2f8c18abd450a29e0a76ab0519aa3326900a0cfb6455fb6bbecb63a",
+    "a4/cask": "ae195eeb40e405b8b3f50dd69dc4c6cceb8f8f6a80069e38e118dc2ef129b9c9",
+    "a5/post": "0605222fa68129d9b9be863d8831d652d1363dbd992993c63eca86434a7bc491"
   },
   "rig": {
-    "r7/rigged-hero": "416cffadb9ee79e399905f0969bb04fa44ce9f21f4681df1a064de61f2bb1101",
-    "a4/wolf": "a6cf4d26a4067ea384bac926f8af8fcc80fad20b003c9f7ec313e8f9f20f0a13",
-    "a4/bat": "a50545a82a3328d41b197011f73bcf4e47b1b7e7075aaafd7a7b230702264a6a",
-    "a4/snake": "e7652c7189058cd31a818bd8a4210d333bdfd0d1e7f3842fdd971626a71b8f9a"
+    "r7/rigged-hero": "6056575b810cba94e50cf973a423c0261672799e6d4d99de9111b457e8837f42",
+    "a4/wolf": "b03d79a037be3b8e6c99c7a5d1dab963e85d13200d7fe631a41845d0733fcb7a",
+    "a4/bat": "697b2bb45d4c73c7d7cac56a0406d3e1c7a8a6c01a78a40812cb257c3d88aa8a",
+    "a4/snake": "0d9636c5a9198652c71ba0cfbc10295242c1d02bd08365b34dd115f13d4d4de3"
   },
   "parts": {
-    "a4/tank": "03200c0eaa01ab9afe6dab2ac2be711b5f06191bac1cefc3d2a76761791323e4",
-    "a4/apc": "05f5bf726abab4cd2eb9701812bb6fc94882700a6168ab1c4363ae4a7dd75591"
+    "a4/tank": "23eebbd51d3527ff62fe28a7c4d5656231725e35e812b0587a1cf1fb9336f870",
+    "a4/apc": "307bab647995660350cc97c13a6a4e5a315f57d8096f5ab0b9c93006d48251f0"
   },
   "kit": {
-    "a4/crypt-kit": "d5279cab1d9216c77f3deed2ede90c546280fabe557c095344761513a979a637"
+    "a4/crypt-kit": "9b0de4d1acaf1a764fee637e5dd40983df6de24b15b98b57bf0e70edc6e39c2c"
   }
 }

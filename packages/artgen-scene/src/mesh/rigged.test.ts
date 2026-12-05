@@ -57,7 +57,8 @@ describe('body rigs in 3D', () => {
     expect(e[0]).toBeCloseTo(h[0] - 0.5, 9); expect(e[1]).toBeCloseTo(h[1] + 1, 9); expect(e[2]).toBeCloseTo(h[2] + 0.25, 9);
     const sprite = bodyRig('biped', { size: [64, 64], facing: 's', height: 40 }), smooth = bodyRig('biped', { size: [64, 64], facing: 's', height: 40, continuous: true });
     const hip = (r: typeof sprite, t: number) => r.skeleton('walk', t).hip[0][1];
-    expect(new Set([0.05, 0.1, 0.15, 0.2].map(t => hip(smooth, t))).size).toBeGreaterThan(new Set([0.05, 0.1, 0.15, 0.2].map(t => hip(sprite, t))).size);
+    const ts = Array.from({ length: 20 }, (_, i) => i / 80);
+    expect(new Set(ts.map(t => hip(smooth, t))).size).toBeGreaterThan(new Set(ts.map(t => hip(sprite, t))).size);
     // the sprite rig's poses are what they were: skeleton() is the projection's input
     const sp = sprite.pose('walk', 0.3), sk = sprite.skeleton('walk', 0.3);
     expect(Object.keys(sk)).toEqual(sprite.bones);

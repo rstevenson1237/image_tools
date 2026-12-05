@@ -56,7 +56,8 @@ describe('artgen rig', () => {
     expect(j.skins[0].joints).toHaveLength(12);
     expect(j.nodes.filter((n: any) => n.skin === 0).map((n: any) => n.name)).toEqual(['rigged-hero_LOD0', 'rigged-hero_LOD1', 'rigged-hero_LOD2']);
     expect(j.extras.artgen.rig).toMatchObject({ plan: 'biped', set: 'biped' });
-    expect(j.extras.artgen.clips.attack).toEqual({ duration: 0.5, loop: false, keys: 16 });
+    expect(j.extras.artgen.clips.attack).toMatchObject({ duration: 0.5, loop: false, keys: 16 });
+    expect(j.extras.artgen.clips.attack.events.hit).toBeGreaterThan(0);
     // the model stands on the origin, about as tall as the brief says
     const pos = j.accessors[j.meshes[0].primitives[0].attributes.POSITION];
     expect(pos.min[1]).toBeGreaterThan(-0.1);

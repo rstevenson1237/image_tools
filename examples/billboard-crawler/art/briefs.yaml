@@ -59,3 +59,10 @@
     skinned model (artgen rig)"
   height: 1.8
   rigged: true
+- id: hamper
+  kind: prop
+  view: fp
+  priority: 12
+  notes: "wicker linen hamper on the ward floor: a static 3D model with levels of detail (artgen export --models), loaded
+    with staticModel"
+  height: 0.9
