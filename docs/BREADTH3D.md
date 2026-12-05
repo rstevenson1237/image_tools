@@ -964,3 +964,40 @@ Where it differs from the design, or adds to it:
 
 Not done in A4d: a runtime helper for placing kit pieces (a game clones nodes or instances them itself), and the level
 builder (E12).
+
+## 11. Built: A4b rigged creatures (2026-12-05)
+
+Rigged creatures, as §4.3 designs them. What was built, and where:
+
+| Piece | Where |
+|---|---|
+| The templates `fp/creature-rigged-quadruped` (also `large`), `-flyer` and `-serpent`, each along `ctx.lib.rigs.body3d(plan, …)` | `artgen-cli/templates/fp/` |
+| A rigged brief may have `body` humanoid, quadruped, large, flyer or serpent (the refusal is gone); `brief add --rigged --body <body>` picks the template | `artgen-core/src/w2/briefs.ts`, `artgen-cli/src/w2.ts` (`templateFor`) |
+| `part-lost`: a named part shown on the voxels' surface that paints no triangles in a level (fail on LOD0, flag after); `RiggedModel.partNames` | `artgen-scene/src/mesh/rigged.ts` |
+| `ctx.lib.meshCell(budget, extent)`: the side of the mesh's grid cell for a budget | `artgen-scene/src/mesh/build.ts`, `artgen-core/src/render.ts` |
+| The 3D serpent's lift turns each segment up instead of stretching it (`Spec.chain`, `continuous` only) | `artgen-scene/src/anim/rigs.ts` |
+| The bench wolf, bat and snake (hashes in `bench/models.json` under `rig`) | `artgen-core/bench/a4/wolf`, `bat`, `snake` |
+
+Accept: every guard is green and no existing output changed (the earlier bench hashes are the same, and the 2D serpent's
+sprites with them). Each bench creature exports a skinned `.glb` with `idle`, `walk`, `attack` and `hurt` and passes every
+check, the snake's `clip-lengths` included; `generateModel` gives the bytes `artgen rig` writes
+(`artgen-cli/src/creatures.test.ts`, and `generate.test.ts` for every `rig` hash). The 3D serpent keeps every bone's
+length to 1e-9 in every state, as a chain (`artgen-scene/src/anim/rigs.test.ts`).
+
+Where it differs from the design, or adds to it:
+
+- **Thin wings did not vanish.** At the default budget a membrane survived every level even at 0.2 units thick (under a
+  voxel), so the fault §4.3 expected from reading the code did not happen on the bench bat. What drops parts is too small
+  a budget: the bench bat meshed at 300 triangles loses its head and tail in LOD0, and `part-lost` fails it (the test's
+  bad twin). The flyer template still makes its membranes 1.5 grid cells thick, so they keep their weight at any budget.
+- **part-lost counts only shown parts.** A part wholly inside another (the biped's neck in its head) has no surface
+  voxels and is not expected in the mesh.
+- **Skin stretch shaped the templates.** The skin blends across a joint over half the shorter bone, so a part much
+  thicker than that binds almost rigidly at the joint and stretches the skin. The quadruped's barrel is an ellipsoid along
+  the spine that ends at the hip and shoulder joints, with slim thighs and shins; the serpent's segments are 0.3 of their
+  length thick; the flyer's body is an ellipsoid and its membranes narrow toward the wrist.
+- **Wings are sdf membranes,** not slabs: a plate along each wing bone, wide toward the back, over a capsule on the bone.
+- **The wolf has two levels** (`mesh.lods: 2` in the quadruped template's brief): its legs are lost at a third.
+
+Not done in A4b: playing a creature in `examples/billboard-crawler` through `riggedModel` (the runtime reads any rigged
+`.glb` already, as the biped's test shows).

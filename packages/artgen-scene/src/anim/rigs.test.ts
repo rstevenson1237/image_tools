@@ -1,6 +1,7 @@
 // R6b: the shared body rigs: bone names and lengths, the facing's projection, gaits that plant the feet, the standard anchors.
 import { describe, expect, test } from 'vitest';
 import { BODY_PLAN, bodyRig, facingYaw, PROPORTIONS, RIG_PLANS, type RigPlan } from './rigs.ts';
+import { bodyRig3d } from './rig3d.ts';
 
 const BONES: Record<RigPlan, string[]> = {
   biped: ['hip', 'spine', 'neck', 'head', 'armL_up', 'armL_lo', 'armR_up', 'armR_lo', 'legL_up', 'legL_lo', 'legR_up', 'legR_lo'],
@@ -113,6 +114,21 @@ describe('clips', () => {
     for (const st of ['idle', 'walk', 'attack']) expect(f.pose(st, 0).end('wingL_tip')[1]).not.toBeCloseTo(f.pose(st, 0.25).end('wingL_tip')[1], 1);
     const s = bodyRig('serpent', opts('e', { height: 7 }));
     expect(s.pose('walk', 0).end('seg7')[1]).not.toBeCloseTo(s.pose('walk', 0.5).end('seg7')[1], 1);
+  });
+
+  test('A4b: the 3D serpent lifts its coils and keeps every bone its length; the 2D one is drawn as before', () => {
+    const s3 = bodyRig3d('serpent', { height: 6 }), lifted = new Set<string>();
+    for (const st of ['idle', 'walk', 'attack', 'hurt']) for (const t of [0, 0.25, 0.5, 0.75]) {
+      const p = s3.pose(st, t);
+      for (const n of BONES.serpent) {
+        const { a, b } = p.bones[n];
+        expect(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), `${st} ${t} ${n}`).toBeCloseTo(s3.lengths[n], 9);
+        if (Math.abs(b[2] - a[2]) > 1e-6) lifted.add(st);
+      }
+      // a chain: each segment starts where the last ended
+      for (let i = 1; i < 8; i++) expect(p.start(`seg${i}`)).toEqual(p.end(`seg${i - 1}`));
+    }
+    expect(lifted.size).toBeGreaterThan(0);
   });
 });
 

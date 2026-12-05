@@ -1,9 +1,10 @@
 // {{ID}} base.v1 (r1) — template: a rigged 3D-mode flyer (A4b). Body, head and tail along the shared flyer rig in 3D, and
 // each wing a thin membrane along `wing` and `wing_tip` over the wing bones' capsules: every state and facing of the
 // sprites is the rig's pose at ctx.t (the wings beat in every state), and `artgen rig` skins the mesh of the bind pose
-// (idle, t = 0, hovering) to the same bones. A membrane must be thick enough for the mesh's grid or it is lost from the
-// mesh (`part-lost`): its thickness is 1.5 cells of `ctx.lib.meshCell(budget, span)`. The origin is the shadow's centre
-// on the ground; the body floats at the plan's hover height. Model frame: x right, y forward, z up.
+// (idle, t = 0, hovering) to the same bones. The membranes are 1.5 cells of `ctx.lib.meshCell(budget, span)` thick, so
+// they keep their weight as the mesh budget changes; `part-lost` fails a part the mesh drops (meshed under too small a
+// budget, the head and tail go first). The origin is the shadow's centre on the ground; the body floats at the plan's
+// hover height. Model frame: x right, y forward, z up.
 export const meta = { brief: '{{ID}}', pass: 'r1', notes: 'template rigged 3D flyer', mirror: false };
 
 const H = 6;

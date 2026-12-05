@@ -32,3 +32,10 @@ draws four facings and a walk, and exports `ground` (where it stands), `head` an
 (`ctx.lib.rigs.body3d('biped', { height })`, every part with its `bone`, the pose passed to `ctx.lib.t2.scene3d({ k, pose })`).
 It draws in the brief's own view at the brief's `height`, so it serves any view; briefs with `rigged: true` start from it,
 and `artgen rig <id>` exports the skinned `.glb` with a clip per state.
+
+`fp/creature-rigged-quadruped/`, `fp/creature-rigged-flyer/` and `fp/creature-rigged-serpent/` are the rigged 3D
+creatures (A4b, `docs/BREADTH3D.md` §4.3): built like `character-rigged` along `body3d` of their plan, every part on a
+bone. A brief with `rigged: true` and `body` quadruped, large (the quadruped template with the large proportions), flyer
+or serpent starts from the matching one. The quadruped's body is an ellipsoid along the spine that ends at the hips and
+shoulders, so its slim legs bend cleanly; the flyer's wings are membranes over the wing bones' capsules, as thick as
+1.5 of the mesh's grid cells (`ctx.lib.meshCell`); the serpent is a capsule per segment, tapering to the tail.

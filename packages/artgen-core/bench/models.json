@@ -11,7 +11,10 @@
     "r7/rigged-hero": "dfe61a6cef465434922e4bc0a4b6e0c88812e38f961db6494855d77149858dc9"
   },
   "rig": {
-    "r7/rigged-hero": "416cffadb9ee79e399905f0969bb04fa44ce9f21f4681df1a064de61f2bb1101"
+    "r7/rigged-hero": "416cffadb9ee79e399905f0969bb04fa44ce9f21f4681df1a064de61f2bb1101",
+    "a4/wolf": "a6cf4d26a4067ea384bac926f8af8fcc80fad20b003c9f7ec313e8f9f20f0a13",
+    "a4/bat": "a50545a82a3328d41b197011f73bcf4e47b1b7e7075aaafd7a7b230702264a6a",
+    "a4/snake": "e7652c7189058cd31a818bd8a4210d333bdfd0d1e7f3842fdd971626a71b8f9a"
   },
   "parts": {
     "a4/tank": "03200c0eaa01ab9afe6dab2ac2be711b5f06191bac1cefc3d2a76761791323e4"
