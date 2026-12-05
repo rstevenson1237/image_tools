@@ -8,7 +8,10 @@
     "p6/isospider-toon": "44831ef579c1b52c8f5b54ac986a228b1526c1a825e24cc5935b1c6f256fd2a9",
     "p6/skeleton": "bf6cd087eb65ef5d1ce6b381c8561a2ea78f4fed9a48fd904004761d82a6899d",
     "pipeline/isochest": "0cc88886240549fbe789e8d3af6d847412ebe70db091bf08cbd4dfda7e858d74",
-    "r7/rigged-hero": "dfe61a6cef465434922e4bc0a4b6e0c88812e38f961db6494855d77149858dc9"
+    "r7/rigged-hero": "dfe61a6cef465434922e4bc0a4b6e0c88812e38f961db6494855d77149858dc9",
+    "a4/hall": "44d56a676018bc7f3146f02a0cfde3e55207e66350db32e2ff76d0108a9ee6ea",
+    "a4/oak": "79b48a398f2a4097b0d57dbd4310793dd8381dbbf722ab16f0fd200086f6159f",
+    "a4/cask": "ee7421cd5f4087da92256c5ce0855bcd653c84533946a2ef95a654775a12de77"
   },
   "rig": {
     "r7/rigged-hero": "416cffadb9ee79e399905f0969bb04fa44ce9f21f4681df1a064de61f2bb1101",
@@ -17,7 +20,8 @@
     "a4/snake": "e7652c7189058cd31a818bd8a4210d333bdfd0d1e7f3842fdd971626a71b8f9a"
   },
   "parts": {
-    "a4/tank": "03200c0eaa01ab9afe6dab2ac2be711b5f06191bac1cefc3d2a76761791323e4"
+    "a4/tank": "03200c0eaa01ab9afe6dab2ac2be711b5f06191bac1cefc3d2a76761791323e4",
+    "a4/apc": "05f5bf726abab4cd2eb9701812bb6fc94882700a6168ab1c4363ae4a7dd75591"
   },
   "kit": {
     "a4/crypt-kit": "d5279cab1d9216c77f3deed2ede90c546280fabe557c095344761513a979a637"

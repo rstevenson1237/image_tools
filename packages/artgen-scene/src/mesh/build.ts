@@ -47,6 +47,8 @@ export const MESH_BUDGETS: Record<string, number> = {
   character: 4000, creature: 4000, vehicle: 3000, building: 3000, prop: 1500, item: 1500, weapon: 1500, tile: 500, tileset: 500, texture: 500,
   // a kit (A4d) is a dozen pieces or more in one model
   kit: 8000,
+  // a plant (A4c) has leaves as solid geometry; a grass clump should brief its own budget near 200
+  plant: 1500,
 };
 export const meshBudget = (kind?: string): number => (kind && MESH_BUDGETS[kind]) || 2000;
 
@@ -65,14 +67,16 @@ export function buildMesh(scene: Scene3D, o: MeshOptions = {}): MeshResult {
   const normal = (x: number, y: number, z: number) => field.normal(x, y, z);
   const c = contourBudget(field.sdf, normal, [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budget);
   const P = c.positions, I = c.indices, tris = I.length / 3, part = new Uint16Array(tris), smooth = new Uint8Array(tris), parts: string[] = [], pi = new Map<string, number>();
+  const sway = field.solids.some(s => s.sway !== undefined) ? new Float32Array(tris) : undefined;
   for (let t = 0; t < tris; t++) {
     const v = [0, 1, 2].map(k => I[t * 3 + k]), ctr: V3 = [0, 1, 2].map(a => (P[v[0] * 3 + a] + P[v[1] * 3 + a] + P[v[2] * 3 + a]) / 3) as V3;
     const s = field.paint(ctr, field.normal(...ctr));
     if (!pi.has(s.part)) { pi.set(s.part, parts.length); parts.push(s.part); }
     part[t] = pi.get(s.part)!;
+    if (sway) sway[t] = Math.max(0, Math.min(1, s.sway ?? 0));
     smooth[t] = mode === 'smooth' ? 1 : mode === 'faceted' ? 0 : (s.shade ?? o.shade ?? 'flat') === 'toon' ? 1 : 0;
   }
-  const uv = layoutUvs({ positions: P, indices: I, part, parts, smooth, normal: p => field.normal(p[0], p[1], p[2]) }, texels);
+  const uv = layoutUvs({ positions: P, indices: I, part, parts, smooth, ...(sway && { sway }), normal: p => field.normal(p[0], p[1], p[2]) }, texels);
   const textures = bakeTextures(uv.mesh, uv.width, uv.height, field, scene.dir as DirContext, { look, seed: o.seed });
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P.length; i += 3) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], P[i + a]); hi[a] = Math.max(hi[a], P[i + a]); }

@@ -1,0 +1,1 @@
+{"kind": "building", "view": "fp", "size": [96, 96], "states": ["idle"], "directions": 4, "building": {"footprint": [3, 2], "cell": 2, "storeys": 1, "roof": "gable", "door": "s"}, "review": {"scale": 4, "sym": "none"}}

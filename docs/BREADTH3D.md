@@ -1001,3 +1001,41 @@ Where it differs from the design, or adds to it:
 
 Not done in A4b: playing a creature in `examples/billboard-crawler` through `riggedModel` (the runtime reads any rigged
 `.glb` already, as the biped's test shows).
+
+## 12. Built: A4c vehicles, buildings, plants and 3D props (2026-12-05)
+
+The last part of A4, as §4.4 to §4.6 and §4.8 design it. What was built, and where:
+
+| Piece | Where |
+|---|---|
+| The kinds `vehicle`, `building` and `plant`, and their brief blocks: `vehicle` (drive, wheels, turret, barrels) with `parts`, `building` (footprint, cell, storeys, roof, door), `plant` (form); validated, each refused on another kind | `artgen-core/src/w2/briefs.ts` (`breadthBriefIssues`) |
+| Each kind starts from its template under `fp/`, in any view; `brief add --footprint WxD` and `--form` write the blocks | `artgen-cli/src/w2.ts` (`templateFor`), `ops/art-production.ts` |
+| The templates `fp/vehicle`, `fp/building`, `fp/plant` and `fp/prop` (a barrel) | `artgen-cli/templates/fp/` |
+| The spec field `sway` (inherited); a mesh with any sway gets `_SWAY`, a float per vertex | `artgen-scene/src/t2/scene3d.ts`, `mesh/field.ts`, `mesh/build.ts`, `mesh/gltf.ts` (`swayWeights`) |
+| Budget 1,500 triangles for `plant`; frames for the new kinds borrow `large` or `prop` | `artgen-scene/src/mesh/build.ts`, `direction.ts` (`resolveSize`) |
+| The bench APC, hall, oak and cask (hashes in `bench/models.json`: `parts` for the APC, `mesh` for the rest) | `artgen-core/bench/a4/apc`, `hall`, `oak`, `cask` |
+
+Accept (§4.9 items 5, 6, 9 and 10, `artgen-cli/src/breadth.test.ts`): every guard is green and no existing output
+changed (a scene without `sway` writes the same bytes as before). The APC, from the vehicle template on wheels with twin
+barrels, is an articulated model with a node per joint and passes every check; `parts: false` makes it one static mesh.
+The hall exports in all four stages, and in each its footprint in metres is `footprint × cell` (6 × 4 m) to within a
+voxel, on the ground. The oak has `_SWAY` on every vertex, 0 at the root, at most its height share, and rising with
+height (above 0.5 on average in its top third, below 0.1 in its bottom third); its 16 variants pass the sweep; a rock
+has no `_SWAY`. `generateModel` gives the bytes `artgen mesh` writes for each, and `requestKey` covers them. The new
+kinds and blocks validate, and are in `OPERATIONS.md`, the Python client and the skills.
+
+Where it differs from the design, or adds to it:
+
+- **Real size from `unit`.** The vehicle, building, plant and prop templates give the scene its metres per model unit
+  (`scene3d({ unit })`, as kits do), so the model is the brief's height (a building: its footprint) whatever scale the
+  sprite is drawn at. A vehicle at its real height is often too long for its frame, so its sprite is drawn as large as
+  fits; the gate's `height` check then flags it.
+- **A building's block is optional,** like a kit's: without it the template builds 3 × 2 cells of 2 m.
+- **Stages are a fixed parameter,** `export const params = { stage: 'done' }`, so variants never sample it and only an
+  open value sets it. A3's sweep probes a list's first, middle and last values, so it tries `site`, `done` and `ruin`;
+  the test meshes all four.
+- **Grass blades are capsules,** not slabs: a slab only recolours, and a blade thinner than a voxel would not be meshed.
+- **Vehicle wheels are discs** (flattened ellipsoids): a capsule's round ends made each road wheel a ball.
+
+Not done in A4c: sockets (`entrance`, `rally`, `roof`; A5, §5.5), a building door that opens (an articulated building),
+and playing the new models in an example game.

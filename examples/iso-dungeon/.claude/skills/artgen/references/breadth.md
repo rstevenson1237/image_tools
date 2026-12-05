@@ -111,6 +111,26 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
   pick a variant by a hash of the cell. `RecipeEntry.kit` in the recipe bundle lists the dimensions and pieces, so a
   level can be planned without generating.
 
+## Vehicles, buildings, plants and 3D props (A4c)
+- `brief add <id> --kind vehicle` starts from `fp/vehicle`, an articulated model (`artgen mesh` → `<id>.parts.glb`): a
+  hull (root), a turret (`yaw`, unlimited), its barrels (`pitch`, −5° to 20°) and road wheels (`spin`, with `radius`). The
+  brief's `vehicle: { drive: tracks|wheels|hover|none, wheels: 2..8 per side, turret: true, barrels: 0..2 }` picks the
+  layout; `parts: false` makes one static mesh. Tracks do not move (the wheels on them turn). The scene's `unit` makes
+  the model the brief's `height` in metres whatever the sprite's scale.
+- `brief add <id> --kind building --footprint 3x2` starts from `fp/building`, a static mesh that fills `footprint × cell`
+  metres exactly: `building: { footprint: [w, d], cell: 2, storeys: 1..3, roof: gable|hip|flat|dome, door: n|e|s|w }`.
+  Keep every part inside the footprint (eaves flush with it, walls half a unit in). The recipe's `stage` parameter draws
+  `site`, `frame`, `done` (default) or `ruin`: allow them with `vary: { variants: 1, open: { stage: [site, frame, done, ruin] } }`,
+  sweep, approve, and a game asks for each stage with `params: { stage }`.
+- `brief add <id> --kind plant --form tree|bush|grass|rock` starts from `fp/plant`. Give a part `sway` (wind stiffness,
+  inherited: trunk 0.2, branches 0.6, leaves 1) and the mesh gets `_SWAY` per vertex (height share × stiffness, 0 at the
+  ground); the game's vertex shader adds the wind (`_sway` in three.js). Leaves are solid geometry. The shape's params
+  (trunk, lean, branches, crown, turn) are declared, so `vary` gives a forest from one recipe. Budget 1500; brief a grass
+  clump's `mesh.budget` near 200.
+- A 3D prop in the fp view starts from `fp/prop` (a barrel); its comments list the spec fields a prop uses (`mat`, `grain`,
+  `rough`, `metal`, `sway`, `bone`). A chest with a lid or a lever is articulated: `ctx.lib.rigs.parts3d` with a `hinge`
+  joint and an `open` state, as the vehicle template does.
+
 ## Textures and tiles
 - `ctx.lib.tex.material(name, { size: ctx.size, scale, seed, ramps, range, params })` — `artgen texture --list`:
   stone cobble wood metal grass dirt sand snow water lava tech carpet brick. Seamless, palette-exact, with a normal map.

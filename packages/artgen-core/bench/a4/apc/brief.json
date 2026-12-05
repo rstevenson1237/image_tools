@@ -1,0 +1,14 @@
+{
+  "id": "apc",
+  "kind": "vehicle",
+  "view": "iso",
+  "size": [96, 96],
+  "states": ["idle", "attack", "move"],
+  "directions": 8,
+  "anims": { "attack": { "frames": 4, "loop": false }, "move": { "frames": 4 } },
+  "vehicle": { "drive": "wheels", "wheels": 3, "turret": true, "barrels": 2 },
+  "height": 2.4,
+  "notes": "A4c benchmark: the vehicle template on wheels, three a side, with a twin-barrelled turret — sprites from the joint poses, and apc.parts.glb (artgen mesh)",
+  "direction": "../../p6/direction.json",
+  "review": { "scale": 4, "sym": "none", "label": "A4c: vehicle template (wheels, twin barrels)" }
+}

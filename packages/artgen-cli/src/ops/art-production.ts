@@ -22,11 +22,18 @@ export function openValues(items: string[]): Record<string, OpenValues> {
   return out;
 }
 
+/** `--footprint 3x2` → [3, 2] grid cells. */
+function footprintOf(s: string): [number, number] {
+  const m = /^(\d+)x(\d+)$/.exec(s.trim());
+  if (!m) throw new Error(`--footprint ${s}: give grid cells as WxD, e.g. 3x2`);
+  return [Number(m[1]), Number(m[2])];
+}
+
 export const briefAdd = defineOp({
   name: 'brief.add', module: 'art', effect: 'write', summary: 'Add a brief to art/briefs.yaml: the asset to make (id, kind, view, size, states, animations, …).',
   description: 'Add a brief to art/briefs.yaml (the asset to make: id, kind, view, size, states, directions, animations, swaps, importance, notes, and vary: the variants a game may generate), as `artgen brief add` does. Returns the brief and warnings about materials its kind can\'t colour. An effect needs `object`, the drawable thing.',
   params: {
-    id: p.str('the asset id', { positional: true, required: true }), kind: p.str('character, creature, prop, tile, effect, kit (modular 3D dungeon pieces), …', { required: 'brief add: --kind is required' }),
+    id: p.str('the asset id', { positional: true, required: true }), kind: p.str('character, creature, prop, tile, effect, kit (modular 3D dungeon pieces), vehicle, building, plant (3D models), …', { required: 'brief add: --kind is required' }),
     view: p.str('topdown or iso (default: the locked direction\'s view)'), size: p.str('a size key or WxH'), states: p.list('string', 'animation states, a,b'), directions: p.num('facings (4 or 8)'),
     anims: p.list('string', 'animations as state:frames[:fps], walk:4,attack:3'), durations: p.list('string', 'frame durations as state=ms/ms/…, attack=80/80/200/80'), variants: p.num('how many variants to make'),
     swaps: p.list('string', 'colour swaps as name:from=to, red:cloth=accent'), importance: p.oneOf(IMPORTANCE, 'hero, standard or filler', { error: IMPORTANCE.join(' | ') }), priority: p.num('make order; lower is first'),
@@ -35,6 +42,8 @@ export const briefAdd = defineOp({
     rotate: p.oneOf(['rotsprite'] as const, 'make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8', { error: 'rotsprite' }),
     rotate_from: p.str('the facing a rotated asset draws (default e)'),
     rigged: p.bool('a rigged 3D figure built along the 3D body rig of its body (humanoid, or with --body quadruped, large, flyer or serpent); artgen rig exports its skinned .glb'),
+    footprint: p.str('a building\'s footprint in grid cells, WxD (its building block; set cell, storeys, roof and door there)'),
+    form: p.str('a plant\'s family: tree, bush, grass or rock'),
     vary: p.int('reviewed variants: how many variant numbers (1..n) a game may generate (artgen sweep, then approve)'),
     open: p.list('string', 'with vary: parameters a game may set, and the values allowed, as name=min..max or name=a|b, height=0.8..1.2,lid=true|false'),
     break_contract: p.bool('allow changing an exported animation\'s contract'),
@@ -53,6 +62,7 @@ export const briefAdd = defineOp({
       ...(i.object && { object: i.object }), ...(i.body && { body: i.body as BriefEntry['body'] }), ...(i.gates && { gates: i.gates as BriefEntry['gates'] }),
       ...(i.rotate && { rotate: i.rotate as BriefEntry['rotate'] }), ...(i.rotate_from && { rotateFrom: i.rotate_from }),
       ...(i.rigged && { rigged: true }),
+      ...(i.footprint && { building: { footprint: footprintOf(i.footprint as string) } }), ...(i.form && { plant: { form: i.form as NonNullable<BriefEntry['plant']>['form'] } }),
       ...(i.vary !== undefined && { vary: { variants: i.vary, ...(i.open && { open: openValues(i.open as string[]) }) } }),
     };
     if (i.open && i.vary === undefined) throw new Error('brief add: --open needs --vary <n>');
@@ -69,7 +79,7 @@ export const briefAdd = defineOp({
   },
   cli: {
     usage: [
-      '       artgen brief add <id> --kind k [--view v] [--size key|WxH] [--states a,b] [--directions n] [--anims walk:4] [--durations attack=80/80/200/80] [--variants n] [--swaps red:cloth=accent] [--importance t] [--priority n] [--height metres] [--body quadruped|serpent|flyer|large] [--object "ice lance"] [--gates shape,placeholder] [--rotate rotsprite [--rotate-from e]] [--rigged] [--vary n [--open name=min..max,name=a|b]] [--notes "..."] [--break-contract]',
+      '       artgen brief add <id> --kind k [--view v] [--size key|WxH] [--states a,b] [--directions n] [--anims walk:4] [--durations attack=80/80/200/80] [--variants n] [--swaps red:cloth=accent] [--importance t] [--priority n] [--height metres] [--body quadruped|serpent|flyer|large] [--object "ice lance"] [--gates shape,placeholder] [--rotate rotsprite [--rotate-from e]] [--rigged] [--footprint WxD] [--form tree|bush|grass|rock] [--vary n [--open name=min..max,name=a|b]] [--notes "..."] [--break-contract]',
     ],
     text: r => `brief ${r.brief.id} (${r.brief.kind}) in art/briefs.yaml — ${r.count} briefs${r.warnings.map((w: string) => `\n  warning: ${w}`).join('')}\nnext: artgen make ${r.brief.id}`,
   },

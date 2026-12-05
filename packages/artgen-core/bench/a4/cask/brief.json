@@ -1,0 +1,11 @@
+{
+  "id": "cask",
+  "kind": "prop",
+  "view": "iso",
+  "size": [32, 32],
+  "states": ["idle"],
+  "height": 0.9,
+  "notes": "A4c benchmark: the 3D prop template as it comes, a barrel — sprites in the brief's view and cask.mesh.glb (artgen mesh)",
+  "direction": "../../p6/direction.json",
+  "review": { "scale": 6, "sym": "x", "label": "A4c: 3D prop template (barrel)" }
+}
