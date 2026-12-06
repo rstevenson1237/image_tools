@@ -1948,10 +1948,10 @@ function hueToward(h, target, amount) {
   const diff2 = (target - h + 540) % 360 - 180;
   return h + Math.sign(diff2) * Math.min(Math.abs(diff2), amount);
 }
-function generateRamp(base, { steps = 3, hueShift = 12, contrast = 0.45 } = {}) {
+function generateRamp(base, { steps: steps2 = 3, hueShift = 12, contrast = 0.45 } = {}) {
   const b = toHsl(base), out = [];
-  for (let i = 0; i < steps; i++) {
-    const t = steps === 1 ? 0 : i / (steps - 1) * 2 - 1;
+  for (let i = 0; i < steps2; i++) {
+    const t = steps2 === 1 ? 0 : i / (steps2 - 1) * 2 - 1;
     const grey = b.s < 0.05;
     const h = grey ? b.h : hueToward(b.h, t < 0 ? 60 : 240, hueShift * Math.abs(t));
     const s2 = grey ? b.s : b.s * (t < 0 ? 1 - 0.25 * -t : 1 + 0.1 * t);
@@ -3961,7 +3961,7 @@ var init_raster = __esm({
         return i >= 0 && this.id[i] >= 0;
       }
       /** Move a pixel `steps` levels darker (negative = lighter) within its item's levels. Returns true if it moved. */
-      step(i, steps) {
+      step(i, steps2) {
         const id2 = this.id[i];
         if (id2 < 0 || this.flag[i] & INK) return false;
         const it = this.items[id2];
@@ -3969,7 +3969,7 @@ var init_raster = __esm({
         const L2 = it.levels, cur = this.band[i];
         let k = L2.indexOf(cur);
         if (k < 0) k = L2.reduce((best, v, j) => Math.abs(v - cur) < Math.abs(L2[best] - cur) ? j : best, 0);
-        const nk = Math.max(0, Math.min(L2.length - 1, k + steps));
+        const nk = Math.max(0, Math.min(L2.length - 1, k + steps2));
         if (L2[nk] === cur) return false;
         this.band[i] = L2[nk];
         return true;
@@ -4810,8 +4810,8 @@ function raycast(scene, o) {
 }
 function sky(dir, o) {
   const { w, h } = o, seed = o.seed ?? 1, g = new Grid(w, h);
-  const pick4 = (want2, fallback) => want2 && dir.pal[want2] ? want2 : fallback.find((n2) => dir.pal[n2]) ?? Object.keys(dir.pal)[0];
-  const band = dir.pal[pick4(o.ramp, ["cloth", "stone"])], cloud = dir.pal[pick4(o.cloudRamp, ["metal", "stone"])], n = band.length;
+  const pick5 = (want2, fallback) => want2 && dir.pal[want2] ? want2 : fallback.find((n2) => dir.pal[n2]) ?? Object.keys(dir.pal)[0];
+  const band = dir.pal[pick5(o.ramp, ["cloth", "stone"])], cloud = dir.pal[pick5(o.cloudRamp, ["metal", "stone"])], n = band.length;
   const clouds = o.clouds ?? 0.5;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const v = 1 - y / h;
@@ -5030,10 +5030,10 @@ function wfc(tiles, w, h, o = {}) {
       }
       if (best < 0) break;
       const opts = [...cells[best]], total = opts.reduce((a, i) => a + weights2[i], 0);
-      let pick4 = r() * total, choice = opts[opts.length - 1];
+      let pick5 = r() * total, choice = opts[opts.length - 1];
       for (const i of opts) {
-        pick4 -= weights2[i];
-        if (pick4 <= 0) {
+        pick5 -= weights2[i];
+        if (pick5 <= 0) {
           choice = i;
           break;
         }
@@ -5073,10 +5073,10 @@ function lsystem(axiom, rules, iterations, seed = 1) {
         continue;
       }
       const total = rule.reduce((a, [, w]) => a + w, 0);
-      let pick4 = r() * total, chosen = rule[rule.length - 1][0];
+      let pick5 = r() * total, chosen = rule[rule.length - 1][0];
       for (const [t, w] of rule) {
-        pick4 -= w;
-        if (pick4 <= 0) {
+        pick5 -= w;
+        if (pick5 <= 0) {
           chosen = t;
           break;
         }
@@ -7023,7 +7023,7 @@ function spring(o) {
   const k = o.stiffness ?? 0.2, damp = o.damping ?? 0.08, g = o.gravity ?? 400, wind = o.wind ?? 0, gust = o.gust ?? 0.5, step = o.step ?? 1e3 / 60;
   return {
     at(ms, rootAt, opt2 = {}) {
-      const warm = opt2.warm ?? 1e3, steps = Math.max(0, Math.round((ms + warm) / step)), t0 = ms - steps * step, dt = step / 1e3;
+      const warm = opt2.warm ?? 1e3, steps2 = Math.max(0, Math.round((ms + warm) / step)), t0 = ms - steps2 * step, dt = step / 1e3;
       const r0 = rootAt(t0), pts2 = [r0.pos], prev = [r0.pos];
       let a = r0.angle ?? 0;
       for (let i = 0; i < n; i++) {
@@ -7034,7 +7034,7 @@ function spring(o) {
       }
       const r = rng(o.seed ?? 1);
       let w = 0;
-      for (let s2 = 1; s2 <= steps; s2++) {
+      for (let s2 = 1; s2 <= steps2; s2++) {
         const t = t0 + s2 * step, root = rootAt(t);
         w += (r() - 0.5) * 0.3;
         w *= 0.97;
@@ -7497,9 +7497,9 @@ function colorRun(dir, colors) {
 function simulate(dir, o) {
   const T2 = o.t * o.duration, step = o.step ?? 1e3 / 60, out = [];
   o.layers.forEach((L2, li) => {
-    const run2 = colorRun(dir, L2.colors), [b0, b1] = L2.band ?? [0, 1];
-    const lo = Math.floor(b0 * (run2.length - 1) + 1e-9), hi = Math.max(lo, Math.ceil(b1 * (run2.length - 1) - 1e-9));
-    const cols = run2.slice(lo, hi + 1), period = L2.period ?? o.duration, origin2 = L2.origin ?? [o.w / 2, o.h / 2];
+    const run3 = colorRun(dir, L2.colors), [b0, b1] = L2.band ?? [0, 1];
+    const lo = Math.floor(b0 * (run3.length - 1) + 1e-9), hi = Math.max(lo, Math.ceil(b1 * (run3.length - 1) - 1e-9));
+    const cols = run3.slice(lo, hi + 1), period = L2.period ?? o.duration, origin2 = L2.origin ?? [o.w / 2, o.h / 2];
     for (let i = 0; i < L2.count; i++) {
       const r = rng((o.seed ?? 1) * 7919 + (L2.seed ?? 0) * 104729 + li * 1543 + i * 31 >>> 0);
       r();
@@ -7568,7 +7568,7 @@ function simulate(dir, o) {
   return out;
 }
 function drawBlobs(g, ps) {
-  const { run: run2, threshold, heat } = ps[0].blob, n = run2.length, D = new Float32Array(g.w * g.h), H = new Float32Array(g.w * g.h);
+  const { run: run3, threshold, heat } = ps[0].blob, n = run3.length, D = new Float32Array(g.w * g.h), H = new Float32Array(g.w * g.h);
   for (const p2 of ps) {
     const R3 = Math.max(0.8, p2.r) * 1.35;
     for (let y = Math.max(0, Math.floor(p2.y - R3)); y <= Math.min(g.h - 1, p2.y + R3); y++) for (let x = Math.max(0, Math.floor(p2.x - R3)); x <= Math.min(g.w - 1, p2.x + R3); x++) {
@@ -7582,7 +7582,7 @@ function drawBlobs(g, ps) {
   for (let i = 0; i < D.length; i++) {
     if (D[i] < threshold) continue;
     const idx = Math.max(0, Math.min(n - 1, n - 1 - Math.floor(H[i] / heat * n)));
-    g.set(i % g.w, i / g.w | 0, run2[idx]);
+    g.set(i % g.w, i / g.w | 0, run3[idx]);
   }
 }
 function drawParticles(g, ps) {
@@ -7632,19 +7632,19 @@ function preset(name, o, override = {}) {
   return p2(o).map((l) => ({ ...l, ...override }));
 }
 function paletteCycle(dir, g, colors, shift2) {
-  const run2 = colorRun(dir, colors), n = run2.length, at4 = new Map(run2.map((c, i) => [c, i]));
+  const run3 = colorRun(dir, colors), n = run3.length, at4 = new Map(run3.map((c, i) => [c, i]));
   const out = g.clone(), s2 = (Math.round(shift2) % n + n) % n;
   if (!s2) return out;
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
     if (g.alpha(x, y) !== 255) continue;
     const i = at4.get(g.get(x, y));
-    if (i !== void 0) out.set(x, y, run2[(i + s2) % n]);
+    if (i !== void 0) out.set(x, y, run3[(i + s2) % n]);
   }
   if (g.normal) out.normal = g.normal;
   return out;
 }
 function flame(dir, o) {
-  const { w, h } = o, g = new Grid(w, h), run2 = colorRun(dir, o.colors), n = run2.length, [bx, by] = o.base ?? [w / 2, h - 2];
+  const { w, h } = o, g = new Grid(w, h), run3 = colorRun(dir, o.colors), n = run3.length, [bx, by] = o.base ?? [w / 2, h - 2];
   const W4 = o.width ?? w * 0.32, H = o.height ?? h * 0.8, cells = o.cells ?? 3, lick = o.lick ?? 0.9, sway = o.sway ?? W4 * 0.25, seed = o.seed ?? 1;
   const tau = o.t * Math.PI * 2;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -7658,7 +7658,7 @@ function flame(dir, o) {
     if (S4 <= 0) continue;
     const B = 1 - d * 1.15 - Math.max(0, v) * 0.75 + nz * lick * 0.25;
     const idx = S4 < 0.14 ? n - 1 : Math.max(0, Math.min(n - 1, n - 1 - Math.floor(Math.max(0, B) * n * 1.05)));
-    g.set(x, y, run2[idx]);
+    g.set(x, y, run3[idx]);
   }
   return g;
 }
@@ -7813,7 +7813,7 @@ function specSdf(s2, k) {
     case "ellipsoid": {
       const cx = need2(s2, s2.cx, "cx"), cy = need2(s2, s2.cy, "cy"), cz = need2(s2, s2.cz, "cz"), rx = need2(s2, s2.rx, "rx"), ry = s2.ry ?? rx, rz = s2.rz ?? rx;
       local2 = (x, y, z) => {
-        const ax = (x - cx) / rx, ay = (y - cy) / ry, az = (z - cz) / rz, k0 = Math.hypot(ax, ay, az), k1 = Math.hypot(ax / rx, ay / ry, az / rz);
+        const ax = (x - cx) / rx, ay = (y - cy) / ry, az = (z - cz) / rz, bx = ax / rx, by = ay / ry, bz = az / rz, k0 = Math.sqrt(ax * ax + ay * ay + az * az), k1 = Math.sqrt(bx * bx + by * by + bz * bz);
         return k1 < 1e-12 ? -Math.min(rx, ry, rz) : k0 * (k0 - 1) / k1;
       };
       break;
@@ -7822,7 +7822,8 @@ function specSdf(s2, k) {
       const a = s2.a, b = s2.b, r = need2(s2, s2.r, "r"), ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1;
       local2 = (x, y, z) => {
         const t = Math.max(0, Math.min(1, ((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / l2));
-        return Math.hypot(x - a[0] - ab[0] * t, y - a[1] - ab[1] * t, z - a[2] - ab[2] * t) - r;
+        const dx = x - a[0] - ab[0] * t, dy = y - a[1] - ab[1] * t, dz = z - a[2] - ab[2] * t;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
       };
       break;
     }
@@ -7877,7 +7878,7 @@ function material2(dir, m) {
   if (!ramp2) throw new Error(`3D: unknown material ${JSON.stringify(m)}`);
   return { ramp: ramp2, role };
 }
-function sceneField(scene) {
+function sceneField(scene, voxels) {
   const k = scene.k, solids = [];
   const walk2 = (s2, parents, inh) => {
     const mat = material2(scene.dir, s2.mat) ?? inh.mat, shade = s2.shade ?? inh.shade, label4 = s2.name ?? s2.type;
@@ -7896,16 +7897,7 @@ function sceneField(scene) {
     solids.push({ name: label4, sdf: sdf2, geometry: s2.type !== "slab" || s2.add === true, slab: s2.type === "slab", ramp: mat.ramp, role: mat.role, part: s2.name ?? inh.part ?? s2.type, shade, grain, rough, metal, ...bone !== void 0 && { bone }, ...sway !== void 0 && { sway } });
   };
   for (const s2 of scene.specs) walk2(s2, [], {});
-  const geo = solids.filter((s2) => s2.geometry);
-  const sdf = (x, y, z) => {
-    let d = Infinity;
-    for (const s2 of geo) {
-      const v = s2.sdf(x, y, z);
-      if (v < d) d = v;
-    }
-    return d;
-  };
-  const set2 = scene.voxelSet();
+  const set2 = voxels ?? scene.voxelSet();
   let bounds3;
   if (set2.cells.length) {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -7915,26 +7907,76 @@ function sceneField(scene) {
     }
     bounds3 = [lo[0] / k, lo[1] / k, lo[2] / k, hi[0] / k, hi[1] / k, hi[2] / k];
   }
+  const { sdf, sign, near: near3 } = bucketed(solids, bounds3);
   const normal = (x, y, z, fallback = [0, 0, 1]) => {
-    const e = 0.02 / k, gx = sdf(x + e, y, z) - sdf(x - e, y, z), gy = sdf(x, y + e, z) - sdf(x, y - e, z), gz = sdf(x, y, z + e) - sdf(x, y, z - e), l = Math.hypot(gx, gy, gz);
+    const e = 0.02 / k, gx = sdf(x + e, y, z) - sdf(x - e, y, z), gy = sdf(x, y + e, z) - sdf(x, y - e, z), gz = sdf(x, y, z + e) - sdf(x, y, z - e), l = Math.sqrt(gx * gx + gy * gy + gz * gz);
     return l > 1e-12 && Number.isFinite(l) ? [gx / l, gy / l, gz / l] : fallback;
   };
   const paint = (p2, n) => {
     const d = 0.5 / k, x = p2[0] - n[0] * d, y = p2[1] - n[1] * d, z = p2[2] - n[2] * d;
-    let hit, near3 = solids[0], nd = Infinity;
-    for (const s2 of solids) {
+    let hit, best = solids[0], nd = Infinity;
+    for (const s2 of near3(x, y, z)) {
       const v = s2.sdf(x, y, z);
       if (v <= 0) hit = s2;
       if (s2.geometry && v < nd) {
         nd = v;
-        near3 = s2;
+        best = s2;
       }
     }
-    return hit ?? near3;
+    return hit ?? best;
   };
-  return { solids, k, sdf, normal, paint, bounds: bounds3 };
+  return { solids, k, sdf, sign, normal, paint, bounds: bounds3 };
 }
-var boxSdf, need2;
+function bucketed(solids, bounds3) {
+  const geo = solids.filter((s2) => s2.geometry);
+  const all = (x, y, z) => {
+    let d = Infinity;
+    for (const s2 of geo) {
+      const v = s2.sdf(x, y, z);
+      if (v < d) d = v;
+    }
+    return d;
+  };
+  if (!bounds3 || geo.length <= 4) return { sdf: all, sign: all, near: () => solids };
+  const L2 = Math.max(bounds3[3] - bounds3[0], bounds3[4] - bounds3[1], bounds3[5] - bounds3[2]), size2 = L2 / BUCKETS, r = size2 * Math.sqrt(3) / 2;
+  const o = [bounds3[0] - 2 * size2, bounds3[1] - 2 * size2, bounds3[2] - 2 * size2];
+  const dims = [0, 1, 2].map((a) => Math.ceil((bounds3[a + 3] - bounds3[a]) / size2) + 4), cells = new Array(dims[0] * dims[1] * dims[2]);
+  const cellAt = (x, y, z) => {
+    const i = Math.floor((x - o[0]) / size2), j = Math.floor((y - o[1]) / size2), l = Math.floor((z - o[2]) / size2);
+    if (i < 0 || j < 0 || l < 0 || i >= dims[0] || j >= dims[1] || l >= dims[2]) return void 0;
+    const c = (l * dims[1] + j) * dims[0] + i;
+    let e = cells[c];
+    if (!e) {
+      const cx = o[0] + (i + 0.5) * size2, cy = o[1] + (j + 0.5) * size2, cz = o[2] + (l + 0.5) * size2, d = solids.map((s2) => s2.sdf(cx, cy, cz));
+      let m = Infinity;
+      solids.forEach((s2, q) => {
+        if (s2.geometry && d[q] < m) m = d[q];
+      });
+      e = cells[c] = {
+        m,
+        geo: solids.filter((s2, q) => s2.geometry && d[q] <= m + 2 * r * SLACK),
+        near: solids.filter((s2, q) => d[q] <= r * SLACK || s2.geometry && d[q] <= m + 2 * r * SLACK)
+      };
+    }
+    return e;
+  };
+  const sdf = (x, y, z) => {
+    const e = cellAt(x, y, z);
+    if (!e) return all(x, y, z);
+    let d = Infinity;
+    for (const s2 of e.geo) {
+      const v = s2.sdf(x, y, z);
+      if (v < d) d = v;
+    }
+    return d;
+  };
+  const sign = (x, y, z) => {
+    const e = cellAt(x, y, z);
+    return e && Math.abs(e.m) > r * SLACK ? e.m : sdf(x, y, z);
+  };
+  return { sdf, sign, near: (x, y, z) => cellAt(x, y, z)?.near ?? solids };
+}
+var boxSdf, need2, BUCKETS, SLACK;
 var init_field = __esm({
   "../artgen-scene/src/mesh/field.ts"() {
     "use strict";
@@ -7943,18 +7985,50 @@ var init_field = __esm({
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, hx = Math.abs(x1 - x0) / 2, hy = Math.abs(y1 - y0) / 2, hz = Math.abs(z1 - z0) / 2;
       return (x, y, z) => {
         const qx = Math.abs(x - cx) - hx, qy = Math.abs(y - cy) - hy, qz = Math.abs(z - cz) - hz;
-        return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
+        const ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0, oz = qz > 0 ? qz : 0, m = qx > qy ? qx > qz ? qx : qz : qy > qz ? qy : qz;
+        return Math.sqrt(ox * ox + oy * oy + oz * oz) + (m < 0 ? m : 0);
       };
     };
     need2 = (s2, v, name) => {
       if (typeof v !== "number") throw new Error(`3D ${s2.type}${s2.name ? ` ${s2.name}` : ""}: ${name} required`);
       return v;
     };
+    BUCKETS = 24;
+    SLACK = 2;
+  }
+});
+
+// ../artgen-scene/src/mesh/timing.ts
+function blank() {
+  return { field: 0, contour: 0, decimate: 0, uv: 0, bake: 0, skin: 0, clips: 0 };
+}
+function timed(step, f) {
+  const t0 = clock();
+  try {
+    return f();
+  } finally {
+    steps[step] += clock() - t0;
+  }
+}
+function resetSteps() {
+  const s2 = steps;
+  steps = blank();
+  return s2;
+}
+var clock, steps;
+var init_timing = __esm({
+  "../artgen-scene/src/mesh/timing.ts"() {
+    "use strict";
+    clock = () => globalThis.performance?.now() ?? Date.now();
+    steps = blank();
   }
 });
 
 // ../artgen-scene/src/mesh/contour.ts
 function sample2(sdf, box2, n) {
+  return timed("field", () => sampleGrid(sdf, box2, n));
+}
+function sampleGrid(sdf, box2, n) {
   const L2 = Math.max(box2[3] - box2[0], box2[4] - box2[1], box2[5] - box2[2], 1e-6), h = L2 / n;
   const dims = [0, 1, 2].map((a) => Math.max(1, Math.ceil((box2[a + 3] - box2[a]) / h - 1e-9)) + 2);
   const o = [0, 1, 2].map((a) => (box2[a] + box2[a + 3]) / 2 - dims[a] * h / 2);
@@ -7977,14 +8051,40 @@ function crossings(s2) {
   }
   return c * 2;
 }
-function solve3(m, b) {
-  const [a, bb, c, d, e, f, g, h, i] = m, det = a * (e * i - f * h) - bb * (d * i - f * g) + c * (d * h - e * g);
-  if (Math.abs(det) < 1e-12) return null;
-  return [
-    (b[0] * (e * i - f * h) - bb * (b[1] * i - f * b[2]) + c * (b[1] * h - e * b[2])) / det,
-    (a * (b[1] * i - f * b[2]) - b[0] * (d * i - f * g) + c * (d * b[2] - b[1] * g)) / det,
-    (a * (e * b[2] - b[1] * h) - bb * (d * b[2] - b[1] * g) + b[0] * (d * h - e * g)) / det
-  ];
+function qef(A, b) {
+  const a = A.slice(), v = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (let sweep2 = 0; sweep2 < 8; sweep2++) {
+    const off2 = Math.abs(a[1]) + Math.abs(a[2]) + Math.abs(a[5]);
+    if (off2 < 1e-14) break;
+    for (const [p2, q] of [[0, 1], [0, 2], [1, 2]]) {
+      const apq = a[p2 * 3 + q];
+      if (Math.abs(apq) < 1e-15) continue;
+      const theta = (a[q * 3 + q] - a[p2 * 3 + p2]) / (2 * apq), t = (theta >= 0 ? 1 : -1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+      const c = 1 / Math.sqrt(t * t + 1), s2 = t * c;
+      for (let k = 0; k < 3; k++) {
+        const akp = a[k * 3 + p2], akq = a[k * 3 + q];
+        a[k * 3 + p2] = c * akp - s2 * akq;
+        a[k * 3 + q] = s2 * akp + c * akq;
+      }
+      for (let k = 0; k < 3; k++) {
+        const apk = a[p2 * 3 + k], aqk = a[q * 3 + k];
+        a[p2 * 3 + k] = c * apk - s2 * aqk;
+        a[q * 3 + k] = s2 * apk + c * aqk;
+      }
+      for (let k = 0; k < 3; k++) {
+        const vkp = v[k * 3 + p2], vkq = v[k * 3 + q];
+        v[k * 3 + p2] = c * vkp - s2 * vkq;
+        v[k * 3 + q] = s2 * vkp + c * vkq;
+      }
+    }
+  }
+  const ev = [a[0], a[4], a[8]], top = Math.max(ev[0], ev[1], ev[2]), d = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    if (!(ev[i] > 0.02 * top) || ev[i] < 1e-12) continue;
+    const proj = (v[i] * b[0] + v[3 + i] * b[1] + v[6 + i] * b[2]) / ev[i];
+    for (let k = 0; k < 3; k++) d[k] += v[k * 3 + i] * proj;
+  }
+  return d;
 }
 function mesh(sdf, normal, s2) {
   const { v, nx, ny, nz, o, h } = s2, X = 1, Y = nx + 1, Z = (nx + 1) * (ny + 1);
@@ -8022,11 +8122,11 @@ function mesh(sdf, normal, s2) {
       }
     }
   }
-  const index = /* @__PURE__ */ new Map(), pos = [], lambda = 0.05;
+  const index = /* @__PURE__ */ new Map(), pos = [];
   for (const k of [...acc.keys()].sort((a, b) => a - b)) {
     const { p: p2, n } = acc.get(k), m = p2.length / 3, mean3 = [0, 0, 0];
     for (let i = 0; i < m; i++) for (let a = 0; a < 3; a++) mean3[a] += p2[i * 3 + a] / m;
-    const A = [lambda, 0, 0, 0, lambda, 0, 0, 0, lambda], b = [0, 0, 0];
+    const A = [0, 0, 0, 0, 0, 0, 0, 0, 0], b = [0, 0, 0];
     for (let i = 0; i < m; i++) {
       const ni = [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]], di = ni[0] * (p2[i * 3] - mean3[0]) + ni[1] * (p2[i * 3 + 1] - mean3[1]) + ni[2] * (p2[i * 3 + 2] - mean3[2]);
       for (let r = 0; r < 3; r++) {
@@ -8034,7 +8134,7 @@ function mesh(sdf, normal, s2) {
         b[r] += ni[r] * di;
       }
     }
-    const d = solve3(A, b) ?? [0, 0, 0], cx = k % nx, cy = Math.floor(k / nx) % ny, cz = Math.floor(k / (nx * ny));
+    const d = qef(A, b), cx = k % nx, cy = Math.floor(k / nx) % ny, cz = Math.floor(k / (nx * ny));
     const lo = point2(cx, cy, cz);
     index.set(k, pos.length / 3);
     for (let a = 0; a < 3; a++) pos.push(Math.min(lo[a] + h, Math.max(lo[a], mean3[a] + d[a])));
@@ -8055,13 +8155,38 @@ function mesh(sdf, normal, s2) {
   }
   return { positions: new Float32Array(pos), indices: new Uint32Array(idx), n: Math.max(nx, ny, nz) - 2, h };
 }
-function contourField(sdf, normal, box2, n) {
-  return mesh(sdf, normal, sample2(sdf, box2, n));
+function contourField(sdf, normal, box2, n, sign = sdf) {
+  return contourOf(sdf, normal, sample2(sign, box2, n));
 }
-function contourBudget(sdf, normal, box2, budget, max2 = 160) {
-  const count = (n) => crossings(sample2(sdf, box2, n));
+function contourOf(sdf, normal, s2) {
+  const c = timed("contour", () => mesh(sdf, normal, s2));
+  Object.defineProperty(c, "samples", { value: s2, enumerable: false });
+  return c;
+}
+function coarsen(s2, sign) {
+  const nx = Math.ceil(s2.nx / 2), ny = Math.ceil(s2.ny / 2), nz = Math.ceil(s2.nz / 2), h = s2.h * 2, o = s2.o, v = new Float32Array((nx + 1) * (ny + 1) * (nz + 1));
+  const SX = 1, SY = s2.nx + 1, SZ = (s2.nx + 1) * (s2.ny + 1);
+  let i = 0;
+  for (let z = 0; z <= nz; z++) for (let y = 0; y <= ny; y++) for (let x = 0; x <= nx; x++) {
+    const X = 2 * x, Y = 2 * y, Z = 2 * z, border = x === 0 || y === 0 || z === 0 || x === nx || y === ny || z === nz;
+    const d = X <= s2.nx && Y <= s2.ny && Z <= s2.nz ? s2.v[Z * SZ + Y * SY + X * SX] : sign(o[0] + x * h, o[1] + y * h, o[2] + z * h);
+    v[i++] = border ? Math.max(h, d) : d;
+  }
+  return { v, nx, ny, nz, o, h };
+}
+function contourBudget(sdf, normal, box2, budget, max2 = 160, o = {}) {
+  const sign = o.sign ?? sdf, count = (n) => crossings(sample2(sign, box2, n)), prev = o.from && o.from.samples;
+  if (prev && o.from) {
+    const half = coarsen(prev, sign), c = crossings(half);
+    if (c && c <= budget) return contourOf(sdf, normal, half);
+    for (let n = Math.min(max2, Math.floor(o.from.n / 2)) - 1; n >= 2; n--) {
+      const s2 = sample2(sign, box2, n), k = crossings(s2);
+      if (k && k <= budget) return contourOf(sdf, normal, s2);
+    }
+    return contourField(sdf, normal, box2, 4, sign);
+  }
   let lo = 4;
-  if (count(lo) > budget) return contourField(sdf, normal, box2, lo);
+  if (count(lo) > budget) return contourField(sdf, normal, box2, lo, sign);
   let hi = lo;
   while (hi < max2) {
     const next4 = Math.min(max2, hi * 2);
@@ -8076,12 +8201,13 @@ function contourBudget(sdf, normal, box2, budget, max2 = 160) {
     if (count(mid) <= budget) lo = mid;
     else hi = mid;
   }
-  return contourField(sdf, normal, box2, lo);
+  return contourField(sdf, normal, box2, lo, sign);
 }
 var inside;
 var init_contour = __esm({
   "../artgen-scene/src/mesh/contour.ts"() {
     "use strict";
+    init_timing();
     inside = (d) => d <= 0;
   }
 });
@@ -8271,7 +8397,7 @@ function worldLight(dir) {
 function bakeTextures(mesh3, width, height, field, dir, o = {}) {
   const color = new Grid(width, height), normal = new Grid(width, height), orm = new Grid(width, height), set2 = new Uint8Array(width * height);
   const look = o.look ?? "pbr", seed = o.seed ?? 1, gain = o.gain ?? 1.4, { light, view } = worldLight(dir), ref = light[0] * view[0] + light[1] * view[1] + light[2] * view[2];
-  const salt = new Map(field.solids.map((s2, i) => [s2, i + 1]));
+  const surfaces = /* @__PURE__ */ new Map(), salt = new Map(field.solids.map((s2, i) => [s2, i + 1])), onSurface = 1e-4 / field.k, onFace = 0.05 / field.k, flatOk = look !== "baked";
   const rgb = /* @__PURE__ */ new Map(), rgbOf = (hex) => {
     let c = rgb.get(hex);
     if (!c) rgb.set(hex, c = parseColor(hex).slice(0, 3));
@@ -8280,16 +8406,22 @@ function bakeTextures(mesh3, width, height, field, dir, o = {}) {
   const { positions: P2, normals: N3, tangents: T2, uvs: U, indices: I } = mesh3;
   for (let t = 0; t < I.length / 3; t++) {
     const [a, b, c] = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]], uv = (v) => [U[v * 2] * width, U[v * 2 + 1] * height], F = o.fieldOf ? o.fieldOf(t) : field;
+    const e1 = [P2[b * 3] - P2[a * 3], P2[b * 3 + 1] - P2[a * 3 + 1], P2[b * 3 + 2] - P2[a * 3 + 2]], e2 = [P2[c * 3] - P2[a * 3], P2[c * 3 + 1] - P2[a * 3 + 1], P2[c * 3 + 2] - P2[a * 3 + 2]];
+    const fx2 = e1[1] * e2[2] - e1[2] * e2[1], fy = e1[2] * e2[0] - e1[0] * e2[2], fz = e1[0] * e2[1] - e1[1] * e2[0], fl2 = Math.hypot(fx2, fy, fz) || 1, face2 = [fx2 / fl2, fy / fl2, fz / fl2];
     texelsIn(uv(a), uv(b), uv(c), (x, y, wa, wb, wc) => {
-      const at4 = (A, n2, k) => A[a * n2 + k] * wa + A[b * n2 + k] * wb + A[c * n2 + k] * wc;
-      let p2 = [at4(P2, 3, 0), at4(P2, 3, 1), at4(P2, 3, 2)];
-      const vn = [at4(N3, 3, 0), at4(N3, 3, 1), at4(N3, 3, 2)];
-      let n = F.normal(p2[0], p2[1], p2[2], vn);
-      for (let it = 0; it < 2; it++) {
-        const d = F.sdf(p2[0], p2[1], p2[2]);
-        if (!Number.isFinite(d) || Math.abs(d) > 2) break;
-        p2 = [p2[0] - n[0] * d, p2[1] - n[1] * d, p2[2] - n[2] * d];
-        n = F.normal(p2[0], p2[1], p2[2], n);
+      const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+      let p2 = [P2[a3] * wa + P2[b3] * wb + P2[c3] * wc, P2[a3 + 1] * wa + P2[b3 + 1] * wb + P2[c3 + 1] * wc, P2[a3 + 2] * wa + P2[b3 + 2] * wb + P2[c3 + 2] * wc];
+      const vn = [N3[a3] * wa + N3[b3] * wb + N3[c3] * wc, N3[a3 + 1] * wa + N3[b3 + 1] * wb + N3[c3 + 1] * wc, N3[a3 + 2] * wa + N3[b3 + 2] * wb + N3[c3 + 2] * wc], d0 = F.sdf(p2[0], p2[1], p2[2]);
+      let n;
+      if (flatOk && !mesh3.smooth[t] && Math.abs(d0) < onFace) n = face2;
+      else {
+        n = F.normal(p2[0], p2[1], p2[2], vn);
+        for (let it = 0; it < 2; it++) {
+          const d = it ? F.sdf(p2[0], p2[1], p2[2]) : d0;
+          if (!Number.isFinite(d) || Math.abs(d) > 2 || Math.abs(d) < onSurface) break;
+          p2 = [p2[0] - n[0] * d, p2[1] - n[1] * d, p2[2] - n[2] * d];
+          n = F.normal(p2[0], p2[1], p2[2], n);
+        }
       }
       const s2 = F.paint(p2, n), ramp2 = s2.ramp, mid = ramp2.length >> 1;
       let step = mid;
@@ -8308,10 +8440,10 @@ function bakeTextures(mesh3, width, height, field, dir, o = {}) {
       color.d[i + 3] = 255;
       let tn = [0, 0, 1];
       if (mesh3.smooth[t]) {
-        const vl = Math.hypot(...vn) || 1, nv = [vn[0] / vl, vn[1] / vl, vn[2] / vl];
-        const tx = [at4(T2, 4, 0), at4(T2, 4, 1), at4(T2, 4, 2)], w = T2[a * 4 + 3], td2 = tx[0] * nv[0] + tx[1] * nv[1] + tx[2] * nv[2];
+        const vl = Math.sqrt(vn[0] * vn[0] + vn[1] * vn[1] + vn[2] * vn[2]) || 1, nv = [vn[0] / vl, vn[1] / vl, vn[2] / vl], a4 = a * 4, b4 = b * 4, c4 = c * 4;
+        const tx = [T2[a4] * wa + T2[b4] * wb + T2[c4] * wc, T2[a4 + 1] * wa + T2[b4 + 1] * wb + T2[c4 + 1] * wc, T2[a4 + 2] * wa + T2[b4 + 2] * wb + T2[c4 + 2] * wc], w = T2[a4 + 3], td2 = tx[0] * nv[0] + tx[1] * nv[1] + tx[2] * nv[2];
         let tt = [tx[0] - nv[0] * td2, tx[1] - nv[1] * td2, tx[2] - nv[2] * td2];
-        const tl = Math.hypot(...tt) || 1;
+        const tl = Math.sqrt(tt[0] * tt[0] + tt[1] * tt[1] + tt[2] * tt[2]) || 1;
         tt = [tt[0] / tl, tt[1] / tl, tt[2] / tl];
         const bt = [(nv[1] * tt[2] - nv[2] * tt[1]) * w, (nv[2] * tt[0] - nv[0] * tt[2]) * w, (nv[0] * tt[1] - nv[1] * tt[0]) * w];
         tn = [n[0] * tt[0] + n[1] * tt[1] + n[2] * tt[2], n[0] * bt[0] + n[1] * bt[1] + n[2] * bt[2], n[0] * nv[0] + n[1] * nv[1] + n[2] * nv[2]];
@@ -8324,7 +8456,8 @@ function bakeTextures(mesh3, width, height, field, dir, o = {}) {
       normal.d[i + 1] = Math.round((tn[1] * 0.5 + 0.5) * 255);
       normal.d[i + 2] = Math.round((tn[2] * 0.5 + 0.5) * 255);
       normal.d[i + 3] = 255;
-      const sf = surfaceOf(s2);
+      let sf = surfaces.get(s2);
+      if (!sf) surfaces.set(s2, sf = surfaceOf(s2));
       orm.d[i] = 255;
       orm.d[i + 1] = Math.round(sf.rough * 255);
       orm.d[i + 2] = Math.round(sf.metal * 255);
@@ -8377,28 +8510,221 @@ var init_bake = __esm({
   }
 });
 
+// ../artgen-scene/src/mesh/decimate.ts
+function decimate(P2, I, key3, h) {
+  return timed("decimate", () => run(P2, I, key3, h));
+}
+function run(P2, I, key3, h) {
+  const nt = I.length / 3, nv = P2.length / 3, eps = 0.02 * h;
+  const px = (v) => P2[v * 3], py = (v) => P2[v * 3 + 1], pz = (v) => P2[v * 3 + 2];
+  const fn = new Float64Array(nt * 3);
+  for (let t = 0; t < nt; t++) {
+    const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2];
+    const ux = px(b) - px(a), uy = py(b) - py(a), uz = pz(b) - pz(a), vx = px(c) - px(a), vy = py(c) - py(a), vz = pz(c) - pz(a);
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
+    if (l > 1e-12) {
+      fn[t * 3] = nx / l;
+      fn[t * 3 + 1] = ny / l;
+      fn[t * 3 + 2] = nz / l;
+    }
+  }
+  const ek = (a, b) => a < b ? a * nv + b : b * nv + a, onEdge = /* @__PURE__ */ new Map();
+  for (let t = 0; t < nt; t++) for (let c = 0; c < 3; c++) {
+    const k = ek(I[t * 3 + c], I[t * 3 + (c + 1) % 3]), l = onEdge.get(k);
+    if (l) l.push(t);
+    else onEdge.set(k, [t]);
+  }
+  const region2 = new Int32Array(nt).fill(-1), regions = [];
+  for (let s2 = 0; s2 < nt; s2++) {
+    if (region2[s2] >= 0) continue;
+    const r = regions.length, n = [fn[s2 * 3], fn[s2 * 3 + 1], fn[s2 * 3 + 2]], tris2 = [s2];
+    regions.push({ tris: tris2, n });
+    region2[s2] = r;
+    if (key3[s2] < 0 || n[0] === 0 && n[1] === 0 && n[2] === 0) continue;
+    const a0 = I[s2 * 3], d = n[0] * px(a0) + n[1] * py(a0) + n[2] * pz(a0);
+    const onPlane = (v) => Math.abs(n[0] * px(v) + n[1] * py(v) + n[2] * pz(v) - d) <= eps;
+    for (let q = 0; q < tris2.length; q++) {
+      const t = tris2[q];
+      for (let c = 0; c < 3; c++) {
+        const l = onEdge.get(ek(I[t * 3 + c], I[t * 3 + (c + 1) % 3]));
+        if (l.length !== 2) continue;
+        const o = l[0] === t ? l[1] : l[0];
+        if (region2[o] >= 0 || key3[o] !== key3[s2] || fn[o * 3] * n[0] + fn[o * 3 + 1] * n[1] + fn[o * 3 + 2] * n[2] < COS_TOL) continue;
+        if (!onPlane(I[o * 3]) || !onPlane(I[o * 3 + 1]) || !onPlane(I[o * 3 + 2])) continue;
+        region2[o] = r;
+        tris2.push(o);
+      }
+    }
+  }
+  const vRegions = Array.from({ length: nv }, () => []);
+  for (let t = 0; t < nt; t++) for (let c = 0; c < 3; c++) {
+    const v = I[t * 3 + c], rs = vRegions[v];
+    if (!rs.includes(region2[t])) rs.push(region2[t]);
+  }
+  const loops = regions.map((g) => {
+    if (g.tris.length < 2) return null;
+    const verts = /* @__PURE__ */ new Set(), edges2 = /* @__PURE__ */ new Set(), dir = /* @__PURE__ */ new Set();
+    for (const t of g.tris) for (let c = 0; c < 3; c++) {
+      const a = I[t * 3 + c], b = I[t * 3 + (c + 1) % 3];
+      verts.add(a);
+      edges2.add(ek(a, b));
+      dir.add(a * nv + b);
+    }
+    if (verts.size - edges2.size + g.tris.length !== 1) return null;
+    const next4 = /* @__PURE__ */ new Map();
+    for (const t of g.tris) for (let c = 0; c < 3; c++) {
+      const a = I[t * 3 + c], b = I[t * 3 + (c + 1) % 3];
+      if (dir.has(b * nv + a)) continue;
+      if (next4.has(a)) return null;
+      next4.set(a, b);
+    }
+    if (next4.size < 3) return null;
+    const start = Math.min(...next4.keys()), loop = [start];
+    for (let v = next4.get(start); v !== start; v = next4.get(v)) {
+      if (v === void 0 || loop.length > next4.size) return null;
+      loop.push(v);
+    }
+    if (loop.length !== next4.size) return null;
+    return loop;
+  });
+  const keep = loops.map((l) => l !== null), onLoop = new Uint8Array(nv);
+  for (const l of loops) if (l) for (const v of l) onLoop[v] = 1;
+  const straight = (u, v, w) => {
+    const ax = px(v) - px(u), ay = py(v) - py(u), az = pz(v) - pz(u), bx = px(w) - px(v), by = py(w) - py(v), bz = pz(w) - pz(v);
+    const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx, la = Math.hypot(ax, ay, az), lb = Math.hypot(bx, by, bz);
+    return ax * bx + ay * by + az * bz > 0 && Math.hypot(cx, cy, cz) <= eps * Math.max(la, lb);
+  };
+  let tris = [];
+  for (let pass = 0; pass < regions.length + 1; pass++) {
+    const gone = new Uint8Array(nv);
+    for (let v = 0; v < nv; v++) {
+      const rs = vRegions[v];
+      if (rs.length === 1) gone[v] = keep[rs[0]] && !onLoop[v] ? 1 : 0;
+      else if (rs.length === 2 && keep[rs[0]] && keep[rs[1]]) {
+        const l = loops[rs[0]], i = l.indexOf(v);
+        gone[v] = i >= 0 && straight(l[(i + l.length - 1) % l.length], v, l[(i + 1) % l.length]) ? 1 : 0;
+      }
+    }
+    let failed = false;
+    tris = regions.map((g, r) => {
+      if (!keep[r]) return null;
+      const loop = loops[r].filter((v) => !gone[v]), t = earClip(loop, g.n, P2);
+      if (!t) {
+        keep[r] = false;
+        failed = true;
+      }
+      return t;
+    });
+    if (!failed) break;
+  }
+  const out = [], from = [];
+  regions.forEach((g, r) => {
+    const t = tris[r];
+    if (t) {
+      for (let i = 0; i < t.length; i += 3) {
+        out.push(t[i], t[i + 1], t[i + 2]);
+        from.push(g.tris[0]);
+      }
+    } else for (const s2 of g.tris) {
+      out.push(I[s2 * 3], I[s2 * 3 + 1], I[s2 * 3 + 2]);
+      from.push(s2);
+    }
+  });
+  const used = new Int32Array(nv).fill(-1);
+  for (const v of out) used[v] = 0;
+  let m = 0;
+  for (let v = 0; v < nv; v++) if (used[v] === 0) used[v] = m++;
+  const positions = new Float32Array(m * 3);
+  for (let v = 0; v < nv; v++) if (used[v] >= 0) positions.set(P2.subarray(v * 3, v * 3 + 3), used[v] * 3);
+  return { positions, indices: Uint32Array.from(out, (v) => used[v]), from: Uint32Array.from(from) };
+}
+function earClip(loop, n, P2) {
+  if (loop.length < 3) return null;
+  const ax = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  let e1 = [ax[1] * n[2] - ax[2] * n[1], ax[2] * n[0] - ax[0] * n[2], ax[0] * n[1] - ax[1] * n[0]];
+  const l1 = Math.hypot(e1[0], e1[1], e1[2]);
+  e1 = e1.map((x) => x / l1);
+  const e2 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]];
+  const X = (v) => P2[v * 3] * e1[0] + P2[v * 3 + 1] * e1[1] + P2[v * 3 + 2] * e1[2], Y = (v) => P2[v * 3] * e2[0] + P2[v * 3 + 1] * e2[1] + P2[v * 3 + 2] * e2[2];
+  const poly = loop.map((v) => ({ v, x: X(v), y: Y(v) })), out = [];
+  let size2 = 0;
+  for (const p2 of poly) size2 = Math.max(size2, Math.abs(p2.x - poly[0].x), Math.abs(p2.y - poly[0].y));
+  const tiny = 1e-9 * size2 * size2;
+  const cross7 = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const angle = (a, b, c) => {
+    const ux = a.x - b.x, uy = a.y - b.y, vx = c.x - b.x, vy = c.y - b.y;
+    return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1))));
+  };
+  while (poly.length > 3) {
+    let best = -1, bestQ = -1;
+    for (let i = 0; i < poly.length; i++) {
+      const a2 = poly[(i + poly.length - 1) % poly.length], b2 = poly[i], c2 = poly[(i + 1) % poly.length];
+      if (cross7(a2, b2, c2) <= tiny) continue;
+      let clear = true;
+      for (const p2 of poly) {
+        if (p2 === a2 || p2 === b2 || p2 === c2) continue;
+        if (cross7(a2, b2, p2) >= -tiny && cross7(b2, c2, p2) >= -tiny && cross7(c2, a2, p2) >= -tiny) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+      const q = Math.min(angle(c2, a2, b2), angle(a2, b2, c2), angle(b2, c2, a2));
+      if (q > bestQ + 1e-9) {
+        bestQ = q;
+        best = i;
+      }
+    }
+    if (best < 0) return null;
+    const a = poly[(best + poly.length - 1) % poly.length], b = poly[best], c = poly[(best + 1) % poly.length];
+    out.push(a.v, b.v, c.v);
+    poly.splice(best, 1);
+  }
+  if (cross7(poly[0], poly[1], poly[2]) <= tiny) return null;
+  out.push(poly[0].v, poly[1].v, poly[2].v);
+  return out;
+}
+var COS_TOL;
+var init_decimate = __esm({
+  "../artgen-scene/src/mesh/decimate.ts"() {
+    "use strict";
+    init_timing();
+    COS_TOL = Math.cos(1 * Math.PI / 180);
+  }
+});
+
 // ../artgen-scene/src/mesh/build.ts
+function paintAt(field, P2, I, t) {
+  const v = [0, 1, 2].map((k) => I[t * 3 + k]), ctr = [0, 1, 2].map((a) => (P2[v[0] * 3 + a] + P2[v[1] * 3 + a] + P2[v[2] * 3 + a]) / 3);
+  return field.paint(ctr, field.normal(...ctr));
+}
+function pick2(a, from) {
+  const out = new a.constructor(from.length);
+  for (let i = 0; i < from.length; i++) out[i] = a[from[i]];
+  return out;
+}
 function buildMesh(scene, o = {}) {
-  const field = sceneField(scene), budget = o.budget ?? 2e3, mode = o.mode ?? "auto", look = o.look ?? "pbr", texels = o.texels ?? 4;
+  const field = o.field ?? sceneField(scene), budget = o.budget ?? 2e3, mode = o.mode ?? "auto", look = o.look ?? "pbr", texels = o.texels ?? 4;
   if (!field.bounds) throw new Error("mesh: the scene is empty");
   const [x0, y0, z0, x1, y1, z1] = field.bounds, pad = 1 / scene.k;
   const normal = (x, y, z) => field.normal(x, y, z);
-  const c = contourBudget(field.sdf, normal, [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budget);
-  const P2 = c.positions, I = c.indices, tris = I.length / 3, part2 = new Uint16Array(tris), smooth4 = new Uint8Array(tris), parts = [], pi = /* @__PURE__ */ new Map();
-  const sway = field.solids.some((s2) => s2.sway !== void 0) ? new Float32Array(tris) : void 0;
-  for (let t = 0; t < tris; t++) {
-    const v = [0, 1, 2].map((k) => I[t * 3 + k]), ctr = [0, 1, 2].map((a) => (P2[v[0] * 3 + a] + P2[v[1] * 3 + a] + P2[v[2] * 3 + a]) / 3);
-    const s2 = field.paint(ctr, field.normal(...ctr));
+  const c = contourBudget(field.sdf, normal, [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budget, void 0, { sign: field.sign, from: o.from?.contour });
+  const tris0 = c.indices.length / 3, part0 = new Uint16Array(tris0), smooth0 = new Uint8Array(tris0), key3 = new Int32Array(tris0), parts = [], pi = /* @__PURE__ */ new Map();
+  const sway0 = field.solids.some((s2) => s2.sway !== void 0) ? new Float32Array(tris0) : void 0, solid = new Map(field.solids.map((s2, i) => [s2, i]));
+  for (let t = 0; t < tris0; t++) {
+    const s2 = paintAt(field, c.positions, c.indices, t);
     if (!pi.has(s2.part)) {
       pi.set(s2.part, parts.length);
       parts.push(s2.part);
     }
-    part2[t] = pi.get(s2.part);
-    if (sway) sway[t] = Math.max(0, Math.min(1, s2.sway ?? 0));
-    smooth4[t] = mode === "smooth" ? 1 : mode === "faceted" ? 0 : (s2.shade ?? o.shade ?? "flat") === "toon" ? 1 : 0;
+    part0[t] = pi.get(s2.part);
+    if (sway0) sway0[t] = Math.max(0, Math.min(1, s2.sway ?? 0));
+    smooth0[t] = mode === "smooth" ? 1 : mode === "faceted" ? 0 : (s2.shade ?? o.shade ?? "flat") === "toon" ? 1 : 0;
+    key3[t] = smooth0[t] ? -1 : part0[t] * field.solids.length + solid.get(s2);
   }
-  const uv = layoutUvs({ positions: P2, indices: I, part: part2, parts, smooth: smooth4, ...sway && { sway }, normal: (p2) => field.normal(p2[0], p2[1], p2[2]) }, texels);
-  const textures = bakeTextures(uv.mesh, uv.width, uv.height, field, scene.dir, { look, seed: o.seed });
+  const d = o.decimate === false ? { positions: c.positions, indices: c.indices, from: Uint32Array.from({ length: tris0 }, (_, i) => i) } : decimate(c.positions, c.indices, key3, c.h), P2 = d.positions, I = d.indices, part2 = pick2(part0, d.from), smooth4 = pick2(smooth0, d.from), sway = sway0 && pick2(sway0, d.from);
+  const uv = timed("uv", () => layoutUvs({ positions: P2, indices: I, part: part2, parts, smooth: smooth4, ...sway && { sway }, normal: (p2) => field.normal(p2[0], p2[1], p2[2]) }, texels));
+  const textures = timed("bake", () => bakeTextures(uv.mesh, uv.width, uv.height, field, scene.dir, { look, seed: o.seed }));
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P2.length; i += 3) for (let a = 0; a < 3; a++) {
     lo[a] = Math.min(lo[a], P2[i + a]);
@@ -8414,7 +8740,8 @@ function buildMesh(scene, o = {}) {
     mode,
     look,
     grid: { n: c.n, h: c.h },
-    bounds: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]
+    bounds: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]],
+    contour: c
   };
 }
 var MESH_BUDGETS, meshBudget, meshCell;
@@ -8423,7 +8750,9 @@ var init_build = __esm({
     "use strict";
     init_bake();
     init_contour();
+    init_decimate();
     init_field();
+    init_timing();
     init_uv();
     MESH_BUDGETS = {
       character: 4e3,
@@ -8547,6 +8876,25 @@ function jointPoses(sk, pose, map2 = (p2) => p2) {
     return { R: rotationBetween(unit2(sub3(map2(b0.b), a0)), unit2(sub3(map2(b1.b), a1))), t: a1, origin: a0 };
   });
 }
+function skinPositions(P2, skin, joints, out) {
+  const n = P2.length / 3;
+  for (let v = 0; v < n; v++) {
+    const px = P2[v * 3], py = P2[v * 3 + 1], pz = P2[v * 3 + 2];
+    let ox = 0, oy = 0, oz = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = skin.weights[v * 4 + k];
+      if (!w) continue;
+      const J = joints[skin.joints[v * 4 + k]], R3 = J.R, dx = px - J.origin[0], dy = py - J.origin[1], dz = pz - J.origin[2];
+      ox += w * (J.t[0] + (R3[0] * dx + R3[1] * dy + R3[2] * dz));
+      oy += w * (J.t[1] + (R3[3] * dx + R3[4] * dy + R3[5] * dz));
+      oz += w * (J.t[2] + (R3[6] * dx + R3[7] * dy + R3[8] * dz));
+    }
+    out[v * 3] = ox;
+    out[v * 3 + 1] = oy;
+    out[v * 3 + 2] = oz;
+  }
+  return out;
+}
 function skinPose(mesh3, skin, joints) {
   const n = mesh3.positions.length / 3, P2 = mesh3.positions, N3 = mesh3.normals, T2 = mesh3.tangents;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), tan = new Float32Array(T2.length);
@@ -8589,15 +8937,22 @@ var init_skin = __esm({
 // ../artgen-scene/src/mesh/checks.ts
 function meshChecks(m, o) {
   const { positions: P2, uvs: U, indices: I } = m, tris = I.length / 3, out = [];
-  const key3 = (v) => `${P2[v * 3]},${P2[v * 3 + 1]},${P2[v * 3 + 2]}`, edges2 = /* @__PURE__ */ new Map();
+  const ids = /* @__PURE__ */ new Map(), id2 = new Int32Array(P2.length / 3);
+  for (let v = 0; v < id2.length; v++) {
+    const k = `${P2[v * 3]},${P2[v * 3 + 1]},${P2[v * 3 + 2]}`;
+    let i = ids.get(k);
+    if (i === void 0) ids.set(k, i = ids.size);
+    id2[v] = i;
+  }
+  const np = ids.size, edges2 = /* @__PURE__ */ new Map();
   for (let t = 0; t < tris; t++) for (let c = 0; c < 3; c++) {
-    const e = `${key3(I[t * 3 + c])}|${key3(I[t * 3 + (c + 1) % 3])}`;
+    const e = id2[I[t * 3 + c]] * np + id2[I[t * 3 + (c + 1) % 3]];
     edges2.set(e, (edges2.get(e) ?? 0) + 1);
   }
   let open = 0;
   for (const [e, n] of edges2) {
-    const [a, b] = e.split("|");
-    if ((edges2.get(`${b}|${a}`) ?? 0) !== n) open += Math.abs(n - (edges2.get(`${b}|${a}`) ?? 0));
+    const r = e % np * np + Math.floor(e / np), m2 = edges2.get(r) ?? 0;
+    if (m2 !== n) open += Math.abs(n - m2);
   }
   out.push({ id: "mesh-closed", status: tris && !open ? "pass" : "fail", detail: !tris ? "no triangles" : open ? `${open} unmatched edge${open === 1 ? "" : "s"} (a hole or a flipped triangle)` : `closed: ${edges2.size / 2} edges, each matched` });
   out.push({ id: "mesh-budget", status: tris <= o.budget ? "pass" : "fail", detail: `${tris} triangles, budget ${o.budget}` });
@@ -8884,10 +9239,10 @@ function collisionDims(c) {
       return {};
   }
 }
-function gameDrift(base, run2, o = {}) {
+function gameDrift(base, run3, o = {}) {
   const out = [], r = o.ratio ?? 1, k = (w) => o.scales?.includes(w) ? r : 1;
   const pct3 = (x) => `${Math.round(x * 100)} %`;
-  const a = base.game.collision, b = run2.game.collision;
+  const a = base.game.collision, b = run3.game.collision;
   if (a.shape !== b.shape) out.push(`collision is a ${b.shape}, variant 0's a ${a.shape}`);
   else {
     const da = collisionDims(a), db = collisionDims(b);
@@ -8897,7 +9252,7 @@ function gameDrift(base, run2, o = {}) {
     }
   }
   for (const [state, ca] of Object.entries(base.clips)) {
-    const cb = run2.clips[state];
+    const cb = run3.clips[state];
     if (!cb) continue;
     if (ca.speed !== void 0) {
       const want2 = ca.speed * k("speed"), off2 = cb.speed === void 0 ? 1 : Math.abs(cb.speed - want2) / want2;
@@ -8961,29 +9316,37 @@ function glMeshArrays(r, s2, origin2) {
   return { n, pos, nor, tan, uv: new Float32Array(U), idx, min, max: max2 };
 }
 function binWriter() {
-  const chunks = [], views = [];
-  let offset = 0;
+  const parts = [], views = [];
   const view = (bytes, target) => {
-    const pad = (4 - bytes.length % 4) % 4;
-    views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, ...target && { target } });
-    chunks.push(bytes, new Uint8Array(pad));
-    offset += bytes.length + pad;
+    views.push({ buffer: 0, byteOffset: 0, byteLength: bytes.length, ...target && { target } });
+    parts.push(bytes);
     return views.length - 1;
   };
-  const bin = () => {
-    const out = new Uint8Array(offset);
-    let at4 = 0;
-    for (const c of chunks) {
-      out.set(c, at4);
-      at4 += c.length;
-    }
-    return out;
+  const image2 = (g) => {
+    views.push({ buffer: 0, byteOffset: 0, byteLength: 0 });
+    parts.push(g);
+    return views.length - 1;
   };
-  return { views, view, bin, get length() {
-    return offset;
-  } };
+  return { views, view, image: image2, parts };
+}
+function glbOf(doc2) {
+  const bytes = doc2.parts.map((p2) => p2 instanceof Uint8Array ? p2 : encodePNG(p2));
+  let offset = 0;
+  bytes.forEach((b, i) => {
+    const v = doc2.json.bufferViews[i];
+    v.byteOffset = offset;
+    v.byteLength = b.length;
+    offset += b.length + (4 - b.length % 4) % 4;
+  });
+  doc2.json.buffers[0].byteLength = offset;
+  const bin = new Uint8Array(offset);
+  bytes.forEach((b, i) => bin.set(b, doc2.json.bufferViews[i].byteOffset));
+  return glbBytes(doc2.json, bin);
 }
 function meshGlb(r, o) {
+  return glbOf(meshDoc(r, o));
+}
+function meshDoc(r, o) {
   const s2 = o.metresPerUnit, name = o.name ?? "mesh", levels = o.levels?.length ? o.levels : [{ result: r, budget: r.budget }], multi = levels.length > 1;
   const origin2 = [(r.bounds[0] + r.bounds[3]) / 2, (r.bounds[1] + r.bounds[4]) / 2];
   const w = binWriter(), view = w.view, bytes = typedBytes, accessors = [], meshes = [], materials = [], images = [], textures = [];
@@ -9004,7 +9367,7 @@ function meshGlb(r, o) {
     }
     const first = textures.length, lname = multi ? `${name}_LOD${i}` : name;
     for (const g of [l.result.textures.color, l.result.textures.normal, l.result.textures.orm]) {
-      images.push({ bufferView: view(encodePNG(g)), mimeType: "image/png" });
+      images.push({ bufferView: w.image(g), mimeType: "image/png" });
       textures.push({ sampler: 0, source: images.length - 1 });
     }
     materials.push(materialOf(lname, l.result.look, first));
@@ -9033,7 +9396,7 @@ function meshGlb(r, o) {
     images,
     accessors,
     bufferViews: w.views,
-    buffers: [{ byteLength: w.length }],
+    buffers: [{ byteLength: 0 }],
     extras: {
       artgen: {
         budget: levels[0].budget,
@@ -9048,7 +9411,7 @@ function meshGlb(r, o) {
       }
     }
   };
-  return glbBytes(json2, w.bin());
+  return { json: json2, parts: w.parts };
 }
 function swayWeights(r) {
   const { positions: P2, indices: I, sway } = r.mesh;
@@ -9377,11 +9740,11 @@ function buildRigged(scene, o) {
   for (let i = 0; i < Math.max(1, Math.min(4, o.lods ?? 3)); i++) {
     const b = Math.max(MIN_LOD, Math.floor(budget / 4 ** i));
     if (i && b >= lods[i - 1].budget) break;
-    const result = buildMesh(scene, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i) });
-    lods.push({ result, skin: skinWeights(result.mesh, field, skeleton, o), budget: b });
+    const result = buildMesh(scene, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i), field, from: lods[i - 1]?.result });
+    lods.push({ result, skin: timed("skin", () => skinWeights(result.mesh, field, skeleton, o)), budget: b });
   }
   const keys = Math.max(2, o.keys ?? 16);
-  const clips2 = o.clips.map((c) => {
+  const clips2 = timed("clips", () => o.clips.map((c) => {
     const times = [], poses = [];
     for (let j = 0; j < keys; j++) {
       const u = j / (keys - 1);
@@ -9389,7 +9752,7 @@ function buildRigged(scene, o) {
       poses.push(pose.rig.pose(c.state, c.loop && j === keys - 1 ? 0 : u).bones);
     }
     return { ...c, times, poses };
-  });
+  }));
   const vs = scene.voxelSet(), filled = new Set(vs.cells.map((c) => c.v.join(","))), shown5 = /* @__PURE__ */ new Set();
   for (const c of vs.cells) {
     const [x, y, z] = c.v;
@@ -9426,20 +9789,33 @@ function riggedChecks(m, o) {
   }));
   out.push({ id: "clip-lengths", status: worst > 0.01 ? "flag" : "pass", detail: worst > 0.01 ? `${where}: ${(worst * 100).toFixed(1)} % off its bind length` : `${m.skeleton.bones.length} bones keep their lengths through ${m.clips.length} clips` });
   const limit = o.stretch ?? 2.5, I = lod0.result.mesh.indices, P2 = lod0.result.mesh.positions;
-  const edge2 = (a, b, X) => Math.hypot(X[a * 3] - X[b * 3], X[a * 3 + 1] - X[b * 3 + 1], X[a * 3 + 2] - X[b * 3 + 2]);
+  const edge2 = (a, b, X) => {
+    const dx = X[a * 3] - X[b * 3], dy = X[a * 3 + 1] - X[b * 3 + 1], dz = X[a * 3 + 2] - X[b * 3 + 2];
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  };
   const lens = [];
   for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) lens.push(edge2(I[t + e], I[t + (e + 1) % 3], P2));
   const floor4 = 0.5 * (lens.sort((x, y) => x - y)[lens.length >> 1] ?? 0);
+  const ea = [], eb = [], el = [], et2 = [], seen = /* @__PURE__ */ new Set(), nv = P2.length / 3;
+  for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = I[t + e], b = I[t + (e + 1) % 3], k = a < b ? a * nv + b : b * nv + a, l0 = edge2(a, b, P2);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (l0 < Math.max(1e-6, floor4)) continue;
+    ea.push(a);
+    eb.push(b);
+    el.push(l0);
+    et2.push(t / 3);
+  }
   let most = 1, at4 = "";
+  const q = new Float32Array(P2.length);
   for (const c of m.clips) for (let j = 0; j < c.poses.length; j++) {
-    const q = skinPose(lod0.result.mesh, lod0.skin, jointPoses(m.skeleton, c.poses[j])).positions;
-    for (let t = 0; t < I.length; t += 3) for (let e = 0; e < 3; e++) {
-      const a = I[t + e], b = I[t + (e + 1) % 3], l0 = edge2(a, b, P2);
-      if (l0 < Math.max(1e-6, floor4)) continue;
-      const r = edge2(a, b, q) / l0;
+    skinPositions(P2, lod0.skin, jointPoses(m.skeleton, c.poses[j]), q);
+    for (let i = 0; i < ea.length; i++) {
+      const r = edge2(ea[i], eb[i], q) / el[i];
       if (r > most) {
         most = r;
-        at4 = `${c.state} key ${j}, ${lod0.result.mesh.parts[lod0.result.mesh.part[t / 3]]}`;
+        at4 = `${c.state} key ${j}, ${lod0.result.mesh.parts[lod0.result.mesh.part[et2[i]]]}`;
       }
     }
   }
@@ -9484,7 +9860,7 @@ function localTrs(sk, J) {
     return { r: quatOf(mul3(Rp, j.R)), t: apply2(Rp, [j.t[0] - J[p2].t[0], j.t[1] - J[p2].t[1], j.t[2] - J[p2].t[2]]) };
   });
 }
-function riggedGlb(m, o) {
+function riggedDoc(m, o) {
   const s2 = o.metresPerUnit, name = o.name ?? "rigged", sk = m.skeleton, nb = sk.bones.length;
   const G = (p2) => [p2[0] * s2, p2[2] * s2, p2[1] * s2];
   const w = binWriter(), accessors = [], acc = (a) => {
@@ -9524,7 +9900,7 @@ function riggedGlb(m, o) {
     const indices = acc({ bufferView: w.view(typedBytes(g.idx), ELEMENT_ARRAY_BUFFER), componentType: 5125, count: g.idx.length, type: "SCALAR" });
     const first = textures.length;
     for (const img of [r.textures.color, r.textures.normal, r.textures.orm]) {
-      images.push({ bufferView: w.view(encodePNG(img)), mimeType: "image/png" });
+      images.push({ bufferView: w.image(img), mimeType: "image/png" });
       textures.push({ sampler: 0, source: images.length - 1 });
     }
     materials.push(materialOf(`${name}_LOD${i}`, r.look, first));
@@ -9575,7 +9951,7 @@ function riggedGlb(m, o) {
     images,
     accessors,
     bufferViews: w.views,
-    buffers: [{ byteLength: w.length }],
+    buffers: [{ byteLength: 0 }],
     extras: {
       artgen: {
         rig: { plan: m.rig.plan, set: m.rig.set, height: m.rig.height, bones: sk.bones },
@@ -9588,7 +9964,7 @@ function riggedGlb(m, o) {
       }
     }
   };
-  return glbBytes(json2, w.bin());
+  return { json: json2, parts: w.parts };
 }
 function posedView(m, pose, lod = 0) {
   const l = m.lods[Math.min(lod, m.lods.length - 1)], bones = "rig" in pose ? pose.bones : pose;
@@ -9612,14 +9988,13 @@ var MIN_LOD, dist, transpose, mul3, apply2;
 var init_rigged = __esm({
   "../artgen-scene/src/mesh/rigged.ts"() {
     "use strict";
-    init_png();
     init_grid();
-    init_gltf();
     init_build();
     init_checks();
     init_field();
     init_gltf2();
     init_game();
+    init_timing();
     init_skin();
     init_view();
     MIN_LOD = 60;
@@ -9945,7 +10320,13 @@ function kitChecks(m, kit2, o = {}) {
   const cellIssue = kitCellIssue(kit2.dims.cell, unit5, m.k);
   out.push({ id: "kit-cell", status: cellIssue ? "fail" : "pass", detail: cellIssue ?? `a cell is ${Math.round(kit2.dims.cell / unit5 * m.k)} voxels` });
   const half = kit2.dims.cell / unit5 / 2, H = kit2.dims.height / unit5, T2 = Math.max(kit2.dims.wall, kit2.dims.floor) / unit5, step = voxel2 / 2, inset = voxel2 / 4;
-  const fails2 = [], flags2 = [];
+  const fails2 = [], flags2 = [], sections = /* @__PURE__ */ new Map();
+  const sectionOf = (name, f, origin2, axis, end, kind, span) => {
+    const k = `${name}|${axis}|${end}|${kind}`;
+    let x = sections.get(k);
+    if (!x) sections.set(k, x = section(f, origin2, axis, end, half, span, step, inset));
+    return x;
+  };
   let pairs2 = 0;
   for (const [a, bs, axis] of JOINS) for (const pa of kit2.pieces.filter((p2) => p2.kind === a)) for (const pb of kit2.pieces.filter((p2) => bs.includes(p2.kind))) {
     const fa = m.geometry.get(pa.name)?.field, fb = m.geometry.get(pb.name)?.field;
@@ -9953,7 +10334,7 @@ function kitChecks(m, kit2, o = {}) {
     pairs2++;
     const span = a === "wall" ? [-T2, T2, -voxel2, H + voxel2] : [-half - voxel2, half + voxel2, -T2 - voxel2, voxel2];
     const [ea, eb] = axis === "y" ? [-1, 1] : [1, -1];
-    const sa = section(fa, pa.origin, axis, ea, half, span, step, inset), sb = section(fb, pb.origin, axis, eb, half, span, step, inset);
+    const sa = sectionOf(pa.name, fa, pa.origin, axis, ea, a, span), sb = sectionOf(pb.name, fb, pb.origin, axis, eb, a, span);
     let worst = 0, solid = 0, differ = 0;
     sa.forEach((x, i) => {
       const y = sb[i];
@@ -11536,14 +11917,14 @@ function shapeGround(spec, f, raw, seaLevel, margin) {
   const blendOf = (r) => r.blend ?? feature;
   for (const r of list6) {
     if (r.kind !== "path" || r.path !== "stream") continue;
-    const p2 = streamCurve(r.points), valley = Math.min(feature * 0.5, 4), steps = [];
+    const p2 = streamCurve(r.points), valley = Math.min(feature * 0.5, 4), steps2 = [];
     for (let i = 0; i < p2.length - 2; i += 2) {
       const len3 = Math.hypot(p2[i + 2] - p2[i], p2[i + 3] - p2[i + 1]), k = Math.max(1, Math.ceil(len3 * f.res));
-      for (let s2 = 0; s2 < k; s2++) steps.push([p2[i] + (p2[i + 2] - p2[i]) * s2 / k, p2[i + 1] + (p2[i + 3] - p2[i + 1]) * s2 / k]);
+      for (let s2 = 0; s2 < k; s2++) steps2.push([p2[i] + (p2[i + 2] - p2[i]) * s2 / k, p2[i + 1] + (p2[i + 3] - p2[i + 1]) * s2 / k]);
     }
-    steps.push([p2[p2.length - 2], p2[p2.length - 1]]);
+    steps2.push([p2[p2.length - 2], p2[p2.length - 1]]);
     const at4 = (x, y) => raw[Math.min(f.h - 1, Math.max(0, Math.floor(y * f.res))) * f.w + Math.min(f.w - 1, Math.max(0, Math.floor(x * f.res)))];
-    const bed = steps.map(([x, y]) => at4(x, y)), floor4 = Math.max(seaLevel + 4e-3, 0);
+    const bed = steps2.map(([x, y]) => at4(x, y)), floor4 = Math.max(seaLevel + 4e-3, 0);
     for (let i = 1; i < bed.length; i++) bed[i] = Math.min(bed[i], bed[i - 1]);
     const win = Math.max(1, Math.round(f.res)), smooth4 = bed.map((_, i) => {
       let s2 = 0, c = 0;
@@ -11553,10 +11934,10 @@ function shapeGround(spec, f, raw, seaLevel, margin) {
       }
       return Math.max(floor4, s2 / c);
     });
-    const strokes = steps.length, reach = valley;
+    const strokes = steps2.length, reach = valley;
     const best = new Float32Array(N3).fill(reach), bedAt = new Float32Array(N3);
     for (let k = 0; k < strokes; k++) {
-      const [sx, sy] = steps[k], x0 = Math.max(0, Math.floor((sx - reach) * f.res)), x1 = Math.min(f.w - 1, Math.ceil((sx + reach) * f.res)), y0 = Math.max(0, Math.floor((sy - reach) * f.res)), y1 = Math.min(f.h - 1, Math.ceil((sy + reach) * f.res));
+      const [sx, sy] = steps2[k], x0 = Math.max(0, Math.floor((sx - reach) * f.res)), x1 = Math.min(f.w - 1, Math.ceil((sx + reach) * f.res)), y0 = Math.max(0, Math.floor((sy - reach) * f.res)), y1 = Math.min(f.h - 1, Math.ceil((sy + reach) * f.res));
       for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
         const d = Math.hypot((i + 0.5) / f.res - sx, (j + 0.5) / f.res - sy), n = j * f.w + i;
         if (d < best[n]) {
@@ -12766,9 +13147,9 @@ function ground(spec, f) {
     const d = RULES.slopeWindow / 2, x0 = Math.max(0, x - d), x1 = Math.min(spec.cols, x + d), y0 = Math.max(0, y - d), y1 = Math.min(spec.rows, y + d);
     const gx = (height(x1, y) - height(x0, y)) / (x1 - x0), gy = (height(x, y1) - height(x, y0)) / (y1 - y0);
     const perUnit = Math.hypot(gx, gy), gradient = roundTo(perUnit / per, 1e-3);
-    const rise = feetIn(spec.topo.unit), run2 = feetIn(spec.scale.unit);
-    if (rise === null || run2 === null) return { gradient, band: null };
-    const ratio = perUnit * rise / (per * run2), b = RULES.slopeBands;
+    const rise = feetIn(spec.topo.unit), run3 = feetIn(spec.scale.unit);
+    if (rise === null || run3 === null) return { gradient, band: null };
+    const ratio = perUnit * rise / (per * run3), b = RULES.slopeBands;
     return { gradient, band: ratio < b.flat ? "flat" : ratio < b.gentle ? "gentle" : ratio < b.steep ? "steep" : "cliff" };
   };
   const lines2 = [
@@ -13996,9 +14377,9 @@ function smoothLine2(pts2, perCell = 3) {
     const p0 = i === 0 ? [2 * P2(0)[0] - P2(1)[0], 2 * P2(0)[1] - P2(1)[1]] : P2(i - 1), p1 = P2(i), p2 = P2(i + 1), p3 = i === n - 2 ? [2 * P2(n - 1)[0] - P2(n - 2)[0], 2 * P2(n - 1)[1] - P2(n - 2)[1]] : P2(i + 2);
     const t = (a, b) => Math.max(1e-6, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
     const t0 = 0, t1 = t0 + t(p0, p1), t2 = t1 + t(p1, p2), t3 = t2 + t(p2, p3);
-    const steps = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * perCell));
-    for (let k = 1; k <= steps; k++) {
-      const tt = t1 + (t2 - t1) * k / steps;
+    const steps2 = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * perCell));
+    for (let k = 1; k <= steps2; k++) {
+      const tt = t1 + (t2 - t1) * k / steps2;
       const lerp = (a, b, ta, tb) => [((tb - tt) * a[0] + (tt - ta) * b[0]) / (tb - ta), ((tb - tt) * a[1] + (tt - ta) * b[1]) / (tb - ta)];
       const A1 = lerp(p0, p1, t0, t1), A2 = lerp(p1, p2, t1, t2), A3 = lerp(p2, p3, t2, t3);
       const B1 = lerp(A1, A2, t0, t2), B2 = lerp(A2, A3, t1, t3), C3 = lerp(B1, B2, t1, t2);
@@ -14363,8 +14744,8 @@ function sharedWall(p2, q, wantP, wantQ) {
       if (last && last.side === s2.side && Math.hypot(last.point[0] - s2.point[0], last.point[1] - s2.point[1]) <= LATTICE + 1e-6 && (s2.side === "n" || s2.side === "s" ? last.point[1] === s2.point[1] : last.point[0] === s2.point[0])) runs[runs.length - 1].push(s2);
       else runs.push([s2]);
     }
-    const run2 = runs.reduce((a, b) => b.length > a.length ? b : a);
-    return [run2[0].side, TURNED[run2[0].side], [(run2[0].point[0] + run2[run2.length - 1].point[0]) / 2, (run2[0].point[1] + run2[run2.length - 1].point[1]) / 2]];
+    const run3 = runs.reduce((a, b) => b.length > a.length ? b : a);
+    return [run3[0].side, TURNED[run3[0].side], [(run3[0].point[0] + run3[run3.length - 1].point[0]) / 2, (run3[0].point[1] + run3[run3.length - 1].point[1]) / 2]];
   }
   const qc = q.centre;
   const cost2 = (s2) => (wantP != null ? off(s2.bearing, wantP) : 0) + (wantQ != null ? off(bearing(s2.point[0] - qc[0], s2.point[1] - qc[1]), wantQ) : 0);
@@ -14734,7 +15115,7 @@ var init_router = __esm({
           }
           return top;
         };
-        const st = (c, d, run2) => `${c[0]},${c[1]},${d},${run2}`;
+        const st = (c, d, run3) => `${c[0]},${c[1]},${d},${run3}`;
         const ownAtGoal = /* @__PURE__ */ new Set([a, b]);
         const intrudes = (n, ok) => [...this.against.get(key2(n)) ?? []].some((r) => !ok.has(r) && this.rooms.get(r).touched.has(key2(n)));
         for (const slot of starts) {
@@ -14751,7 +15132,7 @@ var init_router = __esm({
         while (heap2.length) {
           const [, , cost2, s2] = pop();
           if (cost2 > (best.get(s2) ?? 1e9) + 1e-9) continue;
-          const parts = s2.split(","), c = [+parts[0], +parts[1]], d = parts[2], run2 = +parts[3];
+          const parts = s2.split(","), c = [+parts[0], +parts[1]], d = parts[2], run3 = +parts[3];
           if (goals.has(key2(c))) {
             const cells = [];
             let entry2 = null;
@@ -14775,7 +15156,7 @@ var init_router = __esm({
             let step = 1 + this.noise(n);
             if (this.used.get(key2(n))?.size) step += this.share;
             if (d && nd !== d) step += this.bend;
-            const r = nd === d ? run2 + 1 : 1;
+            const r = nd === d ? run3 + 1 : 1;
             if (r > RUN) step += RUN_COST;
             const ns = st(n, nd, Math.min(r, RUN + 1)), nc = cost2 + step;
             if (nc < (best.get(ns) ?? 1e9) - 1e-9) {
@@ -15208,9 +15589,9 @@ function openingSpan(outline2, pts2, end, p2, width) {
     const g = seg.find((g2) => s2 <= g2.s + g2.len) ?? seg[seg.length - 1], t = (s2 - g.s) / g.len;
     return [g.ax + t * g.dx, g.ay + t * g.dy];
   };
-  const run2 = [x0, y0, next4[0], next4[1]], covered = (s2) => {
+  const run3 = [x0, y0, next4[0], next4[1]], covered = (s2) => {
     const [x, y] = point2(s2);
-    return inBand(run2, width, x, y);
+    return inBand(run3, width, x, y);
   };
   const reach = Math.min(total / 2, 3 * width), step = 0.02;
   const edge2 = (dir) => {
@@ -15823,11 +16204,11 @@ var init_generate2 = __esm({
 
 // ../artgen-mapgen/src/dungeon/symbols.ts
 function archStair() {
-  const R3 = 9, r = 3, steps = 8;
+  const R3 = 9, r = 3, steps2 = 8;
   let g = `<path d="M${-R3} 0A${R3} ${R3} 0 0 1 ${R3} 0L${r} 0A${r} ${r} 0 0 0 ${-r} 0Z" fill="{fill}" stroke="{ink}" stroke-width="1.4" stroke-linejoin="round"/>`;
   let d = "";
-  for (let k = 1; k < steps; k++) {
-    const a = Math.PI + k / steps * Math.PI, c = Math.cos(a), s2 = Math.sin(a);
+  for (let k = 1; k < steps2; k++) {
+    const a = Math.PI + k / steps2 * Math.PI, c = Math.cos(a), s2 = Math.sin(a);
     d += `M${(r * c).toFixed(2)} ${(r * s2).toFixed(2)}L${(R3 * c).toFixed(2)} ${(R3 * s2).toFixed(2)}`;
   }
   g += `<path d="${d}" stroke="{ink}" stroke-width="1.1"/><circle r="1.8" fill="{ink}"/>`;
@@ -15934,9 +16315,9 @@ function wavyEdges(room3, outline2) {
     const segLen = pts2.slice(1).map((p2, i) => Math.hypot(p2[0] - pts2[i][0], p2[1] - pts2[i][1])), total = segLen.reduce((a, b) => a + b, 0);
     const from = EDGING.inset, to = total - EDGING.inset;
     if (to - from < EDGING.wavelength / 2) continue;
-    const steps = Math.max(4, Math.ceil((to - from) / EDGING.wavelength * 8)), line3 = [];
-    for (let k = 0; k <= steps; k++) {
-      const d = from + (to - from) * k / steps;
+    const steps2 = Math.max(4, Math.ceil((to - from) / EDGING.wavelength * 8)), line3 = [];
+    for (let k = 0; k <= steps2; k++) {
+      const d = from + (to - from) * k / steps2;
       let at4 = 0, j = 0;
       while (j < segLen.length - 1 && at4 + segLen[j] < d) at4 += segLen[j++];
       const t = segLen[j] ? (d - at4) / segLen[j] : 0, [nx, ny] = normal(first + j), wave = Math.sin((d - from) / EDGING.wavelength * Math.PI * 2) * EDGING.amplitude;
@@ -16799,16 +17180,16 @@ function dungeonFacts(spec, layout4 = layoutDungeon(spec)) {
   const corridors = [], exits = [], reached = /* @__PURE__ */ new Set();
   spec.corridors.forEach((c, index) => {
     const geom = layout4.corridors[index], doors = [c.doors?.[0] ?? null, c.doors?.[1] ?? null];
-    let run2 = 0;
-    for (let i = 2; i < geom.pts.length; i += 2) run2 += Math.hypot(geom.pts[i] - geom.pts[i - 2], geom.pts[i + 1] - geom.pts[i - 1]);
-    run2 = Math.max(0, run2 - (geom.ends[0]?.along ?? 0) - (geom.ends[1]?.along ?? 0));
+    let run3 = 0;
+    for (let i = 2; i < geom.pts.length; i += 2) run3 += Math.hypot(geom.pts[i] - geom.pts[i - 2], geom.pts[i + 1] - geom.pts[i - 1]);
+    run3 = Math.max(0, run3 - (geom.ends[0]?.along ?? 0) - (geom.ends[1]?.along ?? 0));
     const joins = ends.flatMap((side2, k) => {
       const e = c[side2];
       if (!("corridor" in e)) return [];
       const j = spec.corridors.findIndex((x) => x.id === e.corridor), p2 = geom.ends[k];
       return j >= 0 && p2 ? [{ corridor: j, at: pt3(p2.x, p2.y) }] : [];
     });
-    corridors.push({ index, from: c.from, to: c.to, width: geom.width, doors, length: length(run2), ...joins.length && { joins }, path: geom.pts.map(rnd) });
+    corridors.push({ index, from: c.from, to: c.to, width: geom.width, doors, length: length(run3), ...joins.length && { joins }, path: geom.pts.map(rnd) });
     ends.forEach((side2, k) => {
       const e = c[side2], p2 = geom.ends[k], other = roomOf(c[ends[1 - k]]);
       if ("room" in e) {
@@ -17847,18 +18228,18 @@ function layoutGraph(g) {
       else if (g.partial && r.left < Infinity && (fallback === null || r.left < fallback.run.left)) fallback = { side: side3, run: r, fr: fr2, routed: 0 };
     }
     if (runs2.length) {
-      const run3 = runs2.reduce((a, b) => b.score[0] < a.score[0] || b.score[0] === a.score[0] && (b.score[1] < a.score[1] || b.score[1] === a.score[1] && b.energy < a.energy) ? b : a);
-      chosen = { side: side3, run: run3, fr: fr2, routed: runs2.length };
+      const run4 = runs2.reduce((a, b) => b.score[0] < a.score[0] || b.score[0] === a.score[0] && (b.score[1] < a.score[1] || b.score[1] === a.score[1] && b.energy < a.energy) ? b : a);
+      chosen = { side: side3, run: run4, fr: fr2, routed: runs2.length };
       break;
     }
   }
   chosen ??= fallback;
   if (!chosen) throw new Error(`no packing of ${rooms.length} rooms left room for every passage at a side of ${sides.map(c).join(", ")} cells; try another seed, a larger footprint, fewer passages, or partial to keep the packing that routes most`);
-  const { side: side2, run: run2, fr, routed } = chosen, ground2 = fr.ground, ctx = ctxAt(fr);
+  const { side: side2, run: run3, fr, routed } = chosen, ground2 = fr.ground, ctx = ctxAt(fr);
   const p2 = new Packer(rooms, ways, side2, seed, passages, fr.pins, glue, ground2, ctx.more);
-  p2.x = run2.x;
-  p2.y = run2.y;
-  run2.o.forEach((k, i) => p2.lie(i, k));
+  p2.x = run3.x;
+  p2.y = run3.y;
+  run3.o.forEach((k, i) => p2.lie(i, k));
   const rects = p2.rects(), { routes, left } = plan(rects, ways.map(([a, b]) => [a, b]), { walls, ground: fr.paths, seed: 1, clearance, taken: ctx.taken, share: ctx.share, first: ctx.first, cross: ctx.cross, heldDoors: ctx.held });
   const margin = g.margin ?? 2, X = (v) => c(v) + margin, ix = new Map(g.rooms.map((r, i) => [r.id, i]));
   const symbols4 = [], rings = [];
@@ -17867,9 +18248,9 @@ function layoutGraph(g) {
     const room3 = { id: idOf(r.code), shape: shapeOf2[r.shape], x: X(p2.x[i] - p2.rw[i] / 2), y: X(p2.y[i] - p2.rh[i] / 2), w: c(p2.rw[i]), h: c(p2.rh[i]), ...gr.label !== void 0 ? { label: gr.label } : { label: r.code }, origin: "layout" };
     if (r.shape === "octagon") room3.cut = 1 / (2 + Math.SQRT2);
     if (r.shape === "poly") room3.points = outlineOf("poly", p2.rw[i], p2.rh[i], p2.rpts[i]).flatMap(([x, y]) => [X(p2.x[i] + x), X(p2.y[i] + y)]);
-    for (const y of gr.symbols ?? []) symbols4.push({ ...pick2(y, ["kind", "scale", "scaleX", "scaleY", "angle", "sweep"]), kind: y.kind, x: X(p2.x[i]) + (y.dx ?? 0), y: X(p2.y[i]) + (y.dy ?? 0), origin: "layout" });
-    if (gr.ring) rings.push({ shape: "circle", at: [X(p2.x[i]), X(p2.y[i])], r: c(Math.max(p2.rw[i], p2.rh[i])) / 2 + (gr.ring.pad ?? 1), ...pick2(gr.ring, ["line", "width", "dash"]) });
-    return { ...room3, ...pick2(gr.draw, ROOM_DRAW_KEYS) };
+    for (const y of gr.symbols ?? []) symbols4.push({ ...pick3(y, ["kind", "scale", "scaleX", "scaleY", "angle", "sweep"]), kind: y.kind, x: X(p2.x[i]) + (y.dx ?? 0), y: X(p2.y[i]) + (y.dy ?? 0), origin: "layout" });
+    if (gr.ring) rings.push({ shape: "circle", at: [X(p2.x[i]), X(p2.y[i])], r: c(Math.max(p2.rw[i], p2.rh[i])) / 2 + (gr.ring.pad ?? 1), ...pick3(gr.ring, ["line", "width", "dash"]) });
+    return { ...room3, ...pick3(gr.draw, ROOM_DRAW_KEYS) };
   });
   const wayOf = (a, b) => g.ways.find((w) => w.a === a && w.b === b || w.a === b && w.b === a);
   const doorsOf = (r) => {
@@ -17880,12 +18261,12 @@ function layoutGraph(g) {
   for (const r of routes) {
     const [da, db] = doorsOf(r), w = wayOf(r.a, r.b);
     if (r.kind === "wall") {
-      connections.push({ a: idOf(r.a), b: idOf(r.b), at: [X(r.doorA[0]), X(r.doorA[1])], kind: da ?? db ?? "open", ...pick2(w.draw, ["weight", "line", "width"]), origin: "layout" });
+      connections.push({ a: idOf(r.a), b: idOf(r.b), at: [X(r.doorA[0]), X(r.doorA[1])], kind: da ?? db ?? "open", ...pick3(w.draw, ["weight", "line", "width"]), origin: "layout" });
       continue;
     }
     const pts2 = routePoints(r);
     corridors.push({
-      ...pick2(w.draw, ["id", "curve", "seed", "midDoors"]),
+      ...pick3(w.draw, ["id", "curve", "seed", "midDoors"]),
       from: { room: idOf(r.a), port: [X(r.doorA[0]), X(r.doorA[1])] },
       to: { room: idOf(r.b), port: [X(r.doorB[0]), X(r.doorB[1])] },
       via: pts2.slice(1, -1).flatMap(([x, y]) => [X(x), X(y)]),
@@ -17896,7 +18277,7 @@ function layoutGraph(g) {
     });
   }
   for (const w of given) corridors.push({
-    ...pick2(w.draw, ["id", "curve", "seed", "midDoors"]),
+    ...pick3(w.draw, ["id", "curve", "seed", "midDoors"]),
     ...(() => {
       if (!w.ports) return { from: { room: idOf(w.a) }, to: { room: idOf(w.b) } };
       const [ax, ay] = [u(w.ports[0]) - fr.shift[0], u(w.ports[1]) - fr.shift[1]], [bx, by] = [u(w.ports[2]) - fr.shift[0], u(w.ports[3]) - fr.shift[1]];
@@ -17950,10 +18331,10 @@ function layoutGraph(g) {
       left,
       detours: detours(routes, rects, detour).map(([r, x]) => ({ a: r.a, b: r.b, extra: c(x) })),
       tries,
-      energy: run2.energy,
+      energy: run3.energy,
       routed,
       origin: poly ? [c(ox), c(oy)] : [c(sx), c(sy)],
-      partial: !run2.ok,
+      partial: !run3.ok,
       places: g.rooms.map((r, i) => ({ id: r.id, x: c(p2.x[i] - p2.rw[i] / 2 + sx), y: c(p2.y[i] - p2.rh[i] / 2 + sy), w: c(p2.rw[i]), h: c(p2.rh[i]), cx: c(p2.x[i] + sx), cy: c(p2.y[i] + sy) })),
       held: p2.strays().map(([i, j, off2]) => ({ a: rooms[i].code, b: rooms[j].code, off: off2 })),
       gaps: { median: gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0, least: gaps.length ? gaps[0] : 0 },
@@ -17961,7 +18342,7 @@ function layoutGraph(g) {
     }
   };
 }
-var GRID, DOOR, STEPS_N, FAR, OVER, CORNER, STRAIGHT, ROUND, CLOSE, PULL, REPAIR, LABELS, PIN, CONTACT, TURN_SHARE, NEST, LABEL_H, NAME_H, REPAIRS, REPAIR_STEPS, HOLD, LINE2, MIRROR, SPOKES, HELD_OFF, GRAPH_SHAPES, ROOM_DRAW_KEYS, WAY_DRAW_KEYS, isSquare, footprintAt, cellKey, idOf, compass, share, Packer, poly2, isNum3, pick2;
+var GRID, DOOR, STEPS_N, FAR, OVER, CORNER, STRAIGHT, ROUND, CLOSE, PULL, REPAIR, LABELS, PIN, CONTACT, TURN_SHARE, NEST, LABEL_H, NAME_H, REPAIRS, REPAIR_STEPS, HOLD, LINE2, MIRROR, SPOKES, HELD_OFF, GRAPH_SHAPES, ROOM_DRAW_KEYS, WAY_DRAW_KEYS, isSquare, footprintAt, cellKey, idOf, compass, share, Packer, poly2, isNum3, pick3;
 var init_graph = __esm({
   "../artgen-mapgen/src/dungeon/graph.ts"() {
     "use strict";
@@ -18090,12 +18471,12 @@ var init_graph = __esm({
           const [i, j] = k.split(",").map(Number);
           if (share(`${rooms[i].code}-${rooms[j].code}`) < passages * 100 || rooms[i].shape === "cave" || rooms[j].shape === "cave") this.passage.add(k);
         }
-        for (const [pair2, run2] of more.runs ?? []) {
+        for (const [pair2, run3] of more.runs ?? []) {
           const [a, b] = pair2.split("|");
           if (!this.ix.has(a) || !this.ix.has(b)) continue;
           const i = this.ix.get(a), j = this.ix.get(b), k = `${Math.min(i, j)},${Math.max(i, j)}`;
           if (!this.edges.has(k)) continue;
-          if (run2 === "passage") this.passage.add(k);
+          if (run3 === "passage") this.passage.add(k);
           else if (rooms[i].shape !== "cave" && rooms[j].shape !== "cave") this.passage.delete(k);
         }
         this.link = new Uint8Array(n * n);
@@ -18330,7 +18711,7 @@ var init_graph = __esm({
         const x = this.x[j] + sign * ((this.w[j] + this.w[i]) / 2 + gap), s2 = slide(this.h[j], this.h[i]);
         return this.snap(i, x, this.y[j] + this.randint(-s2, s2));
       }
-      anneal(steps = STEPS_N, t0 = 3, again = false) {
+      anneal(steps2 = STEPS_N, t0 = 3, again = false) {
         const n = this.w.length, t1 = 0.04, accept = (d, t) => d <= 0 || this.rand() < Math.exp(-d / t);
         if (!again) this.place();
         if (!this.free.length) return this.total();
@@ -18341,8 +18722,8 @@ var init_graph = __esm({
             bestAt = [this.x.slice(), this.y.slice(), this.o.slice()];
           }
         };
-        for (let s2 = 0; s2 < steps; s2++) {
-          const t = t0 * (t1 / t0) ** (s2 / steps);
+        for (let s2 = 0; s2 < steps2; s2++) {
+          const t = t0 * (t1 / t0) ** (s2 / steps2);
           if (this.turners.length && this.rand() < TURN_SHARE) {
             const i2 = this.choice(this.turners), old = [this.o[i2], this.x[i2], this.y[i2]], before = this.local(i2);
             this.lie(i2, this.choice(this.lies[i2].map((_, k) => k).filter((k) => k !== old[0])));
@@ -18368,7 +18749,7 @@ var init_graph = __esm({
             r = 1;
           } else r = this.rand();
           if (r < 0.55) {
-            const reach = Math.max(GRID, Math.floor(50 * (1 - s2 / steps)));
+            const reach = Math.max(GRID, Math.floor(50 * (1 - s2 / steps2)));
             [nx, ny] = this.snap(i, this.x[i] + this.randint(-reach, reach), this.y[i] + this.randint(-reach, reach));
           } else if (r < 0.9 && this.near[i].length) [nx, ny] = this.against(i, this.choice(this.near[i]));
           else if (r < 1) {
@@ -18445,7 +18826,7 @@ var init_graph = __esm({
       return out;
     };
     isNum3 = (v) => typeof v === "number" && Number.isFinite(v);
-    pick2 = (o, keys) => o ? Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k))) : {};
+    pick3 = (o, keys) => o ? Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k))) : {};
   }
 });
 
@@ -18614,8 +18995,8 @@ function expandDesign(d, library = []) {
     }
     const partOf = new Map(l.parts.map((p2) => [p2.role, p2]));
     for (const t of l.ties ?? []) {
-      const A = roomsOf.get(t.a), B = roomsOf.get(t.b), run2 = t.kind === void 0 ? void 0 : t.kind === "passage" ? "passage" : "wall";
-      const extra = { ...run2 && { run: run2 }, ...t.doors && { doors: t.doors }, ...t.style && { style: t.style } };
+      const A = roomsOf.get(t.a), B = roomsOf.get(t.b), run3 = t.kind === void 0 ? void 0 : t.kind === "passage" ? "passage" : "wall";
+      const extra = { ...run3 && { run: run3 }, ...t.doors && { doors: t.doors }, ...t.style && { style: t.style } };
       if (t.a === t.b) {
         const chain = A.map((x, k) => [x, A[k + 1]]).filter(([, y]) => y !== void 0);
         if (t.loop && A.length > 2) chain.push([A[A.length - 1], A[0]]);
@@ -18897,7 +19278,7 @@ function walledIn(p2, need3, width) {
 function turnPiece(p2, k, mirror) {
   if (!k && !mirror) return p2;
   let w = p2.w, h = p2.h;
-  const steps = (x, y) => {
+  const steps2 = (x, y) => {
     let X = mirror ? p2.w - x : x, Y = y, W4 = p2.w, H = p2.h;
     for (let i = 0; i < k; i++) {
       [X, Y] = [H - Y, X];
@@ -18913,11 +19294,11 @@ function turnPiece(p2, k, mirror) {
   for (let i = 0; i < k; i++) [w, h] = [h, w];
   const pts2 = (v) => {
     const out = [];
-    for (let i = 0; i + 1 < v.length; i += 2) out.push(...steps(v[i], v[i + 1]));
+    for (let i = 0; i + 1 < v.length; i += 2) out.push(...steps2(v[i], v[i + 1]));
     return out;
   };
   const rooms = new Map([...p2.rooms].map(([id2, r]) => {
-    const [ax, ay] = steps(r.x, r.y), [bx, by] = steps(r.x + r.w, r.y + r.h);
+    const [ax, ay] = steps2(r.x, r.y), [bx, by] = steps2(r.x + r.w, r.y + r.h);
     const points2 = r.points ? (() => {
       const o = [];
       for (let i = 0; i + 1 < r.points.length; i += 2) o.push(...rel5(r.points[i], r.points[i + 1]));
@@ -18932,7 +19313,7 @@ function turnPiece(p2, k, mirror) {
 function layoutNested(d, library = []) {
   const { graph: g, report: design2 } = expandDesign(d, library);
   const width = g.width ?? 2, settings2 = Object.fromEntries(SETTINGS.filter((k) => g[k] !== void 0).map((k) => [k, g[k]]));
-  const roomById = new Map(g.rooms.map((r) => [r.id, r])), steps = [];
+  const roomById = new Map(g.rooms.map((r) => [r.id, r])), steps2 = [];
   const useRooms = new Map(design2.uses.map((u) => [u.id, u.rooms]));
   const claimed = /* @__PURE__ */ new Set();
   const leaf2 = (u) => {
@@ -18963,10 +19344,10 @@ function layoutNested(d, library = []) {
           const o = w.a === r ? w.b : w.b === r ? w.a : null, to = o ? owner.get(o) : void 0;
           if (to) votes.set(to, (votes.get(to) ?? 0) + 1);
         }
-        const pick4 = [...votes].sort((x, y) => y[1] - x[1] || x[0].rooms.length - y[0].rooms.length)[0];
-        if (!pick4) continue;
-        pick4[0].rooms = [...pick4[0].rooms, r];
-        owner.set(r, pick4[0]);
+        const pick5 = [...votes].sort((x, y) => y[1] - x[1] || x[0].rooms.length - y[0].rooms.length)[0];
+        if (!pick5) continue;
+        pick5[0].rooms = [...pick5[0].rooms, r];
+        owner.set(r, pick5[0]);
         c.kind = "joined";
         moved = true;
       }
@@ -19005,21 +19386,21 @@ function layoutNested(d, library = []) {
       return { ...r, piece: piece2, closed: walledIn(piece2, leaving, width) };
     };
     const v = variant.get(n.id) ?? 0, seedOf = (k2) => k2 === 0 && v === 0 ? void 0 : (g.seed ?? 1) + 7919 * (k2 + v * LEAF_SEEDS);
-    let run2 = tryLeaf(seedOf(0));
-    for (let k2 = 1; k2 < LEAF_SEEDS && (run2.closed.length || run2.report.left.length); k2++) {
+    let run3 = tryLeaf(seedOf(0));
+    for (let k2 = 1; k2 < LEAF_SEEDS && (run3.closed.length || run3.report.left.length); k2++) {
       const next4 = tryLeaf(seedOf(k2));
-      if (next4.closed.length < run2.closed.length || next4.closed.length === run2.closed.length && next4.report.left.length < run2.report.left.length) run2 = next4;
+      if (next4.closed.length < run3.closed.length || next4.closed.length === run3.closed.length && next4.report.left.length < run3.report.left.length) run3 = next4;
     }
-    const { report: report2 } = run2, out = (x) => x.replace(/ to __out\d+$/, " (its way out of the piece)").replace(/^__out\d+ to /, "");
-    steps.push({ id: n.id, kind: "layout", rooms: mine.size, size: [0, 0], tries: report2.routed, left: [...report2.left.map(out), ...run2.closed.map((r) => `${r} (walled in: no way out of the piece)`)], seconds: (Date.now() - t0) / 1e3 });
-    const piece = run2.piece;
+    const { report: report2 } = run3, out = (x) => x.replace(/ to __out\d+$/, " (its way out of the piece)").replace(/^__out\d+ to /, "");
+    steps2.push({ id: n.id, kind: "layout", rooms: mine.size, size: [0, 0], tries: report2.routed, left: [...report2.left.map(out), ...run3.closed.map((r) => `${r} (walled in: no way out of the piece)`)], seconds: (Date.now() - t0) / 1e3 });
+    const piece = run3.piece;
     const box2 = (id2) => report2.places.find((p2) => p2.id === id2), xs = [...piece.rooms.keys()].map(box2);
     const cx = (Math.min(...xs.map((p2) => p2.x)) + Math.max(...xs.map((p2) => p2.x + p2.w))) / 2, cy = (Math.min(...xs.map((p2) => p2.y)) + Math.max(...xs.map((p2) => p2.y + p2.h))) / 2;
     for (const [stand, key3] of standFor) {
       const p2 = box2(stand);
       piece.exits.set(key3, bearingTo(p2.cx - cx, p2.cy - cy));
     }
-    steps[steps.length - 1].size = [piece.w, piece.h];
+    steps2[steps2.length - 1].size = [piece.w, piece.h];
     return piece;
   };
   const solve = (n) => {
@@ -19038,7 +19419,7 @@ function layoutNested(d, library = []) {
     }
     if (!kept) throw new Error(`nested layout: ${n.id}'s pieces could not be packed`);
     const { best, t0 } = kept;
-    steps.push({ id: n.id, kind: n.kind, rooms: membersOf(n).length, size: [best.piece.w, best.piece.h], gap: best.gap, tries: 1, left: best.left, seconds: (Date.now() - t0) / 1e3 });
+    steps2.push({ id: n.id, kind: n.kind, rooms: membersOf(n).length, size: [best.piece.w, best.piece.h], gap: best.gap, tries: 1, left: best.left, seconds: (Date.now() - t0) / 1e3 });
     if (n.kind === "level") finalSpec = { spec: best.spec, report: best.report };
     return best.piece;
   };
@@ -19162,7 +19543,7 @@ function layoutNested(d, library = []) {
   solve(top);
   const f = finalSpec;
   if (!f) throw new Error("nested layout: nothing laid out");
-  return { spec: f.spec, report: { steps, design: design2, final: f.report } };
+  return { spec: f.spec, report: { steps: steps2, design: design2, final: f.report } };
 }
 var idOf2, SETTINGS, GROWS, REROUTES, PACKINGS, LEAF_SEEDS, REVISIONS, bearingTo, meanBearing, keyOf;
 var init_nested = __esm({
@@ -19396,16 +19777,16 @@ function lineProfile(L2, w, h, vertical, light) {
   };
   const RUN2 = 8;
   for (let a = 1; a < n - 1; a++) {
-    let s2 = 0, run2 = 0, sum2 = 0;
+    let s2 = 0, run3 = 0, sum2 = 0;
     for (let b = 1; b < m; b++) {
       const d = b < m - 1 ? dip(a, b) : 0;
       if (d > 6 && (vertical ? mean3(a, b) : mean3(b, a)) > open) {
-        run2++;
+        run3++;
         sum2 += d;
         continue;
       }
-      if (run2 >= RUN2) s2 += sum2;
-      run2 = 0;
+      if (run3 >= RUN2) s2 += sum2;
+      run3 = 0;
       sum2 = 0;
     }
     out[a] = s2;
@@ -20513,16 +20894,16 @@ function bridgesOf(roads, water2) {
   const out = [];
   for (const r of roads) {
     const step = 0.2, pts2 = along(r.pts, step);
-    let run2 = [];
+    let run3 = [];
     const flush = () => {
-      if (run2.length) {
-        const a = run2[0], b = run2[run2.length - 1], len3 = Math.hypot(b.x - a.x, b.y - a.y) || step, ux = (b.x - a.x) / len3 || Math.cos(a.angle * DEG), uy = (b.y - a.y) / len3 || Math.sin(a.angle * DEG), ext = 0.5;
+      if (run3.length) {
+        const a = run3[0], b = run3[run3.length - 1], len3 = Math.hypot(b.x - a.x, b.y - a.y) || step, ux = (b.x - a.x) / len3 || Math.cos(a.angle * DEG), uy = (b.y - a.y) / len3 || Math.sin(a.angle * DEG), ext = 0.5;
         out.push({ road: r.index, x0: a.x - ux * ext, y0: a.y - uy * ext, x1: b.x + ux * ext, y1: b.y + uy * ext, width: r.width + 0.3 });
       }
-      run2 = [];
+      run3 = [];
     };
     for (const p2 of pts2) {
-      if (inWater(water2, p2.x, p2.y)) run2.push(p2);
+      if (inWater(water2, p2.x, p2.y)) run3.push(p2);
       else flush();
     }
     flush();
@@ -21572,14 +21953,14 @@ function route2(a, b, cols, rows3, cost2) {
   };
   g[key3(ax, ay)] = 0;
   push(h(ax, ay), key3(ax, ay));
-  const steps = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const steps2 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   while (heap2.length) {
     const [, n] = pop();
     if (done[n]) continue;
     done[n] = 1;
     const x = n % W4, y = (n - x) / W4;
     if (x === bx && y === by) break;
-    for (const [dx, dy] of steps) {
+    for (const [dx, dy] of steps2) {
       const nx = x + dx, ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= W4 || ny >= H) continue;
       const m = key3(nx, ny), c = g[n] + Math.hypot(dx, dy) * cost2(nx, ny);
@@ -21616,8 +21997,8 @@ function mapWater(spec, field) {
     const inside3 = pts2.map(([x, y]) => x > -2 && y > -2 && x < spec.cols + 2 && y < spec.rows + 2);
     const first = inside3.indexOf(true), last = inside3.lastIndexOf(true);
     if (first < 0) continue;
-    const run2 = pts2.slice(Math.max(0, first - 1), last + 2), width = r.widths.reduce((s2, v) => s2 + v, 0) / r.widths.length / u.scale;
-    if (run2.length >= 2) out.push({ kind: width > 3 ? "river" : "stream", points: flat2(simplifyLine({ pts: run2.flat(), closed: false }, 0.3).pts.reduce((a, v, i, s2) => i % 2 ? a : [...a, [v, s2[i + 1]]], [])), width: r22(Math.max(0.6, width)), origin: ORIGIN2 });
+    const run3 = pts2.slice(Math.max(0, first - 1), last + 2), width = r.widths.reduce((s2, v) => s2 + v, 0) / r.widths.length / u.scale;
+    if (run3.length >= 2) out.push({ kind: width > 3 ? "river" : "stream", points: flat2(simplifyLine({ pts: run3.flat(), closed: false }, 0.3).pts.reduce((a, v, i, s2) => i % 2 ? a : [...a, [v, s2[i + 1]]], [])), width: r22(Math.max(0.6, width)), origin: ORIGIN2 });
   }
   const W4 = spec.cols + 3, H = spec.rows + 3, f = new Float32Array(W4 * H), g = groundFromMap(spec, field);
   for (let j = 1; j < H - 1; j++) for (let i = 1; i < W4 - 1; i++) f[j * W4 + i] = g.water(i - 1, j - 1) ? 1 : 0;
@@ -22974,16 +23355,16 @@ function seedPlaces(m, gap, rand) {
     else if (!streetsLaid) at4(rand() * 360);
     else {
       const turn = rand() * 360;
-      let best = Infinity, pick4 = turn;
+      let best = Infinity, pick5 = turn;
       for (let k = 0; k < 12; k++) {
         at4(turn + k * 30);
         const e = energy(m).total;
         if (e < best) {
           best = e;
-          pick4 = turn + k * 30;
+          pick5 = turn + k * 30;
         }
       }
-      at4(pick4);
+      at4(pick5);
     }
     if (b.g.turns && rand() < 0.5) b.turned = true;
     placed.add(b.i);
@@ -23082,7 +23463,7 @@ function seedPlaces(m, gap, rand) {
   for (let pass = 0; pass < free.length; pass++) if (!free.some((b) => !placed.has(b.i) && placeFree(b, true))) break;
   for (const b of free) if (!placed.has(b.i)) scatter(b);
 }
-function anneal(m, steps, rand) {
+function anneal(m, steps2, rand) {
   const movable = [];
   for (const b of m.bs) {
     if (b.fixed) continue;
@@ -23114,8 +23495,8 @@ function anneal(m, steps, rand) {
     while (!u) u = rand();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
   };
-  for (let k = 0; k < steps; k++) {
-    const f = k / steps, T2 = T0 * (T1 / T0) ** f, step = s0 * (s1 / s0) ** f;
+  for (let k = 0; k < steps2; k++) {
+    const f = k / steps2, T2 = T0 * (T1 / T0) ** f, step = s0 * (s1 / s0) ** f;
     const mv = movable[Math.floor(rand() * movable.length)];
     let undo;
     if (mv.kind === "jump") {
@@ -23475,11 +23856,11 @@ function layoutSettlementGraph(g) {
   ${errors.join("\n  ")}`);
   const seed = g.seed ?? 1, tries = Math.max(1, Math.floor(g.tries ?? 4));
   const n = g.buildings.length + (g.streets ?? []).reduce((s2, x) => s2 + x.past.length + 2, 0) + (g.gates?.length ?? 0);
-  const steps = g.steps ?? Math.min(6e4, Math.max(8e3, n * 300));
+  const steps2 = g.steps ?? Math.min(6e4, Math.max(8e3, n * 300));
   let best = null;
   for (let t = 0; t < tries; t++) {
     const rand = rng(seed * 7919 + t * 104729 + 13);
-    const m = buildModel(g, rand), e = anneal(m, steps, rand);
+    const m = buildModel(g, rand), e = anneal(m, steps2, rand);
     if (!best || e < best.e) best = { m, e };
   }
   return writeFile(best.m, g, best.e, seed, tries);
@@ -24982,7 +25363,7 @@ function schemaKeys(s2, at4 = "") {
   const seen = /* @__PURE__ */ new Set();
   return out.filter(([p2]) => seen.has(p2) ? false : (seen.add(p2), true));
 }
-var num4, int2, str3, bool, oneOf2, arr2, obj2, anyOf, point, points, line2, origin, href, furniture2, side, doorPair2, corridorEnd2, DUNGEON_SCHEMA, DUNGEON_CHECKS, GRAPH_SCHEMA, bearing2, layoutSize, pick3, LAYOUT_SCHEMA, _g, _t, graphBody, DESIGN_SCHEMA, shape, MAP_SCHEMA, fixture, floor2, SETTLEMENT_SCHEMA, streetEnd, SETTLEMENT_GRAPH_SCHEMA, SCHEMAS;
+var num4, int2, str3, bool, oneOf2, arr2, obj2, anyOf, point, points, line2, origin, href, furniture2, side, doorPair2, corridorEnd2, DUNGEON_SCHEMA, DUNGEON_CHECKS, GRAPH_SCHEMA, bearing2, layoutSize, pick4, LAYOUT_SCHEMA, _g, _t, graphBody, DESIGN_SCHEMA, shape, MAP_SCHEMA, fixture, floor2, SETTLEMENT_SCHEMA, streetEnd, SETTLEMENT_GRAPH_SCHEMA, SCHEMAS;
 var init_schema = __esm({
   "../artgen-mapgen/src/schema.ts"() {
     "use strict";
@@ -25233,7 +25614,7 @@ var init_schema = __esm({
     };
     bearing2 = anyOf("a compass point (n ne e se s sw w nw) or degrees clockwise from north", oneOf2("", ["n", "ne", "e", "se", "s", "sw", "w", "nw"]), { type: "number" });
     layoutSize = anyOf("cells, [least, most] (its middle is taken), or a parameter: $name, $name*k, $name*k+c", { type: "number" }, arr2("", { type: "number" }, { minItems: 2, maxItems: 2 }), { type: "string" });
-    pick3 = anyOf("first, last, each (default) or the n-th (1-based)", oneOf2("", ["first", "last", "each"]), { type: "integer" });
+    pick4 = anyOf("first, last, each (default) or the n-th (1-based)", oneOf2("", ["first", "last", "each"]), { type: "integer" });
     LAYOUT_SCHEMA = {
       $schema: "https://json-schema.org/draft/2020-12/schema",
       title: "artgen dungeon layout (a design pattern)",
@@ -25263,8 +25644,8 @@ var init_schema = __esm({
           a: str3("a part"),
           b: str3("a part (the same: a chain of its rooms)"),
           kind: oneOf2("passage, or door (through a shared wall); unset: as the graph's passages share", ["passage", "door"]),
-          ofA: pick3,
-          ofB: pick3,
+          ofA: pick4,
+          ofB: pick4,
           side: bearing2,
           sides: arr2("a chain's bearing step by step", bearing2),
           loop: bool("close the chain"),
@@ -25272,7 +25653,7 @@ var init_schema = __esm({
           style: oneOf2("built (default) or natural", CORRIDOR_STYLES),
           hold: bool("keep its bearing as a rule")
         }, ["a", "b"])),
-        sockets: arr2("where it joins something else", obj2("a socket", { name: str3("its name"), part: str3("the part"), of: pick3, bearing: bearing2, width: num4("cells (default the graph's width)"), hold: bool("keep the join's bearing as a rule (default true)") }, ["name", "part", "bearing"])),
+        sockets: arr2("where it joins something else", obj2("a socket", { name: str3("its name"), part: str3("the part"), of: pick4, bearing: bearing2, width: num4("cells (default the graph's width)"), hold: bool("keep the join's bearing as a rule (default true)") }, ["name", "part", "bearing"])),
         constraints: arr2("what keeps its shape", anyOf("a line or a mirror", obj2("rooms on one line", { line: arr2("parts", { type: "string" }), along: oneOf2("ew: one y; ns: one x", ["ew", "ns"]) }, ["line", "along"]), obj2("a mirror", { mirror: arr2("two parts of one size", { type: "string" }, { minItems: 2, maxItems: 2 }), about: str3("a part of one room"), along: oneOf2("ew or ns", ["ew", "ns"]) }, ["mirror", "about", "along"]))),
         rigid: bool("its parts are placed exactly and move as one block"),
         hold: bool("keep every at bearing as a rule")
@@ -25679,7 +26060,7 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
     rng
   };
 }
-function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only2 }) {
+function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only2, sceneOnly }) {
   const dc = dirContext(dir), size2 = resolveSize(dir, brief.size, brief.kind);
   const states2 = brief.states?.length ? brief.states : ["idle"];
   const facings = FACINGS[brief.directions ?? 1];
@@ -25725,6 +26106,14 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
       stage: stage ?? (() => {
       })
     };
+    if (sceneOnly && mod4.scene) {
+      const sc = mod4.scene(ctx);
+      if (sc?.unit) {
+        onScene?.(key3, sc);
+        return { state, facing, frame, grid: new Grid(size2[0], size2[1]), mirrored: false };
+      }
+      scenes.length = 0;
+    }
     const grid5 = mod4.render(ctx);
     const anchors2 = mod4.anchors?.(ctx);
     for (const sc of scenes) {
@@ -27618,7 +28007,7 @@ function modelScene(module, dir, brief, request = {}, o = {}) {
   if (o.form !== "static") {
     let scene2;
     const bind2 = bindBrief(brief), cell4 = firstCell(bind2);
-    renderAsset(module, { ...draw, brief: bind2, cells: [cell4], onScene: (key3, sc) => {
+    renderAsset(module, { ...draw, brief: bind2, cells: [cell4], sceneOnly: true, onScene: (key3, sc) => {
       if (key3 === cell4 && sc instanceof Scene3D && (sc.pose || sc.parts) && !scene2) scene2 = sc;
     } });
     const found = scene2 ? scene2.pose ? "rigged" : scene2.kit ? "kit" : "articulated" : void 0;
@@ -27628,7 +28017,7 @@ function modelScene(module, dir, brief, request = {}, o = {}) {
     if (o.form === "rigged") throw new Error(`${label4}: not a rigged model \u2014 build the 3D-mode scene along a body rig's pose (ctx.lib.t2.scene3d({ k, pose }) with ctx.lib.rigs.body3d; template fp/character-rigged)`);
   }
   const cell3 = o.cell ?? firstCell(brief), scenes = /* @__PURE__ */ new Map();
-  renderAsset(module, { ...draw, brief, cells: [cell3], onScene: (key3, sc) => {
+  renderAsset(module, { ...draw, brief, cells: [cell3], sceneOnly: true, onScene: (key3, sc) => {
     if (sc instanceof Scene3D && !scenes.has(key3)) scenes.set(key3, sc);
   } });
   const scene = scenes.get(cell3);
@@ -36416,17 +36805,17 @@ function recommend(sets, o = {}) {
       return { model, effort, n: xs.length, ...ds.length && { meanDelta: mean2(ds) }, ...tok2 && ds.length && { deltaPerKTok: round4(ds.reduce((a, b) => a + b, 0) / tok2 * 1e3, 3) } };
     }).sort((a, b) => b.n - a.n);
     const solid = mappings.filter((m) => m.n >= minAssets && m.meanDelta !== void 0);
-    let why, pick4;
+    let why, pick5;
     if (solid.length >= 2) {
       const bestGain = Math.max(...solid.map((m) => m.meanDelta)), ok = solid.filter((m) => m.meanDelta >= bestGain - 0.25);
       const p2 = ok.sort((a, b) => (b.deltaPerKTok ?? 0) - (a.deltaPerKTok ?? 0))[0];
-      pick4 = { model: p2.model, ...p2.effort !== "-" && { effort: p2.effort } };
+      pick5 = { model: p2.model, ...p2.effort !== "-" && { effort: p2.effort } };
       why = `${p2.model}${p2.effort !== "-" ? `/${p2.effort}` : ""} ${stage === "base" ? "scores" : "gains"} ${p2.meanDelta} per pass (best ${bestGain}) at ${p2.deltaPerKTok} per 1k tokens over ${p2.n} passes`;
       if (p2.model !== "default" && p2.model !== "unrecorded") patch.models[stage] = { model: p2.model, ...p2.effort !== "-" && p2.effort !== "default" && { effort: p2.effort } };
     } else {
       why = mappings.length === 1 ? `one mapping recorded (${mappings[0].model}${mappings[0].effort !== "-" ? `/${mappings[0].effort}` : ""}, ${mappings[0].n} passes): nothing to compare yet` : `fewer than ${minAssets} passes per mapping: nothing to compare yet`;
     }
-    models.push({ stage, mappings, ...pick4 && { recommend: pick4 }, why });
+    models.push({ stage, mappings, ...pick5 && { recommend: pick5 }, why });
   }
   const rv = /* @__PURE__ */ new Map();
   for (const r of recs) rv.set(r.reviewModel ?? "unrecorded", (rv.get(r.reviewModel ?? "unrecorded") ?? 0) + 1);
@@ -38065,12 +38454,12 @@ async function variantsSheet(a, version, n = 8) {
 }
 function stageModel(a, pass) {
   const m = (a.project ? projectConfig(a.project).models : void 0) ?? {};
-  const pick4 = (k) => {
+  const pick5 = (k) => {
     const v = m[k];
     return v === void 0 ? void 0 : typeof v === "string" ? { model: v, effort: "default" } : { model: String(v?.model ?? "default"), effort: String(v?.effort ?? "default") };
   };
-  const st = pick4(stageKey(pass)) ?? { model: "default", effort: "default" };
-  return { model: st.model, effort: st.effort, reviewModel: (pick4(reviewKey(pass)) ?? pick4("review"))?.model ?? "default" };
+  const st = pick5(stageKey(pass)) ?? { model: "default", effort: "default" };
+  return { model: st.model, effort: st.effort, reviewModel: (pick5(reviewKey(pass)) ?? pick5("review"))?.model ?? "default" };
 }
 function anchorsFor(a) {
   if (!a.project || !a.dir.anchors?.length) return [];
@@ -38380,6 +38769,16 @@ var init_generate4 = __esm({
   }
 });
 
+// ../artgen-scene/src/mesh/arrays.ts
+var init_arrays = __esm({
+  "../artgen-scene/src/mesh/arrays.ts"() {
+    "use strict";
+    init_png();
+    init_grid();
+    init_gltf2();
+  }
+});
+
 // ../artgen-scene/src/mesh/articulated.ts
 function only(specs, keep, bone) {
   const out = [];
@@ -38408,11 +38807,11 @@ function partGeometry(scene, parts) {
     if (!specs.length) continue;
     const sub6 = new Scene3D(scene.dir, { k });
     sub6.add(...specs);
-    const field = sceneField(sub6);
+    const vs = sub6.voxelSet(), field = sceneField(sub6, vs);
     if (!field.bounds) continue;
-    const cells = sub6.voxelSet().cells, filled = new Set(cells.map((c) => `${c.v[0]},${c.v[1]},${c.v[2]}`)), surface = [];
+    const cells = vs.cells, key3 = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512), filled = new Set(cells.map((c) => key3(c.v[0], c.v[1], c.v[2]))), surface = [];
     for (const { v: [x, y, z] } of cells) {
-      if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, c]) => !filled.has(`${x + a},${y + b},${z + c}`))) surface.push([(x + 0.5) / k, (y + 0.5) / k, (z + 0.5) / k]);
+      if (!filled.has(key3(x + 1, y, z)) || !filled.has(key3(x - 1, y, z)) || !filled.has(key3(x, y + 1, z)) || !filled.has(key3(x, y - 1, z)) || !filled.has(key3(x, y, z + 1)) || !filled.has(key3(x, y, z - 1))) surface.push([(x + 0.5) / k, (y + 0.5) / k, (z + 0.5) / k]);
     }
     geometry.set(j.name, { joint: j.name, field, surface, bounds: field.bounds });
   }
@@ -38422,32 +38821,37 @@ function partBudgets(surface, budget) {
   const names = Object.keys(surface), total = names.reduce((s2, n) => s2 + surface[n], 0), spare = Math.max(0, budget - MIN_PART * names.length);
   return Object.fromEntries(names.map((n) => [n, MIN_PART + Math.floor(spare * surface[n] / Math.max(1, total))]));
 }
-function meshParts(scene, joints, geometry, budgets, o) {
+function meshParts(scene, joints, geometry, budgets, o, from) {
   const mode = o.mode ?? "auto", look = o.look ?? "pbr", texels = o.texels ?? 4, pad = 1 / scene.k;
   const pos = [], idx = [], triJoint = [], partOf = [], smooth4 = [], parts = [], pi = /* @__PURE__ */ new Map(), fields2 = [];
-  const at4 = /* @__PURE__ */ new Map();
+  const at4 = /* @__PURE__ */ new Map(), contours = /* @__PURE__ */ new Map();
   let gn = 0, gh = Infinity;
   for (const name of joints) {
     const g = geometry.get(name);
     if (!g) continue;
     const f = g.field, [x0, y0, z0, x1, y1, z1] = g.bounds;
-    const c = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budgets[name]);
+    const c = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budgets[name], void 0, { sign: f.sign, from: from?.get(name) });
+    contours.set(name, c);
     gn = Math.max(gn, c.n);
     gh = Math.min(gh, c.h);
-    const base = pos.length / 3, P2 = c.positions, I = c.indices, ji = joints.indexOf(name);
+    const ji = joints.indexOf(name), paint = [], key3 = new Int32Array(c.indices.length / 3), solid = new Map(f.solids.map((x, i) => [x, i]));
     fields2[ji] = f;
+    for (let t = 0; t < key3.length; t++) {
+      const s2 = paint[t] = paintAt(f, c.positions, c.indices, t);
+      key3[t] = (mode === "smooth" ? 1 : mode === "faceted" ? 0 : (s2.shade ?? o.shade ?? "flat") === "toon" ? 1 : 0) ? -1 : solid.get(s2);
+    }
+    const d = decimate(c.positions, c.indices, key3, c.h), base = pos.length / 3, P2 = d.positions, I = d.indices;
     for (let i = 0; i < P2.length; i++) pos.push(P2[i]);
     for (let t = 0; t < I.length / 3; t++) {
-      const v = [0, 1, 2].map((q) => I[t * 3 + q]), ctr = [0, 1, 2].map((a) => (P2[v[0] * 3 + a] + P2[v[1] * 3 + a] + P2[v[2] * 3 + a]) / 3);
-      const s2 = f.paint(ctr, f.normal(...ctr)), label4 = `${name}:${s2.part}`;
+      const s2 = paint[d.from[t]], label4 = `${name}:${s2.part}`;
       if (!pi.has(label4)) {
         pi.set(label4, parts.length);
         parts.push(label4);
       }
-      idx.push(base + v[0], base + v[1], base + v[2]);
+      idx.push(base + I[t * 3], base + I[t * 3 + 1], base + I[t * 3 + 2]);
       triJoint.push(ji);
       partOf.push(pi.get(label4));
-      smooth4.push(mode === "smooth" ? 1 : mode === "faceted" ? 0 : (s2.shade ?? o.shade ?? "flat") === "toon" ? 1 : 0);
+      smooth4.push(key3[d.from[t]] < 0 ? 1 : 0);
     }
   }
   if (!idx.length) throw new Error("mesh: the scene is empty");
@@ -38456,9 +38860,9 @@ function meshParts(scene, joints, geometry, budgets, o) {
     const v = indices[t * 3 + q], key3 = `${positions[v * 3]},${positions[v * 3 + 1]},${positions[v * 3 + 2]}`;
     if (!at4.has(key3)) at4.set(key3, fields2[joint[t]]);
   }
-  const uv = layoutUvs({ positions, indices, part: Uint16Array.from(partOf), parts, smooth: Uint8Array.from(smooth4), normal: (p2) => (at4.get(`${p2[0]},${p2[1]},${p2[2]}`) ?? fields2[joint[0]]).normal(p2[0], p2[1], p2[2]) }, texels);
+  const uv = timed("uv", () => layoutUvs({ positions, indices, part: Uint16Array.from(partOf), parts, smooth: Uint8Array.from(smooth4), normal: (p2) => (at4.get(`${p2[0]},${p2[1]},${p2[2]}`) ?? fields2[joint[0]]).normal(p2[0], p2[1], p2[2]) }, texels));
   const all = fields2.filter(Boolean), combined = { ...all[0], solids: all.flatMap((f) => f.solids) };
-  const textures = bakeTextures(uv.mesh, uv.width, uv.height, combined, scene.dir, { look, seed: o.seed, fieldOf: (t) => fields2[joint[t]] });
+  const textures = timed("bake", () => bakeTextures(uv.mesh, uv.width, uv.height, combined, scene.dir, { look, seed: o.seed, fieldOf: (t) => fields2[joint[t]] }));
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i += 3) for (let a = 0; a < 3; a++) {
     lo[a] = Math.min(lo[a], positions[i + a]);
@@ -38467,7 +38871,8 @@ function meshParts(scene, joints, geometry, budgets, o) {
   const budget = o.budget ?? Object.values(budgets).reduce((s2, b) => s2 + b, 0);
   return {
     result: { mesh: uv.mesh, textures, atlas: [uv.width, uv.height], texels: uv.texels, charts: uv.charts, budget, mode, look, grid: { n: gn, h: gh }, bounds: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]] },
-    joint
+    joint,
+    contours
   };
 }
 function buildArticulated(scene, o) {
@@ -38481,12 +38886,12 @@ function buildArticulated(scene, o) {
     const b = i ? Math.max(MIN_PART * geometry.size, Math.floor(budget / 4 ** i)) : budget;
     if (i && b >= lods[i - 1].budget) break;
     const budgets = partBudgets(surface, b);
-    const { result, joint } = meshParts(scene, joints, geometry, budgets, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i) });
+    const { result, joint, contours } = meshParts(scene, joints, geometry, budgets, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i) }, lods[i - 1]?.contours);
     if (i && (result.mesh.indices.length / 3 > b || [...geometry.keys()].some((n) => !joint.includes(joints.indexOf(n))))) break;
-    lods.push({ result, joint, budget: b, budgets });
+    lods.push({ result, joint, budget: b, budgets, contours });
   }
   const keys = Math.max(2, o.keys ?? 16);
-  const clips2 = o.clips.map((c) => {
+  const clips2 = timed("clips", () => o.clips.map((c) => {
     const times = [], values = [];
     for (let j = 0; j < keys; j++) {
       const u = j / (keys - 1);
@@ -38494,7 +38899,7 @@ function buildArticulated(scene, o) {
       values.push(parts.pose(c.state, c.loop && j === keys - 1 ? 0 : u).values);
     }
     return { ...c, times, values };
-  });
+  }));
   const root = parts.joints.find((j) => j.parent === void 0)?.name, rb = root && geometry.get(root)?.bounds || lods[0].result.bounds;
   return { parts, joints, geometry, unknown, lods, clips: clips2, origin: [(rb[0] + rb[3]) / 2, (rb[1] + rb[4]) / 2], k: scene.k };
 }
@@ -38510,16 +38915,16 @@ function partMesh(lod, j) {
       idx.push(n);
     }
   }
-  const vs = [...map2.keys()], pick4 = (A, w) => {
+  const vs = [...map2.keys()], pick5 = (A, w) => {
     const out = new Float32Array(vs.length * w);
     vs.forEach((v, i) => out.set(A.subarray(v * w, v * w + w), i * w));
     return out;
   };
   return {
-    positions: pick4(m.positions, 3),
-    normals: pick4(m.normals, 3),
-    tangents: pick4(m.tangents, 4),
-    uvs: pick4(m.uvs, 2),
+    positions: pick5(m.positions, 3),
+    normals: pick5(m.normals, 3),
+    tangents: pick5(m.tangents, 4),
+    uvs: pick5(m.uvs, 2),
     indices: Uint32Array.from(idx),
     part: Uint16Array.from(keep.map((t) => m.part[t])),
     parts: m.parts,
@@ -38617,7 +39022,7 @@ function glJointValue(j, v, s2) {
   if (j.kind === "slide") return { t: [a[0] * v * s2, a[2] * v * s2, a[1] * v * s2] };
   return { r: quatOf(mul32(S3, mul32(axisAngle(a, v), S3))) };
 }
-function articulatedGlb(m, o) {
+function articulatedDoc(m, o) {
   const s2 = o.metresPerUnit, name = o.name ?? "articulated", kit2 = o.kit, [cx, cy] = kit2 ? [0, 0] : m.origin, P2 = m.parts;
   const G = (p2) => [(p2[0] - cx) * s2, p2[2] * s2, (p2[1] - cy) * s2];
   const w = binWriter(), accessors = [], acc = (a) => {
@@ -38641,7 +39046,7 @@ function articulatedGlb(m, o) {
   const lodInfo = m.lods.map((l, i) => {
     const r = l.result, first = textures.length;
     for (const img of [r.textures.color, r.textures.normal, r.textures.orm]) {
-      images.push({ bufferView: w.view(encodePNG(img)), mimeType: "image/png" });
+      images.push({ bufferView: w.image(img), mimeType: "image/png" });
       textures.push({ sampler: 0, source: images.length - 1 });
     }
     materials.push(materialOf(`${name}_LOD${i}`, r.look, first));
@@ -38714,7 +39119,7 @@ function articulatedGlb(m, o) {
     images,
     accessors,
     bufferViews: w.views,
-    buffers: [{ byteLength: w.length }],
+    buffers: [{ byteLength: 0 }],
     extras: {
       artgen: {
         form: kit2 ? "kit" : "articulated",
@@ -38728,7 +39133,7 @@ function articulatedGlb(m, o) {
       }
     }
   };
-  return glbBytes(json2, w.bin());
+  return { json: json2, parts: w.parts };
 }
 function kitInfo(kit2, s2) {
   return {
@@ -38746,17 +39151,18 @@ var MIN_PART, outside, moving, S3, mul32, unitOf;
 var init_articulated = __esm({
   "../artgen-scene/src/mesh/articulated.ts"() {
     "use strict";
-    init_png();
     init_kit3d();
     init_parts3d();
     init_scene3d();
-    init_gltf();
     init_bake();
+    init_build();
     init_checks();
     init_contour();
     init_field();
+    init_decimate();
     init_gltf2();
     init_rigged();
+    init_timing();
     init_uv();
     init_game();
     MIN_PART = 60;
@@ -38884,12 +39290,13 @@ function generateModel(recipe, direction2, request = {}, options = {}) {
   enforce(recipe.entry, direction2, request, options.unreviewed);
   return modelBuild(recipe, direction2, request, options).result;
 }
-function modelBuild(recipe, direction2, request = {}, options = {}, label4) {
+function modelBuild(recipe, direction2, request = {}, options = {}, label4, write2 = true) {
   const brief = recipe.entry.brief, id2 = recipe.entry.id, t0 = now();
+  resetSteps();
   const { scene, form, cell: cell3 } = modelScene(recipe.module, direction2, brief, request, { form: options.form, cell: options.cell, label: label4 });
   const t1 = now(), set2 = meshSettings(brief, options), mpu = options.scale ?? metresPerUnit(scene, direction2), seed = request.seed ?? 1;
-  let glb, checks, mesh3, rigged, articulated, t2;
-  let game2, clipGame = {}, problems = [];
+  let doc2, checks, mesh3, rigged, articulated, t2;
+  let game2, problems = [];
   if (form === "articulated" || form === "kit") {
     const d = modelDefaults(brief, options);
     articulated = buildArticulated(scene, { ...set2, seed, lods: d.lods, keys: d.keys, clips: clipSpecs(brief, direction2) });
@@ -38897,11 +39304,10 @@ function modelBuild(recipe, direction2, request = {}, options = {}, label4) {
     t2 = now();
     const g = articulatedGame(scene, articulated, brief, mpu);
     game2 = g.game;
-    clipGame = g.clips ?? {};
     problems = g.unknown;
-    glb = articulatedGlb(articulated, { name: id2, metresPerUnit: mpu, kit: scene.kit, game: g.game, clipGame: g.clips, sockets: g.sockets });
-    checks = articulatedChecks(articulated, { budget: set2.budget, metresPerUnit: mpu, height: scene.kit ? void 0 : brief.height });
-    if (scene.kit) checks.push(...kitChecks(articulated, scene.kit, { look: set2.look, brief: brief.kit }));
+    doc2 = articulatedDoc(articulated, { name: id2, metresPerUnit: mpu, kit: scene.kit, game: g.game, clipGame: g.clips, sockets: g.sockets });
+    checks = write2 ? articulatedChecks(articulated, { budget: set2.budget, metresPerUnit: mpu, height: scene.kit ? void 0 : brief.height }) : [];
+    if (scene.kit && write2) checks.push(...kitChecks(articulated, scene.kit, { look: set2.look, brief: brief.kit }));
   } else if (form === "rigged") {
     const d = modelDefaults(brief, options);
     rigged = buildRigged(scene, { ...set2, seed, lods: d.lods, keys: d.keys, clips: clipSpecs(brief, direction2) });
@@ -38909,41 +39315,47 @@ function modelBuild(recipe, direction2, request = {}, options = {}, label4) {
     t2 = now();
     const g = riggedGame(scene, rigged, brief, mpu);
     game2 = g.game;
-    clipGame = g.clips ?? {};
     problems = g.unknown;
-    glb = riggedGlb(rigged, { name: id2, metresPerUnit: mpu, game: g.game, clipGame: g.clips, sockets: g.sockets });
-    checks = riggedChecks(rigged, { budget: set2.budget, metresPerUnit: mpu, height: brief.height });
+    doc2 = riggedDoc(rigged, { name: id2, metresPerUnit: mpu, game: g.game, clipGame: g.clips, sockets: g.sockets });
+    checks = !write2 ? [] : riggedChecks(rigged, { budget: set2.budget, metresPerUnit: mpu, height: brief.height });
   } else {
-    const d = modelDefaults(brief, options), levels2 = [];
+    const d = modelDefaults(brief, options), levels = [], field = sceneField(scene);
     for (let i = 0; i < Math.max(1, Math.min(4, d.lods)); i++) {
       const b = Math.max(MIN_LOD2, Math.floor(set2.budget / 4 ** i));
-      if (i && b >= levels2[i - 1].budget) break;
-      levels2.push({ result: buildMesh(scene, { ...set2, seed, budget: b, texels: Math.max(0.5, set2.texels / 2 ** i) }), budget: b });
+      if (i && b >= levels[i - 1].budget) break;
+      levels.push({ result: buildMesh(scene, { ...set2, seed, budget: b, texels: Math.max(0.5, set2.texels / 2 ** i), field, from: levels[i - 1]?.result }), budget: b });
     }
-    mesh3 = levels2[0].result;
+    mesh3 = levels[0].result;
     t2 = now();
-    const g = staticGame(scene, levels2.map((l) => l.result), brief, mpu);
+    const g = staticGame(scene, levels.map((l) => l.result), brief, mpu);
     game2 = g.game;
     problems = g.unknown;
-    glb = meshGlb(mesh3, { name: id2, metresPerUnit: mpu, levels: levels2, game: g.game, sockets: g.sockets });
-    checks = meshChecks(mesh3.mesh, { budget: set2.budget, atlas: mesh3.atlas, texels: mesh3.texels, metresPerUnit: mpu, height: brief.height });
+    doc2 = meshDoc(mesh3, { name: id2, metresPerUnit: mpu, levels, game: g.game, sockets: g.sockets });
+    checks = !write2 ? [] : meshChecks(mesh3.mesh, { budget: set2.budget, atlas: mesh3.atlas, texels: mesh3.texels, metresPerUnit: mpu, height: brief.height });
   }
   checks.push({ id: "game-sockets", status: problems.length ? "fail" : "pass", detail: problems.length ? `sockets on bones or parts the model has not: ${problems.join(", ")}` : `${game2.sockets.length} sockets` });
-  const t3 = now(), json2 = readGlb(glb).json, art = json2.extras.artgen, levels = rigged || articulated;
-  const bounds3 = articulated ? ((b, [cx, cy]) => [(b[0] - cx) * mpu, b[2] * mpu, (b[1] - cy) * mpu, (b[3] - cx) * mpu, b[5] * mpu, (b[4] - cy) * mpu].map((v) => Math.fround(v)))(mesh3.bounds, scene.kit ? [0, 0] : articulated.origin) : ((pos) => [...pos.min, ...pos.max])(json2.accessors[json2.meshes[0].primitives[0].attributes.POSITION]);
-  const info = {
-    metresPerUnit: mpu,
-    height: Math.round((mesh3.bounds[5] - mesh3.bounds[2]) * mpu * 1e3) / 1e3,
-    bounds: bounds3,
+  const art = doc2.json.extras.artgen, pos = doc2.json.accessors[doc2.json.meshes[0].primitives[0].attributes.POSITION];
+  art.height = Math.round((mesh3.bounds[5] - mesh3.bounds[2]) * mpu * 1e3) / 1e3;
+  art.bounds = articulated ? ((b, [cx, cy]) => [(b[0] - cx) * mpu, b[2] * mpu, (b[1] - cy) * mpu, (b[3] - cx) * mpu, b[5] * mpu, (b[4] - cy) * mpu].map((v) => Math.fround(v)))(mesh3.bounds, scene.kit ? [0, 0] : articulated.origin) : [...pos.min, ...pos.max];
+  const glb = write2 ? glbOf(doc2) : new Uint8Array(0), t3 = now(), info = infoOf(doc2.json);
+  const key3 = requestKey(recipe.entry, directionHash(direction2), "model", request, options);
+  const ms = (a, b) => Math.round((b - a) * 10) / 10, steps2 = resetSteps();
+  const timing = { scene: ms(t0, t1), build: ms(t1, t2), encode: ms(t2, t3), field: 0, contour: 0, decimate: 0, uv: 0, bake: 0, skin: 0, clips: 0 };
+  for (const k of Object.keys(steps2)) timing[k] = ms(0, steps2[k]);
+  return { result: { glb, form, rigged: form === "rigged", info, checks, key: key3, ms: timing }, scene, cell: cell3, mesh: mesh3, rigged, articulated, doc: doc2 };
+}
+function infoOf(json2) {
+  const art = JSON.parse(JSON.stringify(json2.extras.artgen));
+  return {
+    metresPerUnit: art.metresPerUnit,
+    height: art.height,
+    bounds: art.bounds,
     lods: art.lods ? art.lods.map((l) => ({ triangles: l.triangles, budget: l.budget, distance: l.distance })) : [{ triangles: art.triangles, budget: art.budget, distance: 0 }],
-    clips: levels ? Object.fromEntries(Object.entries(art.clips).map(([k, c]) => [k, { duration: c.duration, loop: c.loop, ...clipGame[k] }])) : {},
-    game: game2,
+    clips: art.clips ? Object.fromEntries(Object.entries(art.clips).map(([k, { keys: _, ...c }]) => [k, c])) : {},
+    game: art.game,
     ...art.parts && { parts: art.parts },
     ...art.kit && { kit: art.kit }
   };
-  const key3 = requestKey(recipe.entry, directionHash(direction2), "model", request, options);
-  const ms = (a, b) => Math.round((b - a) * 10) / 10;
-  return { result: { glb, form, rigged: form === "rigged", info, checks, key: key3, ms: { scene: ms(t0, t1), build: ms(t1, t2), encode: ms(t2, t3) } }, scene, cell: cell3, mesh: mesh3, rigged, articulated };
 }
 function shapeOf(kind, pts2, fitted) {
   if (!kind || kind === fitted.shape) return fitted;
@@ -39020,10 +39432,13 @@ var init_model2 = __esm({
     init_direction();
     init_build();
     init_checks();
+    init_field();
     init_gltf2();
+    init_arrays();
     init_rigged();
     init_articulated();
     init_kit();
+    init_timing();
     init_rigs();
     init_kit3d();
     init_game();
@@ -39968,9 +40383,9 @@ async function rosterRun(p2, o = {}) {
 }
 function rosterRecord(p2, file, reviewer = "self") {
   const ledgerAll = parseLedger(existsSync16(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : "");
-  const run2 = [...ledgerAll].reverse().find((e) => e.type === "roster" && e.asset === "roster" && e.key);
-  if (!run2) throw new Error("roster record: run `artgen roster` first");
-  const review2 = readJson(resolve10(file)), key3 = run2.key, versions = run2.versions;
+  const run3 = [...ledgerAll].reverse().find((e) => e.type === "roster" && e.asset === "roster" && e.key);
+  if (!run3) throw new Error("roster record: run `artgen roster` first");
+  const review2 = readJson(resolve10(file)), key3 = run3.key, versions = run3.versions;
   const issues = rosterIssues(review2, key3);
   for (const id2 of Object.values(key3)) {
     const s2 = (review2.silhouettes ?? []).find((x) => key3[x.letter] === id2);
@@ -40384,7 +40799,7 @@ var init_version2 = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "2ccff9c" : void 0;
+    BUILD_SHA = true ? "aecb21b" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -40394,8 +40809,8 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync as copyFileSync4, cpSync, existsSync as existsSync17, mkdirSync as mkdirSync13, readdirSync as readdirSync11, readFileSync as readFileSync15, statSync, writeFileSync as writeFileSync15 } from "node:fs";
 import { basename as basename4, dirname as dirname14, join as join17, relative as relative11, resolve as resolve11, sep } from "node:path";
 function consumerOf(root) {
-  const url = run(root, "config", "--get", "remote.origin.url"), name = url?.replace(/\.git$/, "").split(/[/:]/).slice(-2).join("/") ?? basename4(root);
-  return { name, commit: run(root, "rev-parse", "HEAD") ?? "unknown", branch: run(root, "rev-parse", "--abbrev-ref", "HEAD") ?? "unknown" };
+  const url = run2(root, "config", "--get", "remote.origin.url"), name = url?.replace(/\.git$/, "").split(/[/:]/).slice(-2).join("/") ?? basename4(root);
+  return { name, commit: run2(root, "rev-parse", "HEAD") ?? "unknown", branch: run2(root, "rev-parse", "--abbrev-ref", "HEAD") ?? "unknown" };
 }
 function kindOfFile(raw) {
   if (!raw || typeof raw !== "object") return void 0;
@@ -40496,7 +40911,7 @@ async function writeBundle(p2, target, o = {}) {
     ({ kind, file: input } = { kind: found[0].kind, file: found[0].file });
     id2 = target;
   }
-  const root = p2?.root ?? run(dirname14(input), "rev-parse", "--show-toplevel") ?? dirname14(input), consumer = consumerOf(root);
+  const root = p2?.root ?? run2(dirname14(input), "rev-parse", "--show-toplevel") ?? dirname14(input), consumer = consumerOf(root);
   const dir = resolve11(o.out ?? (p2 ? freshDir(join17(p2.art, "feedback"), `${dateOf(now2)}-${id2}`) : freshDir(join17(root, "artgen-feedback"), `${dateOf(now2)}-${id2}`)));
   mkdirSync13(dir, { recursive: true });
   if (!p2 && !o.out && !existsSync17(join17(root, "artgen-feedback", ".gitignore"))) writeFileSync15(join17(root, "artgen-feedback", ".gitignore"), "*\n");
@@ -40608,7 +41023,7 @@ async function openIssue(b, repo, token, fetchImpl = fetch) {
   const j = await res.json();
   return j.html_url ?? `https://github.com/${repo}/issues`;
 }
-var BUNDLE_KINDS, DEFAULT_REPO, INPUT, INLINE_MAX, LINK_BODY_MAX, run, dateOf, safeId, list2, issueLink, formatOf;
+var BUNDLE_KINDS, DEFAULT_REPO, INPUT, INLINE_MAX, LINK_BODY_MAX, run2, dateOf, safeId, list2, issueLink, formatOf;
 var init_feedback_bundle = __esm({
   "../artgen-cli/src/loop/feedback-bundle.ts"() {
     "use strict";
@@ -40621,7 +41036,7 @@ var init_feedback_bundle = __esm({
     INPUT = { map: "map.json", dungeon: "dungeon.json", settlement: "settlement.json" };
     INLINE_MAX = 4e4;
     LINK_BODY_MAX = 1800;
-    run = (cwd, ...args) => {
+    run2 = (cwd, ...args) => {
       try {
         return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || void 0;
       } catch {
@@ -41064,10 +41479,10 @@ function gaussianKernel(size2) {
     sum2 += v[i];
   }
   const k = new Int32Array(size2);
-  let run2 = 0, prev = 0;
+  let run3 = 0, prev = 0;
   for (let i = 0; i < size2; i++) {
-    run2 += v[i] / sum2;
-    const r = Math.round(run2 * 256);
+    run3 += v[i] / sum2;
+    const r = Math.round(run3 * 256);
     k[i] = r - prev;
     prev = r;
   }
@@ -43468,9 +43883,9 @@ ${next(i, m.id)}`, json: (m) => V({ cols: m.cols, rows: m.rows }) },
         const dn = i.nested === true && d ? { ...d, ...Object.fromEntries(Object.entries(g).filter(([k]) => k !== "rooms" && k !== "ways" && k !== "lines" && k !== "mirrors")) } : null;
         if (typeof i.seeds !== "number" || i.seeds <= 1) {
           if (i.sheet !== void 0) throw new Error("dungeon layout: --sheet goes with --seeds");
-          const run2 = dn ? ((r) => ({ spec: r.spec, report: r.report.final, nested: r.report.steps }))(dungeon_exports.layoutNested(dn, library)) : { ...dungeon_exports.layoutGraph(g), nested: void 0 };
-          const { spec, report: report2 } = run2;
-          return { ...createDungeon(P2, spec, i.force === true, i.path ? { file: i.path } : void 0), report: { ...report2, seconds: seconds() }, design: expanded?.report, nested: run2.nested, sheet: void 0, others: void 0, candidates: void 0 };
+          const run3 = dn ? ((r) => ({ spec: r.spec, report: r.report.final, nested: r.report.steps }))(dungeon_exports.layoutNested(dn, library)) : { ...dungeon_exports.layoutGraph(g), nested: void 0 };
+          const { spec, report: report2 } = run3;
+          return { ...createDungeon(P2, spec, i.force === true, i.path ? { file: i.path } : void 0), report: { ...report2, seconds: seconds() }, design: expanded?.report, nested: run3.nested, sheet: void 0, others: void 0, candidates: void 0 };
         }
         const { ranked, failed } = dn ? dungeon_exports.nestedCandidates(dn, library, i.seeds) : dungeon_exports.layoutCandidates(g, i.seeds), keep = ranked.slice(0, Math.max(1, Math.floor(typeof i.keep === "number" ? i.keep : 1)));
         if (!keep.length) throw new Error(`dungeon layout: no seed of ${i.seeds} laid the graph out (${failed[0]?.error ?? "no packing"})`);
@@ -46696,14 +47111,14 @@ ${r.warnings.map((w) => `  ${w}`).join("\n")}`).join("\n") : "no brief warnings"
         wave: p.str("assets in flight at once; the rest wait until those reach final", { schema: { type: "number", description: "assets in flight at once; the rest wait until those reach final" } })
       },
       async run(i, ctx) {
-        const cli = ctx.surface === "cli", pick4 = (v, msg) => {
+        const cli = ctx.surface === "cli", pick5 = (v, msg) => {
           if (cli) {
             if (v !== void 0 && !(+v >= 1)) throw new Error(msg);
             return v === void 0 ? void 0 : +v;
           }
           return typeof v === "number" && v >= 1 ? v : void 0;
         };
-        const parallel = pick4(i.parallel, "make --parallel <n>: how many maker subagents to run at once (e.g. 4)"), wave = pick4(i.wave, "make --wave <n>: how many assets to finish before starting more (e.g. 10)");
+        const parallel = pick5(i.parallel, "make --parallel <n>: how many maker subagents to run at once (e.g. 4)"), wave = pick5(i.wave, "make --wave <n>: how many assets to finish before starting more (e.g. 10)");
         return make(ctx.project(), Array.isArray(i.ids) ? i.ids : void 0, { parallel, wave });
       },
       cli: {

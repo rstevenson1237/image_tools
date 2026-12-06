@@ -30,6 +30,11 @@ function model(ctx) {
   return { m, P };
 }
 
+/** The 3D-mode scene alone: `artgen mesh` and the generation library build the model from it without drawing the sprite. */
+export function scene(ctx) {
+  return model(ctx).m;
+}
+
 export function render(ctx) {
   return model(ctx).m.render(...ctx.size, { ...view(ctx), facing: ctx.facing });
 }
