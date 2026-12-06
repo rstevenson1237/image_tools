@@ -64,7 +64,7 @@ export function modelScene(module: AssetModule, dir: Direction, brief: BriefEntr
   if (o.form !== 'static') {
     let scene: Scene3D | undefined;
     const bind = bindBrief(brief), cell = firstCell(bind);
-    renderAsset(module, { ...draw, brief: bind, cells: [cell], onScene: (key, sc) => { if (key === cell && sc instanceof Scene3D && (sc.pose || sc.parts) && !scene) scene = sc; } });
+    renderAsset(module, { ...draw, brief: bind, cells: [cell], sceneOnly: true, onScene: (key, sc) => { if (key === cell && sc instanceof Scene3D && (sc.pose || sc.parts) && !scene) scene = sc; } });
     const found: ModelForm | undefined = scene ? (scene.pose ? 'rigged' : scene.kit ? 'kit' : 'articulated') : undefined;
     if (scene && found && (!o.form || o.form === found)) return { scene, form: found, cell };
     if (o.form === 'kit') throw new Error(`${label}: not a kit — build the pieces in one scene with ctx.lib.t2.scene3d({ k, kit }) from ctx.lib.kit.layout (template fp/kit)`);
@@ -72,7 +72,7 @@ export function modelScene(module: AssetModule, dir: Direction, brief: BriefEntr
     if (o.form === 'rigged') throw new Error(`${label}: not a rigged model — build the 3D-mode scene along a body rig's pose (ctx.lib.t2.scene3d({ k, pose }) with ctx.lib.rigs.body3d; template fp/character-rigged)`);
   }
   const cell = o.cell ?? firstCell(brief), scenes = new Map<string, Scene3D>();
-  renderAsset(module, { ...draw, brief, cells: [cell], onScene: (key, sc) => { if (sc instanceof Scene3D && !scenes.has(key)) scenes.set(key, sc); } });
+  renderAsset(module, { ...draw, brief, cells: [cell], sceneOnly: true, onScene: (key, sc) => { if (sc instanceof Scene3D && !scenes.has(key)) scenes.set(key, sc); } });
   const scene = scenes.get(cell);
   if (!scene) throw new Error(`${label}: ${scenes.size ? `no 3D scene for cell ${cell} (have ${[...scenes.keys()].join(', ')})` : 'renders no 3D-mode scene (ctx.lib.t2.scene3d)'}`);
   return { scene, form: 'static', cell };

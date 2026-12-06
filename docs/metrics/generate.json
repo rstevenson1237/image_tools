@@ -1,0 +1,349 @@
+{
+  "node": {
+    "runtime": "Node v22.23.5",
+    "assets": {
+      "hero": {
+        "total": 278.7,
+        "scene": 28.8,
+        "field": 33,
+        "contour": 19.6,
+        "decimate": 6.8,
+        "uv": 32.2,
+        "bake": 43.1,
+        "skin": 7.1,
+        "clips": 1,
+        "encode": 75.5,
+        "triangles": [
+          3956,
+          916,
+          148
+        ],
+        "bytes": 398004
+      },
+      "warden": {
+        "total": 223.1,
+        "scene": 15.7,
+        "field": 30,
+        "contour": 13.3,
+        "decimate": 6.3,
+        "uv": 23.2,
+        "bake": 35.1,
+        "skin": 6.4,
+        "clips": 0.8,
+        "encode": 68.3,
+        "triangles": [
+          3964,
+          940,
+          228
+        ],
+        "bytes": 472376
+      },
+      "prop": {
+        "total": 42.2,
+        "scene": 2.3,
+        "field": 8,
+        "contour": 3.2,
+        "decimate": 5.7,
+        "uv": 3.2,
+        "bake": 7.7,
+        "skin": 0,
+        "clips": 0,
+        "encode": 9.6,
+        "triangles": [
+          282,
+          136,
+          36
+        ],
+        "bytes": 79304
+      },
+      "tank": {
+        "total": 231.2,
+        "scene": 105.2,
+        "field": 4.2,
+        "contour": 5.8,
+        "decimate": 5.9,
+        "uv": 11.7,
+        "bake": 23.8,
+        "skin": 0,
+        "clips": 0.1,
+        "encode": 57.2,
+        "triangles": [
+          1704,
+          474,
+          106
+        ],
+        "bytes": 398952
+      },
+      "tree": {
+        "total": 194.6,
+        "scene": 0.4,
+        "field": 52.2,
+        "contour": 7.7,
+        "decimate": 1.3,
+        "uv": 10.4,
+        "bake": 48.4,
+        "skin": 0,
+        "clips": 0,
+        "encode": 61,
+        "triangles": [
+          1396,
+          268,
+          52
+        ],
+        "bytes": 149500
+      },
+      "kit": {
+        "total": 830.7,
+        "scene": 0.5,
+        "field": 17.1,
+        "contour": 13.5,
+        "decimate": 13.5,
+        "uv": 55.9,
+        "bake": 287,
+        "skin": 0,
+        "clips": 0.2,
+        "encode": 253.6,
+        "triangles": [
+          2982
+        ],
+        "bytes": 523588
+      },
+      "crate": {
+        "total": 40.3,
+        "scene": 0.2,
+        "field": 0.9,
+        "contour": 1.9,
+        "decimate": 1.6,
+        "uv": 2.3,
+        "bake": 12.9,
+        "skin": 0,
+        "clips": 0,
+        "encode": 14.1,
+        "triangles": [
+          12,
+          12,
+          12
+        ],
+        "bytes": 14212
+      }
+    }
+  },
+  "chromium": {
+    "runtime": "Chromium 158.0.8127.36",
+    "assets": {
+      "hero": {
+        "total": 209.7,
+        "scene": 13.8,
+        "field": 22.5,
+        "contour": 13.1,
+        "decimate": 4.2,
+        "uv": 18.6,
+        "bake": 25.8,
+        "skin": 3.3,
+        "clips": 1.1,
+        "encode": 75.3,
+        "arrays": 101.7,
+        "triangles": [
+          3956,
+          916,
+          148
+        ],
+        "bytes": 398004,
+        "parse": 30.4,
+        "display": 4.8
+      },
+      "warden": {
+        "total": 172.5,
+        "scene": 15.2,
+        "field": 25,
+        "contour": 8,
+        "decimate": 2.9,
+        "uv": 16.1,
+        "bake": 16.5,
+        "skin": 3.9,
+        "clips": 0.5,
+        "encode": 64,
+        "arrays": 117.4,
+        "triangles": [
+          3964,
+          940,
+          228
+        ],
+        "bytes": 472376,
+        "parse": 15.1,
+        "display": 1
+      },
+      "prop": {
+        "total": 30.5,
+        "scene": 1.1,
+        "field": 6,
+        "contour": 2.1,
+        "decimate": 3.3,
+        "uv": 2.8,
+        "bake": 3.6,
+        "skin": 0,
+        "clips": 0,
+        "encode": 10.4,
+        "arrays": 21.7,
+        "triangles": [
+          282,
+          136,
+          36
+        ],
+        "bytes": 79304,
+        "parse": 22.5,
+        "display": 0.7
+      },
+      "tank": {
+        "total": 130.1,
+        "scene": 54.2,
+        "field": 3.8,
+        "contour": 3.6,
+        "decimate": 3.6,
+        "uv": 10.5,
+        "bake": 10,
+        "skin": 0,
+        "clips": 0,
+        "encode": 41.1,
+        "arrays": 108,
+        "triangles": [
+          1704,
+          474,
+          106
+        ],
+        "bytes": 398952,
+        "parse": 20,
+        "display": 1.2
+      },
+      "tree": {
+        "total": 150.2,
+        "scene": 0.2,
+        "field": 32.8,
+        "contour": 6.3,
+        "decimate": 1,
+        "uv": 11.5,
+        "bake": 42.1,
+        "skin": 0,
+        "clips": 0,
+        "encode": 49.7,
+        "arrays": 102.8,
+        "triangles": [
+          1396,
+          268,
+          52
+        ],
+        "bytes": 149500,
+        "parse": 33.6,
+        "display": 0.4
+      },
+      "kit": {
+        "total": 706,
+        "scene": 0.2,
+        "field": 12.6,
+        "contour": 10.3,
+        "decimate": 10.5,
+        "uv": 44.1,
+        "bake": 197.2,
+        "skin": 0,
+        "clips": 0.2,
+        "encode": 231.4,
+        "arrays": 448.8,
+        "triangles": [
+          2982
+        ],
+        "bytes": 523588,
+        "parse": 16,
+        "display": 4.3
+      },
+      "crate": {
+        "total": 27.9,
+        "scene": 0.2,
+        "field": 1,
+        "contour": 1.3,
+        "decimate": 1.4,
+        "uv": 2.7,
+        "bake": 6.1,
+        "skin": 0,
+        "clips": 0,
+        "encode": 10.8,
+        "arrays": 17.2,
+        "triangles": [
+          12,
+          12,
+          12
+        ],
+        "bytes": 14212,
+        "parse": 13,
+        "display": 0.6
+      }
+    }
+  },
+  "note": "npm run bench:generate (docs/BREADTH3D.md \u00a76.2): medians of each step in milliseconds, triangles per level, .glb bytes",
+  "before": {
+    "note": "The same set before A6 (no decimation, no buckets, no level reuse, every sprite drawn): whole-call median ms, triangles per level, .glb bytes",
+    "runs": {
+      "chromium": {
+        "hero": {
+          "total": 530.1,
+          "triangles": [
+            3956,
+            988,
+            224
+          ],
+          "bytes": 404572
+        },
+        "warden": {
+          "total": 605,
+          "triangles": [
+            3968,
+            940,
+            124
+          ],
+          "bytes": 463304
+        },
+        "prop": {
+          "total": 67.5,
+          "triangles": [
+            1452,
+            296,
+            64
+          ],
+          "bytes": 290704
+        },
+        "tank": {
+          "total": 252,
+          "triangles": [
+            2720,
+            720
+          ],
+          "bytes": 568892
+        },
+        "tree": {
+          "total": 290.1,
+          "triangles": [
+            1396,
+            296,
+            92
+          ],
+          "bytes": 152708
+        },
+        "kit": {
+          "total": 2554.8,
+          "triangles": [
+            7684
+          ],
+          "bytes": 1253664
+        },
+        "crate": {
+          "total": 107.2,
+          "triangles": [
+            1452,
+            300,
+            108
+          ],
+          "bytes": 298304
+        }
+      }
+    }
+  }
+}

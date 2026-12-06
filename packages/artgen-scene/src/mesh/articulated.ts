@@ -10,19 +10,19 @@
  *   clips    each state's clip sampled at `keys` points, as joint values
  *   frame    glTF's: metres, y up, the model facing +z, the root part's footprint centre on the ground at the origin
  */
-import { encodePNG } from 'artgen-primitives/lib/png.ts';
 import { KIT_ORIGINS, KIT_ROOT, type KitLayout } from '../anim/kit3d.ts';
 import { applyRigid, axisAngle, clampJoint, DEFAULT_AXIS, invertRigid, jointMove, type Articulation, type JointDef } from '../anim/parts3d.ts';
 import type { DirContext } from '../direction.ts';
 import { Scene3D, type Spec3, type V3 } from '../t2/scene3d.ts';
-import { glbBytes } from '../voxel/gltf.ts';
 import { bakeTextures } from './bake.ts';
-import type { MeshOptions, MeshResult } from './build.ts';
+import { paintAt, type MeshOptions, type MeshResult } from './build.ts';
 import { meshChecks, type MeshCheck } from './checks.ts';
 import { contourBudget, type Contour } from './contour.ts';
-import { sceneField, type SceneField } from './field.ts';
-import { ARRAY_BUFFER, binWriter, CLAMP, ELEMENT_ARRAY_BUFFER, glMeshArrays, materialOf, NEAREST, typedBytes } from './gltf.ts';
+import { sceneField, type SceneField, type Solid } from './field.ts';
+import { decimate } from './decimate.ts';
+import { ARRAY_BUFFER, binWriter, CLAMP, ELEMENT_ARRAY_BUFFER, glbOf, glMeshArrays, materialOf, NEAREST, typedBytes, type GlbDoc } from './gltf.ts';
 import { quatOf, type ClipSpec } from './rigged.ts';
+import { timed } from './timing.ts';
 import { layoutUvs, type TriMesh } from './uv.ts';
 import { socketNodeJson, type ClipGame, type GameData, type SocketNode } from './game.ts';
 
@@ -52,6 +52,8 @@ export interface ArticulatedLod {
   budget: number;
   /** Each part's share of the budget. */
   budgets: Record<string, number>;
+  /** Each part's contour, whose samples the next level reuses (A6). */
+  contours?: Map<string, Contour>;
 }
 
 export interface ArticulatedClip extends ClipSpec {
@@ -107,11 +109,12 @@ function partGeometry(scene: Scene3D, parts: Articulation): { geometry: Map<stri
     if (!specs.length) continue;
     const sub = new Scene3D(scene.dir, { k });
     sub.add(...specs);
-    const field = sceneField(sub);
+    const vs = sub.voxelSet(), field = sceneField(sub, vs);
     if (!field.bounds) continue;
-    const cells = sub.voxelSet().cells, filled = new Set(cells.map(c => `${c.v[0]},${c.v[1]},${c.v[2]}`)), surface: V3[] = [];
+    // the voxels with an empty neighbour (numeric keys: 2^20 a side is far beyond any scene)
+    const cells = vs.cells, key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512), filled = new Set(cells.map(c => key(c.v[0], c.v[1], c.v[2]))), surface: V3[] = [];
     for (const { v: [x, y, z] } of cells) {
-      if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, c]) => !filled.has(`${x + a},${y + b},${z + c}`))) surface.push([(x + 0.5) / k, (y + 0.5) / k, (z + 0.5) / k]);
+      if (!filled.has(key(x + 1, y, z)) || !filled.has(key(x - 1, y, z)) || !filled.has(key(x, y + 1, z)) || !filled.has(key(x, y - 1, z)) || !filled.has(key(x, y, z + 1)) || !filled.has(key(x, y, z - 1))) surface.push([(x + 0.5) / k, (y + 0.5) / k, (z + 0.5) / k]);
     }
     geometry.set(j.name, { joint: j.name, field, surface, bounds: field.bounds });
   }
@@ -125,26 +128,32 @@ export function partBudgets(surface: Record<string, number>, budget: number): Re
 }
 
 /** Mesh every part under its share, lay out one atlas, and bake it once. */
-function meshParts(scene: Scene3D, joints: string[], geometry: Map<string, PartGeometry>, budgets: Record<string, number>, o: MeshOptions): { result: MeshResult; joint: Uint16Array } {
+function meshParts(scene: Scene3D, joints: string[], geometry: Map<string, PartGeometry>, budgets: Record<string, number>, o: MeshOptions, from?: Map<string, Contour>): { result: MeshResult; joint: Uint16Array; contours: Map<string, Contour> } {
   const mode = o.mode ?? 'auto', look = o.look ?? 'pbr', texels = o.texels ?? 4, pad = 1 / scene.k;
   const pos: number[] = [], idx: number[] = [], triJoint: number[] = [], partOf: number[] = [], smooth: number[] = [], parts: string[] = [], pi = new Map<string, number>(), fields: SceneField[] = [];
-  const at = new Map<string, SceneField>();
+  const at = new Map<string, SceneField>(), contours = new Map<string, Contour>();
   let gn = 0, gh = Infinity;
   for (const name of joints) {
     const g = geometry.get(name);
     if (!g) continue;
     const f = g.field, [x0, y0, z0, x1, y1, z1] = g.bounds;
-    const c: Contour = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budgets[name]);
+    const c: Contour = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budgets[name], undefined, { sign: f.sign, from: from?.get(name) });
+    contours.set(name, c);
     gn = Math.max(gn, c.n); gh = Math.min(gh, c.h);
-    const base = pos.length / 3, P = c.positions, I = c.indices, ji = joints.indexOf(name);
+    const ji = joints.indexOf(name), paint: Solid[] = [], key = new Int32Array(c.indices.length / 3), solid = new Map(f.solids.map((x, i) => [x, i]));
     fields[ji] = f;
+    for (let t = 0; t < key.length; t++) {
+      const s = (paint[t] = paintAt(f, c.positions, c.indices, t));
+      // flat triangles of the same paint may join a planar region (A6)
+      key[t] = (mode === 'smooth' ? 1 : mode === 'faceted' ? 0 : (s.shade ?? o.shade ?? 'flat') === 'toon' ? 1 : 0) ? -1 : solid.get(s)!;
+    }
+    const d = decimate(c.positions, c.indices, key, c.h), base = pos.length / 3, P = d.positions, I = d.indices;
     for (let i = 0; i < P.length; i++) pos.push(P[i]);
     for (let t = 0; t < I.length / 3; t++) {
-      const v = [0, 1, 2].map(q => I[t * 3 + q]), ctr = [0, 1, 2].map(a => (P[v[0] * 3 + a] + P[v[1] * 3 + a] + P[v[2] * 3 + a]) / 3) as V3;
-      const s = f.paint(ctr, f.normal(...ctr)), label = `${name}:${s.part}`;
+      const s = paint[d.from[t]], label = `${name}:${s.part}`;
       if (!pi.has(label)) { pi.set(label, parts.length); parts.push(label); }
-      idx.push(base + v[0], base + v[1], base + v[2]); triJoint.push(ji); partOf.push(pi.get(label)!);
-      smooth.push(mode === 'smooth' ? 1 : mode === 'faceted' ? 0 : (s.shade ?? o.shade ?? 'flat') === 'toon' ? 1 : 0);
+      idx.push(base + I[t * 3], base + I[t * 3 + 1], base + I[t * 3 + 2]); triJoint.push(ji); partOf.push(pi.get(label)!);
+      smooth.push(key[d.from[t]] < 0 ? 1 : 0);
     }
   }
   if (!idx.length) throw new Error('mesh: the scene is empty');
@@ -154,15 +163,15 @@ function meshParts(scene: Scene3D, joints: string[], geometry: Map<string, PartG
     const v = indices[t * 3 + q], key = `${positions[v * 3]},${positions[v * 3 + 1]},${positions[v * 3 + 2]}`;
     if (!at.has(key)) at.set(key, fields[joint[t]]);
   }
-  const uv = layoutUvs({ positions, indices, part: Uint16Array.from(partOf), parts, smooth: Uint8Array.from(smooth), normal: p => (at.get(`${p[0]},${p[1]},${p[2]}`) ?? fields[joint[0]]).normal(p[0], p[1], p[2]) }, texels);
+  const uv = timed('uv', () => layoutUvs({ positions, indices, part: Uint16Array.from(partOf), parts, smooth: Uint8Array.from(smooth), normal: p => (at.get(`${p[0]},${p[1]},${p[2]}`) ?? fields[joint[0]]).normal(p[0], p[1], p[2]) }, texels));
   const all = fields.filter(Boolean), combined: SceneField = { ...all[0], solids: all.flatMap(f => f.solids) };
-  const textures = bakeTextures(uv.mesh, uv.width, uv.height, combined, scene.dir as DirContext, { look, seed: o.seed, fieldOf: t => fields[joint[t]] });
+  const textures = timed('bake', () => bakeTextures(uv.mesh, uv.width, uv.height, combined, scene.dir as DirContext, { look, seed: o.seed, fieldOf: t => fields[joint[t]] }));
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i += 3) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], positions[i + a]); hi[a] = Math.max(hi[a], positions[i + a]); }
   const budget = o.budget ?? Object.values(budgets).reduce((s, b) => s + b, 0);
   return {
     result: { mesh: uv.mesh, textures, atlas: [uv.width, uv.height], texels: uv.texels, charts: uv.charts, budget, mode, look, grid: { n: gn, h: gh }, bounds: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]] },
-    joint,
+    joint, contours,
   };
 }
 
@@ -179,14 +188,14 @@ export function buildArticulated(scene: Scene3D, o: ArticulatedOptions): Articul
     const b = i ? Math.max(MIN_PART * geometry.size, Math.floor(budget / 4 ** i)) : budget;
     if (i && b >= lods[i - 1].budget) break;
     const budgets = partBudgets(surface, b);
-    const { result, joint } = meshParts(scene, joints, geometry, budgets, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i) });
+    const { result, joint, contours } = meshParts(scene, joints, geometry, budgets, { ...o, budget: b, texels: Math.max(0.5, texels / 2 ** i) }, lods[i - 1]?.contours);
     // a coarser level is not made when the parts cannot fit it (a part's coarsest contour is over its share), or when a
     // part with geometry would vanish from it (a thin part the coarse grid misses)
     if (i && (result.mesh.indices.length / 3 > b || [...geometry.keys()].some(n => !joint.includes(joints.indexOf(n))))) break;
-    lods.push({ result, joint, budget: b, budgets });
+    lods.push({ result, joint, budget: b, budgets, contours });
   }
   const keys = Math.max(2, o.keys ?? 16);
-  const clips = o.clips.map(c => {
+  const clips = timed('clips', () => o.clips.map(c => {
     const times: number[] = [], values: Record<string, number>[] = [];
     for (let j = 0; j < keys; j++) {
       const u = j / (keys - 1);
@@ -194,7 +203,7 @@ export function buildArticulated(scene: Scene3D, o: ArticulatedOptions): Articul
       values.push(parts.pose(c.state, c.loop && j === keys - 1 ? 0 : u).values);
     }
     return { ...c, times, values };
-  });
+  }));
   const root = parts.joints.find(j => j.parent === undefined)?.name, rb = (root && geometry.get(root)?.bounds) || lods[0].result.bounds;
   return { parts, joints, geometry, unknown, lods, clips, origin: [(rb[0] + rb[3]) / 2, (rb[1] + rb[4]) / 2], k: scene.k };
 }
@@ -351,6 +360,11 @@ export function glJointValue(j: JointDef, v: number, s: number): { r?: [number, 
 
 /** `.glb` bytes for an articulated model: a node per joint at its pivot, a mesh node per part and level, a clip per state. */
 export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): Uint8Array {
+  return glbOf(articulatedDoc(m, o));
+}
+
+/** `articulatedGlb`'s file, not yet written. */
+export function articulatedDoc(m: ArticulatedModel, o: ArticulatedGlbOptions): GlbDoc {
   const s = o.metresPerUnit, name = o.name ?? 'articulated', kit = o.kit, [cx, cy] = kit ? [0, 0] : m.origin, P = m.parts;
   const G = (p: V3): V3 => [(p[0] - cx) * s, p[2] * s, (p[1] - cy) * s];
   const w = binWriter(), accessors: any[] = [], acc = (a: any) => { accessors.push(a); return accessors.length - 1; };
@@ -372,7 +386,7 @@ export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): U
   const height = (m.lods[0].result.bounds[5] - Math.min(0, m.lods[0].result.bounds[2])) * s, dists = o.distances ?? [0, 4, 12, 30].map(k => Math.round(k * height * 100) / 100);
   const lodInfo = m.lods.map((l, i) => {
     const r = l.result, first = textures.length;
-    for (const img of [r.textures.color, r.textures.normal, r.textures.orm]) { images.push({ bufferView: w.view(encodePNG(img)), mimeType: 'image/png' }); textures.push({ sampler: 0, source: images.length - 1 }); }
+    for (const img of [r.textures.color, r.textures.normal, r.textures.orm]) { images.push({ bufferView: w.image(img), mimeType: 'image/png' }); textures.push({ sampler: 0, source: images.length - 1 }); }
     materials.push(materialOf(`${name}_LOD${i}`, r.look, first));
     let triangles = 0;
     m.joints.forEach((jn, ji) => {
@@ -432,7 +446,7 @@ export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): U
     asset: { version: '2.0', generator: 'artgen' }, ...(unlit && { extensionsUsed: ['KHR_materials_unlit'] }),
     scene: 0, scenes: [{ nodes: roots }], nodes, meshes, materials, ...(animations.length && { animations }),
     samplers: [{ magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP }], textures, images, accessors, bufferViews: w.views,
-    buffers: [{ byteLength: w.length }],
+    buffers: [{ byteLength: 0 }],
     extras: {
       artgen: {
         form: kit ? 'kit' : 'articulated', metresPerUnit: s, look: lod0.look, mode: lod0.mode,
@@ -442,7 +456,7 @@ export function articulatedGlb(m: ArticulatedModel, o: ArticulatedGlbOptions): U
       },
     },
   };
-  return glbBytes(json, w.bin());
+  return { json, parts: w.parts };
 }
 
 /**

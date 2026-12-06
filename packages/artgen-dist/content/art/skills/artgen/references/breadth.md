@@ -159,6 +159,19 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
   `vary: { variants: 16, scales: { height: [collision, speed] } }`, and the sweep compares after scaling (the engine
   scales by the content's value). Only `height` may scale game data.
 
+## Faster models (A6)
+- Give a 3D recipe `export function scene(ctx)` returning its `Scene3D` (the templates do: `return model(ctx)` or
+  `model(ctx).m`). The model path then builds from it without drawing a sprite, when the scene has a real size
+  (`unit`); a scene that takes its metres per unit from the drawing is still drawn. A recipe without `scene` works as
+  before.
+- Flat faces (`flat` shaded parts, or the `faceted` mode) are decimated: a box is 12 triangles, and the budget is spent
+  on curved parts. Smooth parts keep every triangle. Textures are baked from the true surface, so nothing is lost.
+- In a game, generate for display with `generateModelArrays(recipe, dir, request)`: typed arrays and raw RGBA textures
+  (one set per material), each in its own buffer, sent with `postMessage(arrays, transferList(arrays))`; the main
+  thread builds geometry with no parsing. `arraysToGlb(arrays)` gives the same bytes as `generateModel(...).glb` (cache
+  them), and `glbToArrays(glb)` reads a cached file back. `ModelResult.ms` breaks the time into `scene`, `field`,
+  `contour`, `decimate`, `uv`, `bake`, `skin`, `clips`, `encode`.
+
 ## Textures and tiles
 - `ctx.lib.tex.material(name, { size: ctx.size, scale, seed, ramps, range, params })` — `artgen texture --list`:
   stone cobble wood metal grass dirt sand snow water lava tech carpet brick. Seamless, palette-exact, with a normal map.
