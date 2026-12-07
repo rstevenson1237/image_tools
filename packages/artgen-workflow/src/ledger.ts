@@ -5,7 +5,7 @@
 import { hashString } from 'artgen-primitives/lib/rng.ts';
 import type { Check } from './check.ts';
 
-export type LedgerType = 'render' | 'review' | 'score' | 'conformance' | 'approve' | 'feedback' | 'note' | 'status' | 'export' | 'contract' | 'restyle' | 'import-edit' | 'roster' | 'version' | 'stage' | 'sweep' | 'vary';
+export type LedgerType = 'render' | 'review' | 'score' | 'conformance' | 'approve' | 'feedback' | 'note' | 'status' | 'export' | 'contract' | 'restyle' | 'import-edit' | 'roster' | 'version' | 'stage' | 'sweep' | 'vary' | 'tokens';
 
 export interface LedgerEntry {
   /** ISO timestamp. */
@@ -32,8 +32,20 @@ export interface LedgerEntry {
   reviewer?: string;
   /** A blind re-score of a final (the reviewer saw the final alone: no earlier versions, scores or notes). */
   blind?: boolean;
+  /** A blind score that is also the version's only score (`review.scoring: "blind-only"`, #79). */
+  sole?: boolean;
+  /** An own score kept as revision notes only: under `review.scoring: "blind-only"` it decides nothing (#79). */
+  advisory?: boolean;
   [extra: string]: unknown;
 }
+
+/**
+ * Is this the version's score, the one the pass machine, status and analytics use? An own score (not `advisory`), or a
+ * blind score marked `sole`: under `review.scoring: "blind-only"` a fresh reviewer's blind score is the only score a
+ * version needs (#79). The ledger line says which, so pooled ledgers read the same without the project's config.
+ */
+export const isVersionScore = (e: LedgerEntry): boolean =>
+  e.type === 'score' && !!e.version && (e.blind ? e.sole === true : e.advisory !== true);
 
 /** Hash of an asset's source text, recorded so scored versions can't silently change (R10). */
 export const sourceHash = (src: string): string => hashString(src.replace(/\r\n/g, '\n'));

@@ -39,6 +39,14 @@ describe('renderAsset', () => {
     expect(e.anchors).toEqual({ head: [4, 1] });
   });
 
+  test('directions: 2 (#81) draws se and ne and mirrors nothing: the runtime shows sw and nw', () => {
+    const calls: string[] = [];
+    const r = renderAsset(probe(calls), { dir, brief: { id: 'p', kind: 'character', size: 'character', states: ['idle', 'walk'], directions: 2, anims: { walk: { frames: 2 } } } });
+    expect(r.facings).toEqual(['se', 'ne']);
+    expect(calls).toEqual(['idle/se/0', 'idle/ne/0', 'walk/se/0', 'walk/se/1', 'walk/ne/0', 'walk/ne/1']);
+    expect(r.cells.every(c => !c.mirrored)).toBe(true);
+  });
+
   test('mirror: false renders every facing', () => {
     const calls: string[] = [];
     const m = probe(calls); m.meta = { mirror: false };

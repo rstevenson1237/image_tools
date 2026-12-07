@@ -205,7 +205,7 @@ export const newOp = defineOp({
     id: p.str('the asset id', { positional: true, required: true }),
     kind: p.str('character, creature, prop, tile, effect, …', { required: 'new: --kind is required (character, creature, prop, tile, effect, …)' }),
     view: p.str('topdown or iso (default: the locked direction\'s view)'), size: p.str('a size key or WxH'), states: p.list('string', 'animation states, a,b'),
-    directions: p.num('facings (4 or 8)'), notes: p.str('notes for the brief'), dir: p.str('the asset directory (default art/assets/<kind>/<id>)'),
+    directions: p.num('facings: 2 (se and ne drawn, the runtime mirrors them), 4 or 8'), notes: p.str('notes for the brief'), dir: p.str('the asset directory (default art/assets/<kind>/<id>)'),
   },
   run(i: Inp, ctx) {
     const pr = ctx.findProject(), view = i.view ?? (pr && (() => { try { return readJson<{ camera?: { view?: string } }>(join(pr.art, 'direction.json')).camera?.view; } catch { return undefined; } })()) ?? 'topdown';

@@ -244,7 +244,7 @@ export function validateBrief(b: unknown, where = 'brief'): string[] {
   if (b.view !== undefined && !(VIEWS as readonly string[]).includes(b.view as string)) e.push(`${at}: view must be one of ${VIEWS.join(', ')}`);
   if (b.size !== undefined && typeof b.size !== 'string' && !(Array.isArray(b.size) && b.size.length === 2 && b.size.every(n => Number.isInteger(n) && n > 0))) e.push(`${at}: size must be a direction scale key or [w, h]`);
   if (b.states !== undefined && !(Array.isArray(b.states) && b.states.length && b.states.every(s => typeof s === 'string' && ID.test(s)))) e.push(`${at}: states must be a non-empty list of names`);
-  if (b.directions !== undefined && ![1, 4, 8, 16].includes(b.directions as number)) e.push(`${at}: directions must be 1, 4, 8 or 16`);
+  if (b.directions !== undefined && ![1, 2, 4, 8, 16].includes(b.directions as number)) e.push(`${at}: directions must be 1, 2, 4, 8 or 16`);
   if (b.anims !== undefined) {
     if (!isObj(b.anims)) e.push(`${at}: anims must map state → { frames, fps, loop, durations }`);
     else for (const [s, a] of Object.entries(b.anims)) {
@@ -300,7 +300,7 @@ export function validateBrief(b: unknown, where = 'brief'): string[] {
   if (b.rotate !== undefined) {
     const facings = FACINGS[(b.directions as number | undefined) ?? 1] ?? [];
     if (b.rotate !== 'rotsprite') e.push(`${at}: rotate must be rotsprite`);
-    else if (facings.length < 2) e.push(`${at}: rotate needs directions 4, 8 or 16 (the facings it makes)`);
+    else if (facings.length < 4) e.push(`${at}: rotate needs directions 4, 8 or 16 (the facings it makes)`);
     else if (b.rotateFrom !== undefined && !facings.includes(b.rotateFrom as string)) e.push(`${at}: rotateFrom must be one of the facings (${facings.join(', ')})`);
   } else if (b.rotateFrom !== undefined) e.push(`${at}: rotateFrom needs rotate`);
   if (b.swaps !== undefined) {

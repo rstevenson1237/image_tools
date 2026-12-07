@@ -2,7 +2,7 @@
  * Metrics every generator provides (docs/WORKFLOW.md §9): the same fields for pixel art (`art`) and for each map kind
  * (`map`, `dungeon`, `settlement`), computed from the ledger. Pure over the entries.
  */
-import type { LedgerEntry } from './ledger.ts';
+import { isVersionScore, type LedgerEntry } from './ledger.ts';
 import { subjectStatus } from './status.ts';
 
 export interface GeneratorMetrics {
@@ -38,7 +38,7 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 /** Score entries that count: the latest of each version, blind re-scores left out (the pass records' rule). */
 function latestScores(entries: LedgerEntry[]): LedgerEntry[] {
   const latest = new Map<string, LedgerEntry>();
-  for (const e of entries) if (e.type === 'score' && !e.blind && e.version) latest.set(e.version, e);
+  for (const e of entries) if (isVersionScore(e) && e.version) latest.set(e.version, e);
   return [...latest.values()];
 }
 

@@ -6,7 +6,7 @@
  * iteration), model + effort for the stage, code/edit token estimates (or measured input/output tokens), the review
  * sheet's image tokens, wall time since the asset's previous record, the score and the gate result.
  */
-import type { LedgerEntry } from './ledger.ts';
+import { isVersionScore, type LedgerEntry } from './ledger.ts';
 import type { GeneratorMetrics } from './metrics.ts';
 import { isSubjectKey } from './subject.ts';
 
@@ -43,7 +43,7 @@ export const stageOf = (pass: string): PassRecord['stage'] =>
 /** Latest score record per asset version, in ledger order of first appearance, with deltas filled in. */
 export function passRecords(ledger: LedgerEntry[]): PassRecord[] {
   const latest = new Map<string, LedgerEntry>();
-  for (const e of ledger) if (e.type === 'score' && !e.blind && e.version && typeof e.score === 'number' && e.asset !== 'direction' && !isSubjectKey(e.asset)) latest.set(`${e.asset}\0${e.version}`, e);
+  for (const e of ledger) if (isVersionScore(e) && e.version && typeof e.score === 'number' && e.asset !== 'direction' && !isSubjectKey(e.asset)) latest.set(`${e.asset}\0${e.version}`, e);
   const out: PassRecord[] = [], lastBase = new Map<string, number>(), baseScore = new Map<string, number>();
   for (const e of latest.values()) {
     const tk = (e.tokens ?? {}) as { code?: number; edit?: number; in?: number; out?: number; agentIn?: number };
@@ -82,6 +82,11 @@ export interface AnalyticsReport {
   /** Who scored, and how blind re-scores of finals compare with the finals' own scores (rev 9). */
   review: { byReviewer: Record<string, number>; blind: { n: number; meanGap?: number; over1: number; assets: { asset: string; version: string; own: number; blind: number; gap: number }[] } };
   suggestions: string[];
+  /**
+   * Agent tokens recorded per spawn (`artgen tokens`, #80), when the ledger has any: per phase and per asset. An asset
+   * with these lines is costed on them instead of the `agentIn` its score lines carry.
+   */
+  agentTokens?: { total: number; lines: number; byPhase: Record<string, number>; perAsset: { id: string; total: number; byPhase: Record<string, number> }[] };
   /** Per generator (art and each map kind), when the repo has maps: added by the caller, which knows what maps there are. */
   generators?: Record<string, GeneratorMetrics>;
   totals: {
@@ -91,8 +96,23 @@ export interface AnalyticsReport {
   };
 }
 
+/** `tokens` lines (#80) summed per asset and phase. */
+function agentTokenLines(ledger: LedgerEntry[]): AnalyticsReport['agentTokens'] {
+  const lines = ledger.filter(e => e.type === 'tokens' && typeof e.tokens === 'number' && e.asset !== 'direction' && !isSubjectKey(e.asset));
+  if (!lines.length) return undefined;
+  const byPhase: Record<string, number> = {}, per = new Map<string, Record<string, number>>();
+  for (const e of lines) {
+    const ph = typeof e.phase === 'string' ? e.phase : 'other', n = e.tokens as number, a = per.get(e.asset) ?? {};
+    byPhase[ph] = (byPhase[ph] ?? 0) + n; a[ph] = (a[ph] ?? 0) + n; per.set(e.asset, a);
+  }
+  return { total: sum(Object.values(byPhase)), lines: lines.length, byPhase, perAsset: [...per].map(([id, bp]) => ({ id, total: sum(Object.values(bp)), byPhase: bp })) };
+}
+
 export function analytics(ledger: LedgerEntry[], metas: AssetMeta[]): AnalyticsReport {
   const recs = passRecords(ledger), ids = [...new Set(recs.map(r => r.asset))], meta = new Map(metas.map(m => [m.id, m]));
+  const agentTokens = agentTokenLines(ledger), spawnTok = new Map((agentTokens?.perAsset ?? []).map(a => [a.id, a.total]));
+  // an asset's agent input: the recorded spawns when there are any, else what its score lines reported
+  const agentOf = (id: string, rs: PassRecord[]) => spawnTok.get(id) ?? sum(rs.map(r => r.agentIn));
   const passKey = (p: string) => (/^f\d*$/.test(p) ? (p === 'f' ? 'f' : 'f2+') : /^[xu]\d+$/.test(p) ? p[0] : p);
   const ORDER = ['r1', 'r2', 'r3', 'r4', 'r5', 'x', 'f', 'u', 'f2+'];
   const passes = [...new Set(recs.map(r => passKey(r.pass)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)).map(pass => {
@@ -107,7 +127,7 @@ export function analytics(ledger: LedgerEntry[], metas: AssetMeta[]): AnalyticsR
     const rs = recs.filter(r => r.asset === id), bases = rs.filter(r => r.version.startsWith('base')), fins = rs.filter(r => r.stage === 'finish');
     const r1 = rs.find(r => r.pass === 'r1')?.score, best = bases.length ? Math.max(...bases.filter(b => b.stage !== 'user').map(b => b.score)) : undefined;
     const fin = fins[fins.length - 1], finBase = fin && rs.find(r => r.version === (ledger.find(e => e.type === 'score' && e.asset === id && e.version === fin.version)?.base as string));
-    const out = sum(rs.map(r => r.outTokens + r.inTokens)), img = sum(rs.map(r => r.imageTokens)), agent = sum(rs.map(r => r.agentIn));
+    const out = sum(rs.map(r => r.outTokens + r.inTokens)), img = sum(rs.map(r => r.imageTokens)), agent = agentOf(id, rs);
     return {
       id, kind: meta.get(id)?.kind ?? '?', r1, best: Number.isFinite(best) ? best : undefined, final: fin?.score ?? best,
       fromRevisions: r1 !== undefined && best !== undefined && Number.isFinite(best) ? round(best - r1) : undefined,
@@ -160,25 +180,26 @@ export function analytics(ledger: LedgerEntry[], metas: AssetMeta[]): AnalyticsR
   const revs = recs.filter(r => r.stage === 'revision' && r.delta !== undefined), regRate = revs.filter(r => r.delta! < 0).length / Math.max(1, revs.length);
   if (recs.length >= 10 && regRate >= 0.3) suggestions.push(`${Math.round(regRate * 100)}% of revisions regressed — change one thing per revision (R12 keeps the best, but each regression costs a pass)`);
   const byReviewer: Record<string, number> = {}, own = new Map<string, number>();
-  for (const e of ledger) if (e.type === 'score' && !e.blind && e.asset !== 'direction' && !isSubjectKey(e.asset) && typeof e.score === 'number') {
+  for (const e of ledger) if (isVersionScore(e) && e.asset !== 'direction' && !isSubjectKey(e.asset) && typeof e.score === 'number') {
     const k = typeof e.reviewer === 'string' ? e.reviewer : 'unrecorded';
     byReviewer[k] = (byReviewer[k] ?? 0) + 1;
     own.set(`${e.asset}\0${e.version}`, e.score);
   }
   const blindLatest = new Map<string, LedgerEntry>();
-  for (const e of ledger) if (e.type === 'score' && e.blind && typeof e.score === 'number' && !isSubjectKey(e.asset)) blindLatest.set(`${e.asset}\0${e.version}`, e);
+  for (const e of ledger) if (e.type === 'score' && e.blind && !e.sole && typeof e.score === 'number' && !isSubjectKey(e.asset)) blindLatest.set(`${e.asset}\0${e.version}`, e);
   const blindRows = [...blindLatest].filter(([k]) => own.has(k)).map(([k, e]) => ({ asset: e.asset, version: e.version!, own: own.get(k)!, blind: e.score!, gap: round(own.get(k)! - e.score!) }));
   const meanGap = mean(blindRows.map(b => b.gap));
   if (blindRows.length >= 3 && meanGap! >= 0.5) suggestions.push(`blind re-scores average ${meanGap} below the pipeline's own scores over ${blindRows.length} finals — run every review through the art-reviewer subagent, not the authoring agent`);
   const ff = perAsset.map(a => a.fromFinish).filter((x): x is number => x !== undefined);
-  const totOut = sum(recs.map(r => r.outTokens)), totIn = sum(recs.map(r => r.inTokens)), totImg = sum(recs.map(r => r.imageTokens)), totAgent = sum(recs.map(r => r.agentIn));
+  const totOut = sum(recs.map(r => r.outTokens)), totIn = sum(recs.map(r => r.inTokens)), totImg = sum(recs.map(r => r.imageTokens));
+  const totAgent = sum(recs.filter(r => !spawnTok.has(r.asset)).map(r => r.agentIn)) + (agentTokens?.total ?? 0);
   return {
     assets: ids.length, passes, perAsset,
     byGroup: { kind: group(m => m?.kind), size: group(m => m?.size), view: group(m => m?.view), importance: group(m => m?.importance) },
     firstPassByTemplate: [...tmpl].map(([template, xs]) => ({ template, n: xs.length, meanR1: mean(xs) })),
     regressions: recs.filter(r => r.delta !== undefined && r.delta < 0).map(r => ({ asset: r.asset, version: r.version, pass: r.pass, delta: r.delta! })),
     userRevisionRate: { feedback: fb.length, finals, rate: finals ? round(new Set(fb.map(e => e.asset)).size / finals) : undefined, byRoute },
-    models, reviewers, review: { byReviewer, blind: { n: blindRows.length, meanGap, over1: blindRows.filter(b => b.gap > 1).length, assets: blindRows } }, suggestions,
+    models, reviewers, review: { byReviewer, blind: { n: blindRows.length, meanGap, over1: blindRows.filter(b => b.gap > 1).length, assets: blindRows } }, suggestions, ...(agentTokens && { agentTokens }),
     totals: {
       outTokens: totOut, inTokens: totIn, imageTokens: totImg, cost: round(tokenCost(totOut, totIn + totImg + totAgent), 4), meanFromRevisions: mean(perAsset.map(a => a.fromRevisions).filter((x): x is number => x !== undefined)), meanFromFinish: mean(ff),
       agentIn: totAgent, agentInRecords: recs.filter(r => r.agentIn > 0).length, records: recs.length,
@@ -192,8 +213,9 @@ export function analyticsMarkdown(r: AnalyticsReport, title = 'artgen pipeline a
   let md = `# ${title}\n\n${r.assets} assets. Price basis: $${PRICE.inPerM}/M input (review images, measured input), $${PRICE.outPerM}/M output (code; estimated at 3.5 chars/token unless measured).\n\n`;
   md += `Totals: ${r.totals.outTokens} output tok, ${r.totals.imageTokens} review-image tok${r.totals.inTokens ? `, ${r.totals.inTokens} measured input tok` : ''}, est. $${r.totals.cost.toFixed(3)}. ` +
     `Average gain from revisions ${s(r.totals.meanFromRevisions, true)}, from the finishing pass ${s(r.totals.meanFromFinish, true)}.\n\n` +
-    (r.totals.agentInRecords ? `Agent input (the context each maker and reviewer read) is in the cost for ${r.totals.agentInRecords} of ${r.totals.records} score records: ${r.totals.agentIn} tok.\n\n`
-      : 'The cost leaves out what the agents read (skills, direction, rigs): pass `score --agent-tokens-in <n>` to count it.\n\n');
+    (r.agentTokens ? `Agent tokens recorded per spawn (\`artgen tokens\`): ${r.agentTokens.total} over ${r.agentTokens.perAsset.length} assets (${Object.entries(r.agentTokens.byPhase).map(([k, v]) => `${k} ${v}`).join(', ')}); they are in the cost.\n\n` : '') +
+    (r.agentTokens ? '' : r.totals.agentInRecords ? `Agent input (the context each maker and reviewer read) is in the cost for ${r.totals.agentInRecords} of ${r.totals.records} score records: ${r.totals.agentIn} tok.\n\n`
+      : 'The cost leaves out what the agents read (skills, direction, rigs): record each spawn with `artgen tokens <ids> --tokens <n> --phase make|review` to count it.\n\n');
   md += '## Per pass\n\n| Pass | n | Mean score | Mean Δ | Regressed | Gate pass | Output tok | Review tok | Mean wall s |\n|---|---|---|---|---|---|---|---|---|\n';
   for (const p of r.passes) md += `| ${p.pass} | ${p.n} | ${s(p.meanScore)} | ${s(p.meanDelta, true)} | ${p.regressed} | ${p.gatePass}/${p.n} | ${p.outTokens} | ${p.imageTokens} | ${s(p.meanWallS)} |\n`;
   md += '\n## Per asset\n\n| Asset | Kind | r1 | Best revision | Final | From revisions | From finish | Passes | Output tok | Review tok | Est. cost |\n|---|---|---|---|---|---|---|---|---|---|---|\n';
@@ -216,6 +238,11 @@ export function analyticsMarkdown(r: AnalyticsReport, title = 'artgen pipeline a
   md += `\n## Review independence\n\nScores by reviewer: ${Object.entries(rv.byReviewer).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}. ` +
     `Blind re-scores: ${rv.blind.n}${rv.blind.n ? `, mean gap ${s(rv.blind.meanGap, true)} (own − blind), ${rv.blind.over1} more than 1 point apart` : ''}.\n`;
   if (rv.blind.n) { md += '\n| Asset | Final | Own | Blind | Gap |\n|---|---|---|---|---|\n'; for (const b of rv.blind.assets) md += `| ${b.asset} | ${b.version} | ${b.own} | ${b.blind} | ${s(b.gap, true)} |\n`; }
+  if (r.agentTokens) {
+    const phases = Object.keys(r.agentTokens.byPhase);
+    md += `\n## Agent tokens per asset\n\nWhat each maker and reviewer spawn reported, split evenly over the assets it worked on.\n\n| Asset | ${phases.join(' | ')} | Total |\n|${'---|'.repeat(phases.length + 2)}\n`;
+    for (const a of r.agentTokens.perAsset) md += `| ${a.id} | ${phases.map(ph => a.byPhase[ph] ?? 0).join(' | ')} | ${a.total} |\n`;
+  }
   md += `\n## Budget suggestions\n\n${r.suggestions.length ? r.suggestions.map(x => `- ${x}`).join('\n') : '- none: nothing crosses a threshold (v3 adding ≤ 0.1 or ≥ 0.75 over ≥ 3 assets of a kind, or of the batch when every kind is smaller; v2 not improving; the first finish adding ≤ 0 or regressing ≥ 30% of ≥ 3 assets; ≥ 30% of revisions regressing)'}\n`;
   return md;
 }

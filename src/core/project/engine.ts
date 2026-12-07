@@ -18,6 +18,7 @@ import {
   type AnalyticsReport, type AnimContract, type GateStage, type MetricsExport, type Placeholder, type StageCheck, type StageId, type StageKeys, type StageVerdict, type Check, type DataSheet, type GeneratorMetrics, type SubjectBrief, type SubjectKind, type AssetBudget, type AssetMeta, type AssetModule, type AssetStatus, type BriefEntry,
   type ConformanceReport, type Direction, type FeedbackOpen, type FinishModule, type LedgerEntry, type NextStep,
   type PassRow, type PatchRecord, type ProbeImages, type ProjectConfig, type RenderResult, type StyleTileColumn,
+  isVersionScore,
 } from 'artgen-core';
 import { joinPath } from './snapshot';
 
@@ -321,7 +322,7 @@ export class ArtProject {
     if (!ledger.length && st.next.action === 'review' && st.next.version === 'base.v1') return { ...base, status: 'in-pipeline', next: st.next, why: 'base.v1 from the template: adapt it to the brief, then review', imageTokens };
     const fh = st.next.action === 'ready' ? this.finalHash(a, st.next.final) : undefined;
     const s = assetStatus({ ledger, next: st.next, direction: { id: dir.id, version: dir.version }, finalHash: fh });
-    const sc = s.final ? [...ledger].reverse().find(e => e.type === 'score' && !e.blind && e.version === s.final) : undefined;
+    const sc = s.final ? [...ledger].reverse().find(e => isVersionScore(e) && e.version === s.final) : undefined;
     const ro = s.final ? [...ledger].reverse().find(e => e.type === 'roster' && e.version === s.final && Array.isArray(e.issues)) : undefined;
     const issues = [...briefIssues, ...s.issues, ...(st.stale ?? []).map(x => `finish-stale ${x}`), ...((ro?.issues as string[] | undefined) ?? [])];
     const blind = s.final ? blindScores(ledger).get(s.final)?.score : undefined;
@@ -349,7 +350,7 @@ export class ArtProject {
     if (!versions.length) return { row, versions, timeline: [], feedback: [], approvals: [], params: {}, view: b.view ?? dir.camera.view, facings: [] };
     const a = this.asset(id, dir), st = await this.passState(a), ledger = this.ledgerFor(id), blind = blindScores(ledger);
     const timeline: TimelineRow[] = st.rows.map(r => {
-      const own = [...ledger].reverse().find(e => e.type === 'score' && !e.blind && e.version === r.version);
+      const own = [...ledger].reverse().find(e => isVersionScore(e) && e.version === r.version);
       const sheet = [...ledger].reverse().find(e => e.type === 'review' && !e.blind && e.version === r.version)?.sheet;
       return {
         ...r, ...(blind.get(r.version) && { blind: blind.get(r.version)!.score }), ...(typeof own?.reviewer === 'string' && { reviewer: own.reviewer }),
@@ -386,7 +387,7 @@ export class ArtProject {
     const ledger = this.ledgerFor(id), sheet = [...ledger].reverse().find(e => e.type === 'review' && e.version === row.final)?.sheet;
     if (typeof sheet !== 'string') throw new Error(`${id} ${row.final}: no review sheet yet — the pipeline reviews every final before it reaches you (R6)`);
     const kept = `sheets/approved/${id}-${row.final}.png`;
-    const own = [...ledger].reverse().find(e => e.type === 'score' && !e.blind && e.version === row.final), cfg = this.config().review, warnings: string[] = [];
+    const own = [...ledger].reverse().find(e => isVersionScore(e) && e.version === row.final), cfg = this.config().review, warnings: string[] = [];
     const bl = blindScores(ledger).get(row.final!)?.score, reviewer = typeof own?.reviewer === 'string' ? own.reviewer : undefined;
     if (bl === undefined) warnings.push(reviewer === 'self' || !reviewer ? 'scored only by the agent that made it, with no blind re-score' : 'no blind re-score of the final');
     warnings.push(...row.issues.filter(x => x.startsWith('blind re-score')));
@@ -565,7 +566,7 @@ export class ArtProject {
     const st = this.subjectState(kind, id), v = st.status.version, text = (v && st.versionText(v)) || st.text, checks = this.subjectChecks(kind, st.dir, text, st.direction);
     const briefText = this.text(`${st.dir}/${st.stem}.brief.md`), brief = briefText === undefined ? undefined : parseSubjectBrief(briefText), theme = mapDirection.themeFor(st.direction, kind);
     const fail = checks.filter(c => c.status === 'fail').length;
-    const versionEntries = st.entries.filter(e => e.type === 'version'), scores = st.entries.filter(e => e.type === 'score' && !e.blind);
+    const versionEntries = st.entries.filter(e => e.type === 'version'), scores = st.entries.filter(e => isVersionScore(e));
     const versions = st.versions.map((name): SubjectVersion => {
       const e = [...versionEntries].reverse().find(x => x.version === name), sc = [...scores].reverse().find(x => x.version === name);
       return { version: name, ...(e && { ts: e.ts, by: e.by, sourceHash: e.sourceHash }), ...(typeof e?.note === 'string' && e.note && { note: e.note }), ...(typeof sc?.score === 'number' && { score: sc.score }), ...(typeof sc?.reviewer === 'string' && { reviewer: sc.reviewer }) };
