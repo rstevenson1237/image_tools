@@ -36,7 +36,7 @@ _OPS: dict[str, tuple[tuple[str, ...], tuple[str, ...], dict[str, tuple[str, str
     "variants": (("variants",), ("asset",), {"version": ("--version", "value"), "n": ("--n", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "bench-report": (("bench-report",), ("dir",), {"out": ("--out", "value"), "title": ("--title", "value")}),
     "finish": (("finish",), ("asset",), {"base": ("--base", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
-    "make": (("make",), ("*ids",), {"parallel": ("--parallel", "value"), "wave": ("--wave", "value")}),
+    "make": (("make",), ("*ids",), {"parallel": ("--parallel", "value"), "wave": ("--wave", "value"), "per_agent": ("--per-agent", "value")}),
     "brief.lint": (("brief", "lint"), ("*ids",), {}),
     "brief.add": (("brief", "add"), ("id",), {"kind": ("--kind", "value"), "view": ("--view", "value"), "size": ("--size", "value"), "states": ("--states", "list"), "directions": ("--directions", "value"), "anims": ("--anims", "list"), "durations": ("--durations", "list"), "variants": ("--variants", "value"), "swaps": ("--swaps", "list"), "importance": ("--importance", "value"), "priority": ("--priority", "value"), "height": ("--height", "value"), "body": ("--body", "value"), "object": ("--object", "value"), "notes": ("--notes", "value"), "gates": ("--gates", "list"), "rotate": ("--rotate", "value"), "rotate_from": ("--rotate-from", "value"), "rigged": ("--rigged", "switch"), "footprint": ("--footprint", "value"), "form": ("--form", "value"), "vary": ("--vary", "value"), "open": ("--open", "list"), "break_contract": ("--break-contract", "switch")}),
     "brief.list": (("brief", "list"), (), {}),
@@ -59,6 +59,7 @@ _OPS: dict[str, tuple[tuple[str, ...], tuple[str, ...], dict[str, tuple[str, str
     "cut": (("cut",), ("target",), {"out": ("--out", "value"), "fill": ("--fill", "value"), "color": ("--color", "value"), "padding": ("--padding", "value"), "square": ("--square", "switch"), "scale": ("--scale", "value"), "version": ("--version", "value"), "draft": ("--draft", "switch"), "state": ("--state", "value"), "facing": ("--facing", "value"), "frame": ("--frame", "value"), "threshold": ("--threshold", "value"), "invert": ("--invert", "switch"), "smoothing": ("--smoothing", "value"), "keep_all": ("--keep-all", "switch"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "export": (("export",), (), {"pack": ("--pack", "list"), "include_drafts": ("--include-drafts", "switch"), "runtime": ("--runtime", "switch"), "force": ("--force", "switch"), "break_contract": ("--break-contract", "list"), "placeholders": ("--placeholders", "switch"), "recipes": ("--recipes", "switch"), "models": ("--models", "switch")}),
     "restyle": (("restyle",), (), {"from_": ("--from", "value")}),
+    "tokens": (("tokens",), ("*ids",), {"tokens": ("--tokens", "value"), "phase": ("--phase", "value"), "agent": ("--agent", "value"), "version": ("--version", "value"), "model": ("--model", "value")}),
     "analytics": (("analytics",), (), {"across": ("--across", "list"), "apply": ("--apply", "switch"), "min_assets": ("--min-assets", "value"), "out": ("--out", "value")}),
     "pr.prepare": (("pr", "prepare"), ("*ids",), {"base": ("--base", "value")}),
     "pr.parse": (("pr", "parse"), ("comment", "*ids"), {"file": ("--file", "value")}),
@@ -285,9 +286,9 @@ class Ops:
         """Write the next finish.vM.js from the template, bound to the best scored base. (artgen finish)"""
         return self._op("finish", [asset], {"base": base, "direction": direction, "ledger": ledger})
 
-    def make(self, *ids: str, parallel: Optional[float] = None, wave: Optional[float] = None) -> "Result":
+    def make(self, *ids: str, parallel: Optional[float] = None, wave: Optional[float] = None, per_agent: Optional[float] = None) -> "Result":
         """One tick of the autonomous run: scaffold, mark finals, hold v2 for the v1 roster and name the next step. (artgen make)"""
-        return self._op("make", [*ids], {"parallel": parallel, "wave": wave})
+        return self._op("make", [*ids], {"parallel": parallel, "wave": wave, "per_agent": per_agent})
 
     def brief_lint(self, *ids: str) -> "Result":
         """Warnings for briefs before any drawing starts: materials their kind's ramps leave out, views with no template. (artgen brief lint)"""
@@ -376,6 +377,10 @@ class Ops:
     def restyle(self, *, from_: Optional[float] = None) -> "Result":
         """Re-render finished assets under the newly locked direction, with a before / after / token-diff sheet. (artgen restyle)"""
         return self._op("restyle", [], {"from_": from_})
+
+    def tokens(self, *ids: str, tokens: Optional[float] = None, phase: Optional[str] = None, agent: Optional[str] = None, version: Optional[str] = None, model: Optional[str] = None) -> "Result":
+        """Record the tokens a maker or reviewer agent used, for analytics (one spawn, split over its assets). (artgen tokens)"""
+        return self._op("tokens", [*ids], {"tokens": tokens, "phase": phase, "agent": agent, "version": version, "model": model})
 
     def analytics(self, *, across: Optional[Sequence[str]] = None, apply: Optional[bool] = None, min_assets: Optional[float] = None, out: Optional[str] = None) -> "Result":
         """Pipeline analytics: per-pass gains, cost per asset, budget suggestions (--across: pooled over projects). (artgen analytics)"""

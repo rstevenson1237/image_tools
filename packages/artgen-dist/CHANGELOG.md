@@ -2,6 +2,24 @@
 
 Releases of the committed install (`artgen-dist`) and its modules, the MCP server, the runtime it vendors, the library package files and the Python client. The map engines (`mapgen`, the `maps` module) have a version line of their own, named in each section.
 
+## Unreleased
+
+**Spend (Phase 0 of the December 2026 critical review from megadungeon; issues #79, #80, #81)**
+- `review.scoring: "blind-only"` (#79): a fresh reviewer's blind score is a version's only score, for the passes, the final,
+  gates, status and `approve`. Those score lines carry `sole: true`; an own score in such a project is kept with
+  `advisory: true` and decides nothing. The default (`own+blind`) is unchanged.
+- `artgen tokens <ids> --tokens n --phase make|review|blind|roster|other [--agent a] [--version v] [--model m]` (#80): the
+  orchestrating agent records what each subagent cost; a spawn over several assets is split evenly. `analytics` adds
+  `agentTokens` (per phase and per asset) and costs those assets on them.
+- `make --parallel n --per-agent k`: the round grouped into `work.agents` of k assets per maker, reviewer or blind
+  reviewer (blind sheets never share an agent with ordinary reviews); `--parallel` then counts subagents. The art-maker
+  and art-reviewer agents take a group.
+- `status` is faster (#80): the ledger and `briefs.yaml` are parsed once per command, and `finish-stale` is cached in each
+  asset's `out/stale.json` under a hash of what the render reads. 150 assets, 3,700 ledger lines: 9.9 s → 0.9 s.
+- The CLI waits for stdout to drain before it exits: a `--json` answer over 64 KiB was cut when piped (#80).
+- `directions: 2` (#81): two drawn facings, `se` and `ne`; the runtime already shows `sw` and `nw` by mirroring them.
+  RotSprite still needs 4, 8 or 16.
+
 ## 0.14.0 — 2026-11-09
 
 mapgen 0.13.0 → 0.14.0
