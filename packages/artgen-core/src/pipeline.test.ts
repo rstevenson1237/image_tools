@@ -219,6 +219,38 @@ describe('stage gates (docs/STAGES.md §5.4)', () => {
     expect(gated(['base.v1'], [])).toMatchObject({ action: 'review', version: 'base.v1' }); // reviews come first
   });
 
+  test('size gate: base.v1 is a blockout gated before any score; v2 is drawn on it; later versions pass by tolerance', () => {
+    const sz = (versions: string[], ledger: LedgerEntry[], keys: Record<string, string>, extra: Partial<PlanInput> = {}) =>
+      planPasses({ asset: 'a', versions, ledger, revisionPasses: 3, finishPass: true, gates: ['size'], stageKeys: Object.fromEntries(Object.entries(keys).map(([v, size]) => [v, { size }])), ...extra }).next;
+    const size = (verdict: 'approve' | 'reject', key: string, note?: string): LedgerEntry => ({ ts: 't', type: 'stage', asset: 'a', stage: 'size', verdict, key, ...(note && { note }) });
+    const A = 's1;se:24x14@31p1', near = 's1;se:25x16@31p1', far = 's1;se:30x14@31p1';
+    const first = sz([], [], {}) as { action: string; why: string };
+    expect(first).toMatchObject({ action: 'write-base', version: 'base.v1' }); expect(first.why).toContain('blockout');
+    // the blockout is not reviewed or scored: once its maker builds the size sheet it goes to the size gate
+    const sheet = (): LedgerEntry => ({ ts: 't', type: 'review', asset: 'a', version: 'base.v1', stage: 'size' });
+    const w = sz(['base.v1'], [], { 'base.v1': A }) as { action: string; version: string; why: string };
+    expect(w).toMatchObject({ action: 'write-base', version: 'base.v1' }); expect(w.why).toContain('--stage size');
+    const g = sz(['base.v1'], [sheet()], { 'base.v1': A }) as { action: string; stage: string; why: string };
+    expect(g).toMatchObject({ action: 'stage-gate', stage: 'size', version: 'base.v1', key: A }); expect(g.why).toContain('artgen lineup');
+    // a reject of the blockout as it is: change base.v1 itself; once changed, the gate asks again
+    const r = sz(['base.v1'], [sheet(), size('reject', A, 'too tall')], { 'base.v1': A }) as { action: string; version: string; why: string };
+    expect(r).toMatchObject({ action: 'write-base', version: 'base.v1' }); expect(r.why).toContain('too tall');
+    expect(sz(['base.v1'], [sheet(), size('reject', A)], { 'base.v1': far })).toMatchObject({ action: 'write-base', version: 'base.v1' }); // changed, no new sheet yet
+    expect(sz(['base.v1'], [sheet(), size('reject', A), sheet()], { 'base.v1': far })).toMatchObject({ action: 'stage-gate', stage: 'size', key: far });
+    expect(sz(['base.v1'], [sheet(), size('reject', A), sheet()], { 'base.v1': A })).toMatchObject({ action: 'write-base', version: 'base.v1' }); // a new sheet of the same size
+    // approved: v2 is drawn on the blockout, then reviewed and scored as usual
+    const v2 = sz(['base.v1'], [sheet(), size('approve', A)], { 'base.v1': A }) as { action: string; version: string; from: string; why: string };
+    expect(v2).toMatchObject({ action: 'write-base', version: 'base.v2', from: 'base.v1' }); expect(v2.why).toContain('approved blockout');
+    expect(sz(['base.v1', 'base.v2'], [size('approve', A)], { 'base.v1': A, 'base.v2': near })).toMatchObject({ action: 'review', version: 'base.v2' });
+    // v2 within the tolerance of the approved size passes; one that grew past it goes back to the gate
+    const l = [size('approve', A), score('base.v2', 6)];
+    expect(sz(['base.v1', 'base.v2'], l, { 'base.v1': A, 'base.v2': near })).toMatchObject({ action: 'write-base', version: 'base.v3', from: 'base.v2' });
+    expect(sz(['base.v1', 'base.v2'], l, { 'base.v1': A, 'base.v2': far })).toMatchObject({ action: 'stage-gate', stage: 'size', version: 'base.v2' });
+    // an older project whose base.v1 was already scored: no blockout, the gate works like the shape gate
+    expect(sz(['base.v1'], [score('base.v1', 5)], { 'base.v1': A })).toMatchObject({ action: 'stage-gate', stage: 'size', version: 'base.v1' });
+    expect(sz(['base.v1'], [score('base.v1', 5), size('approve', near)], { 'base.v1': A })).toMatchObject({ action: 'write-base', version: 'base.v2' });
+  });
+
   test('a reject after the version was scored: the next base redraws the silhouette from it', () => {
     const l = [sc('base.v1', 5), stage('shape', 'reject', 's1', { note: 'arms too long' })], keys = { stageKeys: { 'base.v1': { shape: 's1' } } };
     const n = gated(['base.v1'], l, keys) as { action: string; version: string; from: string; why: string };

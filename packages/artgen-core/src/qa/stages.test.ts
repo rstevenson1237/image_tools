@@ -7,7 +7,7 @@ import { FACINGS, renderAsset, type AssetModule, type RenderResult } from '../re
 import { BRIEF_KINDS, validateBrief, type BriefEntry } from '../w2/briefs.ts';
 import { buildPack } from '../w2/pack.ts';
 import { defaultPlaceholder, parsePlaceholder, placeholderChecks, placeholderModule } from '../w2/placeholder.ts';
-import { compactness, placeholderKey, shapeChecks, shapeMask, shapeSheet, stageKeys, stageReport, SHAPE_READ_MAX } from './stages.ts';
+import { compactness, parseSizeKey, sizeMatches, placeholderKey, shapeChecks, shapeMask, shapeSheet, stageKeys, stageReport, SHAPE_READ_MAX } from './stages.ts';
 
 const RAMPS = { cloth: ['#f0d0d0', '#c08080', '#804040'], skin: ['#f0e0c0', '#c0a070', '#806040'], wood: ['#d0a060', '#a07030', '#604010'], stone: ['#c0c0c0', '#808080', '#404040'], glow: ['#ffffc0', '#ffc040', '#c06000'] };
 const scale = { character: [32, 32], prop: [24, 24], tile: 16, layer: [64, 32], effect: [16, 16], viewmodel: [48, 32], 'ui-icon': [16, 16], vehicle: [32, 32] };
@@ -61,8 +61,10 @@ describe('stage keys', () => {
   test('deterministic, 8 hex digits, the same for the same render', () => {
     const k = stageKeys(render(dir, sprite(dir)), dir), k2 = stageKeys(render(dir, sprite(dir)), dir);
     expect(k).toEqual(k2);
-    for (const v of Object.values(k)) expect(v).toMatch(/^[0-9a-f]{8}$/);
-    expect(Object.keys(k).sort()).toEqual(['animation', 'decorate', 'shape']);
+    const { size, ...digests } = k;
+    for (const v of Object.values(digests)) expect(v).toMatch(/^[0-9a-f]{8}$/);
+    expect(size).toMatch(/^s1;s:\d+x\d+@\d+p1;/); // the size key is readable: facing:HxW@ground row p pieces
+    expect(Object.keys(k).sort()).toEqual(['animation', 'decorate', 'shape', 'size']);
   });
   test('a palette, line-colour or shading restyle changes decorate and nothing before it', () => {
     const b = mkDir({ outline: '#401020', ramps: { ...RAMPS, cloth: ['#d0f0d0', '#80c080', '#408040'] } });
@@ -100,7 +102,7 @@ describe('shape checks (synthetic shapes)', () => {
   const person = (g: Grid) => { g.fill(12, 4, 8, 6, '#c08080'); g.fill(10, 10, 12, 14, '#c08080'); g.fill(11, 24, 4, 7, '#c08080'); g.fill(17, 24, 4, 7, '#c08080'); };
 
   test('a person-shaped figure standing on the pivot passes every check', () => {
-    expect(status(res([cell(person)]))).toEqual({ 'shape-empty': 'pass', 'shape-pivot': 'pass', 'shape-box': 'pass', 'shape-read': 'pass', 'shape-facings': 'skip' });
+    expect(status(res([cell(person)]))).toEqual({ 'shape-empty': 'pass', 'shape-pivot': 'pass', 'shape-box': 'pass', 'shape-read': 'pass', 'shape-connected': 'pass', 'shape-facings': 'skip' });
   });
   test('an empty cell fails shape-empty', () => {
     expect(status(res([cell(person), cell(() => {}, 'n')]))['shape-empty']).toBe('fail');
@@ -137,6 +139,13 @@ describe('shape checks (synthetic shapes)', () => {
     expect(status(res([cell(g => g.fill(4, 4, 24, 24, '#808080'))], { kind: 'effect' }), { kind: 'effect' })).toMatchObject({ 'shape-pivot': 'skip', 'shape-box': 'skip' });
     // and so do figures anchored at the frame centre (top-down)
     expect(status(res([cell(person)], { view: 'topdown' }), { view: 'topdown' })).toMatchObject({ 'shape-pivot': 'skip', 'shape-box': 'skip' });
+  });
+  test('shape-connected: a floating piece beyond brief.pieces fails; specks under a tenth of the body do not count', () => {
+    const floating = cell(g => { person(g); g.fill(2, 4, 6, 8, '#c08080'); }); // a shield drawn apart from the body
+    expect(status(res([floating]))['shape-connected']).toBe('fail');
+    expect(status(res([floating], { pieces: 2 }), { pieces: 2 })['shape-connected']).toBe('pass');
+    expect(status(res([cell(g => { person(g); g.set(2, 2, '#c08080'); })]))['shape-connected']).toBe('pass');
+    expect(status(res([floating], { kind: 'effect' }), { kind: 'effect' })['shape-connected']).toBe('skip');
   });
   test('stageReport brings the placeholder checks when a placeholder is given, and none otherwise', () => {
     const r = res([cell(person)]), ph = defaultPlaceholder(r.brief as BriefEntry, dir);
@@ -415,5 +424,26 @@ describe('rotated assets (R6d, §8.2)', () => {
     expect(pack.manifest.assets.tank.facings).toEqual(FACINGS[8]);
     const ph = renderAsset(placeholderModule(defaultPlaceholder(b, dir)), { dir, brief: b });
     expect(ph.cells).toHaveLength(r.cells.length); expect(ph.cells.some(c => c.mirrored)).toBe(false);
+  });
+});
+
+describe('the size key (docs/STAGES.md §14)', () => {
+  const k = (h: number, w: number, low = 31, pieces = 1, rig = '') => `s1;se:${h}x${w}@${low}p${pieces};ne:${h}x${w}@${low}p${pieces}${rig}`;
+  test('parses back to its measures; anything else is not a size key', () => {
+    expect(parseSizeKey(k(24, 14, 31, 1, ';rig=biped:spine=6,arm=5'))).toEqual({ facings: { se: { h: 24, w: 14, low: 31, pieces: 1 }, ne: { h: 24, w: 14, low: 31, pieces: 1 } }, rig: { plan: 'biped', lengths: { spine: 6, arm: 5 } } });
+    expect(parseSizeKey('0ade0754')).toBeUndefined();
+  });
+  test('matches within the tolerance: height ±max(2, 10 %), width ±max(3, 25 %), the ground row ±1, bones ±1', () => {
+    expect(sizeMatches(k(24, 14), k(24, 14))).toBe(true);
+    expect(sizeMatches(k(24, 14), k(26, 17, 30))).toBe(true); // a helmet, a cape, an outline: still the approved size
+    expect(sizeMatches(k(24, 14), k(27, 14))).toBe(false);
+    expect(sizeMatches(k(24, 14), k(24, 18))).toBe(false);
+    expect(sizeMatches(k(24, 14), k(24, 14, 29))).toBe(false); // the feet left the ground
+    expect(sizeMatches(k(24, 14), k(24, 14, 31, 2))).toBe(false); // a new piece
+    expect(sizeMatches(k(24, 14, 31, 1, ';rig=biped:arm=5'), k(24, 14, 31, 1, ';rig=biped:arm=6'))).toBe(true);
+    expect(sizeMatches(k(24, 14, 31, 1, ';rig=biped:arm=5'), k(24, 14, 31, 1, ';rig=biped:arm=7'))).toBe(false);
+    expect(sizeMatches(k(24, 14, 31, 1, ';rig=biped:arm=5'), k(24, 14, 31, 1, ';rig=quad:arm=5'))).toBe(false);
+    expect(sizeMatches('s1;se:24x14@31p1', k(24, 14))).toBe(false); // a facing more or less
+    expect(sizeMatches('abc', 'abc')).toBe(true); expect(sizeMatches('abc', 'abd')).toBe(false); // older digest keys: exact
   });
 });

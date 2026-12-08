@@ -34,6 +34,10 @@ Steps:
    - `write-base` / `write-finish` for a user round (u1, f2…): do what the quoted user note asks, nothing else.
    - `write-finish`: `{{ARTGEN}} finish <id> --base <step.base>`, then fill in the finishing ops the review asked for.
    - `review base.v1` (a fresh template): adapt `base.v1.js` to the brief (it is unscored, so editing it is allowed).
+     Under a **size gate**, v1 is a blockout: flat primitive shapes on the rig at the brief's size, one colour per piece, no
+     outline, shading or detail. Do not review or score it: build its size sheet
+     (`{{ARTGEN}} review <id> --version base.v1 --stage size`), which sends it to the user's size gate. v2 is drawn on the approved blockout: keep its height, width,
+     ground row and pieces (the gate allows ±10 % height, ±25 % width).
      Under a **shape gate** (`{{ARTGEN}} stages <id>` lists `gates`), v1 is a shape draft: silhouette and form only — flat
      materials, no `proc` layers, no finish. The user sees its shape sheet before any decoration starts. After the shape
      is approved keep the silhouette (the pixels outside the outer line): v2 and v3 decorate it.

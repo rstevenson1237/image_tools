@@ -53,6 +53,7 @@ _OPS: dict[str, tuple[tuple[str, ...], tuple[str, ...], dict[str, tuple[str, str
     "stage.reject": (("stage", "reject"), ("asset", "stage"), {"version": ("--version", "value"), "note": ("--note", "value"), "via": ("--via", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "roster": (("roster",), ("*ids",), {"seed": ("--seed", "value"), "stage": ("--stage", "value")}),
     "roster.record": (("roster", "record"), ("file",), {"reviewer": ("--reviewer", "value")}),
+    "lineup": (("lineup",), ("*ids",), {"anchors": ("--anchors", "value")}),
     "texture": (("texture",), ("material",), {"size": ("--size", "value"), "seed": ("--seed", "value"), "ramps": ("--ramps", "list"), "scale": ("--scale", "value"), "list": ("--list", "switch"), "out": ("--out", "value"), "direction": ("--direction", "value")}),
     "fx": (("fx",), ("preset",), {"size": ("--size", "value"), "frames": ("--frames", "value"), "seed": ("--seed", "value"), "scale": ("--scale", "value"), "list": ("--list", "switch"), "out": ("--out", "value"), "direction": ("--direction", "value")}),
     "trace-base": (("trace-base",), ("asset", "image"), {"mat": ("--mat", "value"), "margin": ("--margin", "value"), "anchor": ("--anchor", "value"), "threshold": ("--threshold", "value"), "invert": ("--invert", "switch"), "blur": ("--blur", "value"), "smoothing": ("--smoothing", "value"), "simplify": ("--simplify", "value"), "min_area": ("--min-area", "value"), "holes": ("--holes", "onoff"), "max_paths": ("--max-paths", "value"), "alpha": ("--alpha", "onoff"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
@@ -338,12 +339,12 @@ class Ops:
         """The stages of a version: each key, whether the user approved it as it is, and the stage checks. (artgen stages)"""
         return self._op("stages", [asset], {"version": version, "direction": direction, "ledger": ledger})
 
-    def stage_approve(self, asset: str, stage: Literal["placeholder", "shape"], *, version: Optional[str] = None, note: Optional[str] = None, force: Optional[bool] = None, via: Optional[str] = None, direction: Optional[str] = None, ledger: Optional[str] = None) -> "Result":
-        """Record the user's approval of a stage (placeholder or shape) as it is now. (artgen stage approve)"""
+    def stage_approve(self, asset: str, stage: Literal["placeholder", "shape", "size"], *, version: Optional[str] = None, note: Optional[str] = None, force: Optional[bool] = None, via: Optional[str] = None, direction: Optional[str] = None, ledger: Optional[str] = None) -> "Result":
+        """Record the user's approval of a stage (placeholder, shape or size) as it is now. (artgen stage approve)"""
         return self._op("stage.approve", [asset, stage], {"version": version, "note": note, "force": force, "via": via, "direction": direction, "ledger": ledger})
 
-    def stage_reject(self, asset: str, stage: Literal["placeholder", "shape"], *, version: Optional[str] = None, note: Optional[str] = None, via: Optional[str] = None, direction: Optional[str] = None, ledger: Optional[str] = None) -> "Result":
-        """Record the user's rejection of a stage (placeholder or shape), with what to change. (artgen stage reject)"""
+    def stage_reject(self, asset: str, stage: Literal["placeholder", "shape", "size"], *, version: Optional[str] = None, note: Optional[str] = None, via: Optional[str] = None, direction: Optional[str] = None, ledger: Optional[str] = None) -> "Result":
+        """Record the user's rejection of a stage (placeholder, shape or size), with what to change. (artgen stage reject)"""
         return self._op("stage.reject", [asset, stage], {"version": version, "note": note, "via": via, "direction": direction, "ledger": ledger})
 
     def roster(self, *ids: str, seed: Optional[float] = None, stage: Optional[str] = None) -> "Result":
@@ -353,6 +354,10 @@ class Ops:
     def roster_record(self, file: str, *, reviewer: Optional[str] = None) -> "Result":
         """Record a roster review's notes as open issues on the assets. (artgen roster record)"""
         return self._op("roster.record", [file], {"reviewer": reviewer})
+
+    def lineup(self, *ids: str, anchors: Optional[float] = None) -> "Result":
+        """One sheet of the blockouts waiting at the size gate beside finished assets, with drawn heights against the briefs. (artgen lineup)"""
+        return self._op("lineup", [*ids], {"anchors": anchors})
 
     def texture(self, material: Optional[str] = None, *, size: Optional[str] = None, seed: Optional[float] = None, ramps: Optional[Sequence[str]] = None, scale: Optional[float] = None, list: Optional[bool] = None, out: Optional[str] = None, direction: Optional[str] = None) -> "Result":
         """Render a material recipe under the direction: tile, normal map and a 3×3 repeat preview. (artgen texture)"""

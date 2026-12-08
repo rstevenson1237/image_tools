@@ -9,7 +9,7 @@ import {
   defaultPlaceholder, imageTokens, parseVersion, placeholderChecks, placeholderKey, placeholderModule, renderAsset, shapeSheet, STAGES, stageState, stageVerdicts,
   type BriefEntry, type Placeholder, type StageCheck, type StageKeys, type StageId,
 } from 'artgen-core';
-import { isVersionScore, type GateStage } from 'artgen-core';
+import { isVersionScore, parseSizeKey, sizeMatches, type GateStage } from 'artgen-core';
 import { effectivePlaceholder, gatesOf, ledgerFor, outDir, passOf, passState, placeholderPath, readPlaceholder, relPath, renderVersion, type AssetDir } from './asset.ts';
 import { strip } from './bench.ts';
 import { appendLedger, writeGrid } from './node.ts';
@@ -48,7 +48,7 @@ export interface StagesReport {
 }
 
 const WHY_NA: Record<StageId, string> = {
-  placeholder: 'no placeholder', shape: 'no shape', rig: 'not rigged', decorate: '', decal: 'no decals', lighting: 'no normal maps', rotation: 'not rotated', animation: '',
+  placeholder: 'no placeholder', shape: 'no shape', size: 'no shape', rig: 'not rigged', decorate: '', decal: 'no decals', lighting: 'no normal maps', rotation: 'not rotated', animation: '',
 };
 export const whyNotApplicable = (s: StageId): string => WHY_NA[s];
 
@@ -62,9 +62,9 @@ export async function stagesRun(a: AssetDir, version: string): Promise<StagesRep
   const states = Object.fromEntries(STAGES.map((s): [StageId, StageState] => {
     const key = keys[s];
     if (key === undefined) return [s, 'n/a'];
-    if (s === 'placeholder' || s === 'shape') {
-      const sv = stageState(ledger, s);
-      if (sv.latest?.key === key) return [s, sv.latest.verdict === 'approve' ? 'approved' : 'rejected'];
+    if (s === 'placeholder' || s === 'shape' || s === 'size') {
+      const sv = stageState(ledger, s), same = (k?: string) => k !== undefined && (s === 'size' ? sizeMatches(k, key) : k === key);
+      if (same(sv.latest?.key)) return [s, sv.latest!.verdict === 'approve' ? 'approved' : 'rejected'];
       return [s, stageVerdicts(ledger, s).some(v => v.verdict === 'approve') ? 'changed' : 'new'];
     }
     const was = (approval?.stages as StageKeys | undefined)?.[s];
@@ -88,6 +88,8 @@ export async function stageVerdict(a: AssetDir, stage: GateStage, verdict: 'appr
     if (!version) {
       const next = (await passState(a)).next;
       version = next.action === 'stage-gate' && next.stage === stage ? next.version : undefined;
+      // the size gate's blockout is base.v1 before any score
+      if (!version && stage === 'size' && existsSync(join(a.path, 'base.v1.js'))) version = 'base.v1';
       if (!version) {
         const scored = ledgerFor(a).filter(e => isVersionScore(e) && e.version && parseVersion(e.version)?.kind === 'base').map(e => parseVersion(e.version!)!);
         version = scored.sort((x, y) => x.n - y.n).pop()?.name;
@@ -95,7 +97,7 @@ export async function stageVerdict(a: AssetDir, stage: GateStage, verdict: 'appr
       if (!version) throw new Error(`${a.brief.id}: no scored base to ${verdict} the ${stage} of — pass --version`);
     }
     const r = await renderVersion(a, version);
-    key = r.stages.keys.shape!; checks = r.stages.checks.filter(c => c.stage === 'shape');
+    key = r.stages.keys[stage]!; checks = r.stages.checks.filter(c => c.stage === 'shape');
   }
   const failing = checks.filter(c => c.status === 'fail');
   if (verdict === 'approve' && failing.length && !o.force) throw new Error(`${a.brief.id}: the ${stage} checks fail (${failing.map(c => `${c.id}: ${c.detail}`).join('; ')}) — fix it, or pass --force to approve it as it is`);
@@ -107,16 +109,26 @@ export async function stageVerdict(a: AssetDir, stage: GateStage, verdict: 'appr
   return { entry, checks };
 }
 
-/** The shape sheet of a version (`review --stage shape`): logged as a `review` entry with `stage: 'shape'`. */
-export async function shapeReview(a: AssetDir, version: string): Promise<{ path: string; tokens: number; render: Awaited<ReturnType<typeof renderVersion>>; stage: 'shape'; checks: StageCheck[] }> {
+/**
+ * The shape sheet of a version (`review --stage shape`), or the size sheet (`--stage size`: the same silhouettes and
+ * checks, with what the size gate approves written under the title). Logged as a `review` entry with its `stage`.
+ */
+export async function shapeReview(a: AssetDir, version: string, stage: 'shape' | 'size' = 'shape'): Promise<{ path: string; tokens: number; render: Awaited<ReturnType<typeof renderVersion>>; stage: 'shape' | 'size'; checks: StageCheck[] }> {
   const cur = await renderVersion(a, version), cfg = a.project ? projectConfig(a.project) : undefined;
   let placeholder: Placeholder | undefined;
   try { placeholder = readPlaceholder(a); } catch { /* reported by `artgen placeholder` */ }
   const checks = cur.stages.checks.filter(c => c.stage === 'shape'), R = a.brief.review ?? {};
-  const sheet = shapeSheet(cur.render, a.dir, { title: `${R.label ?? a.brief.id} - ${version} shape`, placeholder, checks, maxEdge: cfg?.budget?.maxSheetEdge });
-  const path = join(outDir(a), `shape-${version}.png`), tokens = imageTokens(sheet.w, sheet.h);
+  const title = stage === 'size' ? `${R.label ?? a.brief.id} - ${version} size: ${sizeLine(cur.stages.keys.size)}` : `${R.label ?? a.brief.id} - ${version} shape`;
+  const sheet = shapeSheet(cur.render, a.dir, { title, placeholder, checks, maxEdge: cfg?.budget?.maxSheetEdge });
+  const path = join(outDir(a), `${stage}-${version}.png`), tokens = imageTokens(sheet.w, sheet.h);
   mkdirSync(dirname(path), { recursive: true });
   writeGrid(path, sheet);
-  appendLedger(a.ledgerPath, { type: 'review', asset: a.brief.id, version, pass: passOf(a, version), stage: 'shape', sheet: relPath(a, path), imageTokens: tokens, by: 'agent' });
-  return { path, tokens, render: cur, stage: 'shape', checks };
+  appendLedger(a.ledgerPath, { type: 'review', asset: a.brief.id, version, pass: passOf(a, version), stage, sheet: relPath(a, path), imageTokens: tokens, by: 'agent' });
+  return { path, tokens, render: cur, stage, checks };
+}
+
+/** A size key in words for a sheet title: `se 24x14 px, ne 23x14 px`. */
+export function sizeLine(key: string | undefined): string {
+  const m = key ? parseSizeKey(key) : undefined;
+  return m ? Object.entries(m.facings).map(([f, v]) => `${f} ${v.h}x${v.w} px`).join(', ') : 'no shape';
 }

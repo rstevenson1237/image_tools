@@ -5,10 +5,14 @@
  */
 import type { LedgerEntry } from './ledger.ts';
 
-export const STAGES = ['placeholder', 'shape', 'rig', 'decorate', 'decal', 'lighting', 'rotation', 'animation'] as const;
+export const STAGES = ['placeholder', 'shape', 'size', 'rig', 'decorate', 'decal', 'lighting', 'rotation', 'animation'] as const;
 export type StageId = (typeof STAGES)[number];
-/** The stages the user can gate in R6. */
-export const GATEABLE = ['placeholder', 'shape'] as const;
+/**
+ * The stages the user can gate. `shape` (R6) approves the exact silhouette; `size` (the blockout gate, docs/STAGES.md
+ * §14) approves size, proportion and structure only, within a tolerance, so decoration and the final outline do not
+ * reopen it.
+ */
+export const GATEABLE = ['placeholder', 'shape', 'size'] as const;
 export type GateStage = (typeof GATEABLE)[number];
 /** Stage keys of one version: a short digest per stage; absent = the stage does not apply (not rigged, no decals…). */
 export type StageKeys = Partial<Record<StageId, string>>;

@@ -493,10 +493,12 @@ async function staleOf(a: AssetDir, version: string): Promise<string[] | undefin
  */
 async function gateInputs(a: AssetDir, gates: GateStage[], versions: string[], ledger: LedgerEntry[]): Promise<Pick<PlanInput, 'stageKeys' | 'placeholderKey'>> {
   const out: Pick<PlanInput, 'stageKeys' | 'placeholderKey'> = {};
-  if (gates.includes('shape')) {
-    const keys: Record<string, StageKeys> = {};
+  if (gates.includes('shape') || gates.includes('size')) {
+    const keys: Record<string, StageKeys> = {}, size = gates.includes('size');
     for (const e of ledger) if (isVersionScore(e) && e.version && e.stages && typeof e.stages === 'object') keys[e.version] = e.stages as StageKeys;
-    for (const v of versions) if (parseVersion(v)!.kind === 'base' && !keys[v] && ledger.some(e => isVersionScore(e) && e.version === v)) keys[v] = (await renderVersion(a, v)).stages.keys;
+    // the size gate also reads the blockout (base.v1 before any score) and older score lines written before the size key
+    const want = (v: string) => parseVersion(v)!.kind === 'base' && (ledger.some(e => isVersionScore(e) && e.version === v) || (size && v === 'base.v1'));
+    for (const v of versions) if (want(v) && (!keys[v] || (size && keys[v].size === undefined))) keys[v] = (await renderVersion(a, v)).stages.keys;
     out.stageKeys = keys;
   }
   if (gates.includes('placeholder')) { try { out.placeholderKey = placeholderKey(effectivePlaceholder(a)); } catch { /* no key: the gate stays open */ } }

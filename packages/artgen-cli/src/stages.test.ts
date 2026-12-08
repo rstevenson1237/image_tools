@@ -51,9 +51,11 @@ describe('stages in a scratch game repo', () => {
     await run('direction', 'lock', 'a', ...R);
   }, 60_000);
 
-  test('init gates the shape of characters and creatures; briefs take their own gates', async () => {
+  test('init gates the size of characters and creatures; briefs take their own gates', async () => {
     const cfg = readJson<{ review: { gates: unknown } }>(art('artgen.config.json'));
-    expect(cfg.review.gates).toEqual({ character: ['shape'], creature: ['shape'] });
+    expect(cfg.review.gates).toEqual({ character: ['size'], creature: ['size'] });
+    // this suite walks the shape gate (the size gate has its own suite below): gate figures by shape here
+    writeFileSync(art('artgen.config.json'), JSON.stringify({ ...cfg, review: { ...cfg.review, gates: { character: ['shape'], creature: ['shape'] } } }, null, 2));
     await expect(run('brief', 'add', 'bad', '--kind', 'prop', '--gates', 'colour', ...R)).rejects.toThrow(/gates must be a list of placeholder, shape/);
     const g = await json('brief', 'add', 'goblin', '--kind', 'character', '--directions', '4', '--anims', 'walk:2', '--gates', 'placeholder,shape', ...R);
     expect(g.brief).toMatchObject({ gates: ['placeholder', 'shape'] });
@@ -147,7 +149,7 @@ describe('stages in a scratch game repo', () => {
     const full = ledger().find(e => e.type === 'review' && e.version === 'base.v1' && !e.stage)!;
     const sh = await json('review', 'goblin', '--version', 'base.v1', '--stage', 'shape', ...R);
     expect(existsSync(sh.sheet)).toBe(true);
-    expect(sh.stage).toBe('shape'); expect(sh.stageChecks.map((c: { id: string }) => c.id)).toEqual(['shape-empty', 'shape-pivot', 'shape-box', 'shape-read', 'shape-facings']);
+    expect(sh.stage).toBe('shape'); expect(sh.stageChecks.map((c: { id: string }) => c.id)).toEqual(['shape-empty', 'shape-pivot', 'shape-box', 'shape-read', 'shape-connected', 'shape-facings']);
     const png = decodePNG(new Uint8Array(readFileSync(sh.sheet)));
     expect(sh.tokens).toBe(imageTokens(png.w, png.h)); expect(sh.tokens).toBeLessThan(full.imageTokens as number);
     const shapeReview = ledger().filter(e => e.type === 'review' && e.stage === 'shape');
@@ -187,7 +189,7 @@ describe('stages in a scratch game repo', () => {
     expect(stg.states).toMatchObject({ placeholder: 'approved', shape: 'approved', decorate: 'new', rig: 'new', decal: 'n/a' });
     expect(stg.gates).toEqual(['placeholder', 'shape']);
     const text = (await run('stages', 'goblin', '--version', final, ...R)).out;
-    expect(text).toMatch(/1 shape\s+[0-9a-f]{8}\s+approved/); expect(text).toMatch(/2 rig\s+[0-9a-f]{8}\s+new/); expect(text).toMatch(/shape-pivot/);
+    expect(text).toMatch(/1 shape\s+[0-9a-f]{8}\s+approved/); expect(text).toMatch(/3 rig\s+[0-9a-f]{8}\s+new/); expect(text).toMatch(/shape-pivot/);
     // approve copies the final's stage keys from its score entry
     await run('approve', 'goblin', '--note', 'good', ...R);
     const approve = ledger().filter(e => e.type === 'approve' && e.asset === 'goblin').pop()!;
@@ -325,7 +327,7 @@ describe('decals through the CLI (R6c, §7.1)', () => {
     expect(ok.keys.decal).toMatch(/^[0-9a-f]{8}$/);
     expect(ok.states.decal).toBe('new');
     expect(ok.checks.find((c: { id: string }) => c.id === 'decal-inside')).toMatchObject({ stage: 'decal', status: 'pass' });
-    expect((await run('stages', 'banner', '--version', 'base.v1', ...R)).out).toMatch(/4 decal\s+[0-9a-f]{8}\s+new/);
+    expect((await run('stages', 'banner', '--version', 'base.v1', ...R)).out).toMatch(/5 decal\s+[0-9a-f]{8}\s+new/);
     writeFileSync(asset('base.v2'), source(40));
     const off = await json('stages', 'banner', '--version', 'base.v2', ...R);
     expect(off.checks.find((c: { id: string }) => c.id === 'decal-inside')).toMatchObject({ status: 'skip' });   // outside the frame: nothing to judge
@@ -335,4 +337,66 @@ describe('decals through the CLI (R6c, §7.1)', () => {
     expect(gone.keys.decal).not.toBe(ok.keys.decal);
     expect(ok.keys.shape).toBe(gone.keys.shape);
   }, 60_000);
+});
+
+describe('the size gate end to end (docs/STAGES.md §14)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'artgen-size-')), R = ['--root', root];
+  const art = (...p: string[]) => join(root, 'art', ...p);
+  const ledger = () => parseLedger(readFileSync(art('ledger.jsonl'), 'utf8'));
+
+  beforeAll(async () => {
+    await run('init', ...R);
+    await run('direction', 'candidates', '--pitch', 'Grim swamp roguelike: bog goblins and leeches in the fog.', '--view', 'iso', ...R);
+    await run('direction', 'lock', 'a', ...R);
+    await run('brief', 'add', 'knight', '--kind', 'character', '--height', '1.8', ...R);
+    await run('brief', 'add', 'guard', '--kind', 'character', '--height', '1.7', ...R);
+  }, 60_000);
+
+  test('blockout → lineup → reject changes v1 itself → approve → v2 drawn on it → no gate again while the size holds', async () => {
+    for (const id of ['knight', 'guard']) {
+      const m = await json('make', id, ...R);
+      expect(m.scaffolded).toEqual([`art/assets/character/${id}/base.v1.js`]);
+    }
+    // the maker writes the blockout and builds its size sheet; it is never reviewed or scored
+    const w = await json('pass', 'next', 'knight', ...R);
+    expect(w).toMatchObject({ action: 'write-base', version: 'base.v1' }); expect(w.why).toContain('blockout');
+    for (const id of ['knight', 'guard']) await run('review', id, '--version', 'base.v1', '--stage', 'size', ...R);
+    // then it waits at the size gate, keyed by its readable size
+    const gate = await json('pass', 'next', 'knight', ...R);
+    expect(gate).toMatchObject({ action: 'stage-gate', stage: 'size', version: 'base.v1', pass: 'g' });
+    expect(gate.key).toMatch(/^s1;/); expect(gate.why).toContain('artgen lineup');
+    expect(ledger().some(e => e.type === 'score')).toBe(false);
+    // one lineup of every blockout waiting, with drawn heights against the briefs
+    const lu = await json('lineup', ...R);
+    expect(lu.waiting.sort()).toEqual(['guard', 'knight']); expect(lu.anchors).toEqual([]);
+    expect(existsSync(join(root, lu.sheets[0]))).toBe(true); expect(lu.sheets[0]).toBe('art/sheets/lineup.png');
+    expect(lu.sizes.map((x: { id: string; expected?: number }) => [x.id, typeof x.expected])).toEqual(expect.arrayContaining([['knight', 'number'], ['guard', 'number']]));
+    expect((await run('lineup', ...R)).out).toMatch(/\* knight\s+\d+ px, expected/);
+    // the per-asset size sheet
+    const sh = await json('review', 'knight', '--version', 'base.v1', '--stage', 'size', ...R);
+    expect(sh.stage).toBe('size'); expect(existsSync(sh.sheet)).toBe(true);
+    // reject the knight's size: base.v1 itself changes (it has no score to keep)
+    const rj = await json('stage', 'reject', 'knight', 'size', '--note', 'too tall', ...R);
+    expect(rj).toMatchObject({ stage: 'size', verdict: 'reject', version: 'base.v1', key: gate.key });
+    const redo = await json('pass', 'next', 'knight', ...R);
+    expect(redo).toMatchObject({ action: 'write-base', version: 'base.v1' }); expect(redo.why).toContain('too tall');
+    // approve the guard's: v2 is drawn on the blockout, then reviewed and scored as usual
+    const ap = await json('stage', 'approve', 'guard', 'size', ...R);
+    expect(ap).toMatchObject({ stage: 'size', verdict: 'approve', version: 'base.v1' });
+    const v2 = await json('pass', 'next', 'guard', ...R);
+    expect(v2).toMatchObject({ action: 'write-base', version: 'base.v2', from: 'base.v1' }); expect(v2.why).toContain('approved blockout');
+    await expect(run('lineup', ...R)).rejects.toThrow(/no asset is waiting at the size gate/); // the knight is back with its maker
+    const dir = art('assets', 'character', 'guard');
+    for (let i = 0; i < 14; i++) {
+      const n = await json('pass', 'next', 'guard', ...R);
+      expect(n.action).not.toBe('stage-gate');
+      if (n.action === 'ready') break;
+      if (n.action === 'write-base') writeFileSync(join(dir, `${n.version}.js`), `// ${n.version}\n${readFileSync(join(dir, `${n.from}.js`), 'utf8')}`);
+      else if (n.action === 'write-finish') await run('finish', dir, '--base', n.base, ...R);
+      else if (n.action === 'review') { await run('review', 'guard', '--version', n.version, ...R); await run('score', 'guard', n.version, '7', '--note', 'ok', '--reviewer', 'art-reviewer', ...R); }
+      else if (n.action === 'blind-review') { await run('review', 'guard', '--version', n.version, '--blind', ...R); await run('score', 'guard', n.version, '7', '--blind', '--reviewer', 'fresh', ...R); }
+      else throw new Error(`unexpected ${n.action}`);
+    }
+    expect((await json('pass', 'next', 'guard', ...R)).action).toBe('ready');
+  }, 120_000);
 });

@@ -49,17 +49,17 @@ export async function prepareReview(p: Project, o: { ids?: string[]; base?: stri
   const all = await projectStatus(p, o.ids), rows = all.filter(r => r.final && (o.ids?.length || r.status === 'final'));
   const dir = join(p.art, 'review');
   // a review is a snapshot: drop the sheets and table of an earlier one (and nothing else that is in the folder)
-  if (existsSync(dir)) for (const f of readdirSync(dir)) if (/^[\w-]+-(base|finish)\.v\d+(-shape)?\.png$|^[\w-]+-placeholder\.png$|^REVIEW\.md$/.test(f)) rmSync(join(dir, f));
+  if (existsSync(dir)) for (const f of readdirSync(dir)) if (/^[\w-]+-(base|finish)\.v\d+(-shape|-size)?\.png$|^[\w-]+-placeholder\.png$|^REVIEW\.md$/.test(f)) rmSync(join(dir, f));
   mkdirSync(dir, { recursive: true });
   const items: ReviewItem[] = [], missing: string[] = [], gates: GateItem[] = [];
   // assets waiting for the user at a gate: the shape sheet (or the placeholder picture) and the answer that opens it
   for (const r of all) if (r.next?.action === 'stage-gate') {
-    const g = r.next, id = r.id, item: GateItem = { id, stage: g.stage, ...(g.version && { version: g.version }), answer: g.stage === 'shape' ? `approve ${id} shape, or ${id}: shape: <what to change>` : `approve ${id} placeholder, or ${id}: placeholder: <what to change>` };
+    const g = r.next, id = r.id, item: GateItem = { id, stage: g.stage, ...(g.version && { version: g.version }), answer: `approve ${id} ${g.stage}, or ${id}: ${g.stage}: <what to change>` };
     const a = openAsset(join(p.root, r.path));
-    const src = g.stage === 'shape'
-      ? (() => { const s = [...ledgerFor(a)].reverse().find(e => e.type === 'review' && e.stage === 'shape' && e.version === g.version && typeof e.sheet === 'string')?.sheet; return s ? resolve(p.art, String(s)) : undefined; })()
+    const src = g.stage === 'shape' || g.stage === 'size'
+      ? (() => { const s = [...ledgerFor(a)].reverse().find(e => e.type === 'review' && e.stage === g.stage && e.version === g.version && typeof e.sheet === 'string')?.sheet; return s ? resolve(p.art, String(s)) : undefined; })()
       : join(outDir(a), 'placeholder.png');
-    if (src && existsSync(src)) { const name = g.stage === 'shape' ? `${id}-${g.version}-shape.png` : `${id}-placeholder.png`; copyFileSync(src, join(dir, name)); item.sheet = name; }
+    if (src && existsSync(src)) { const name = g.stage === 'placeholder' ? `${id}-placeholder.png` : `${id}-${g.version}-${g.stage}.png`; copyFileSync(src, join(dir, name)); item.sheet = name; }
     gates.push(item);
   }
   for (const r of rows) {
@@ -86,9 +86,9 @@ export async function prepareReview(p: Project, o: { ids?: string[]; base?: stri
     ...(missing.length ? ['', `No review sheet yet for ${missing.join(', ')}: run \`artgen review <id>\` first.`] : []),
     ...(gates.length ? [
       '', '## Waiting for your answer on a gate', '',
-      'These assets stop at a gate until you answer: `approve <id> shape` keeps the silhouette as it is, `<id>: shape: <what to change>` sends it back (the same with `placeholder`).', '',
+      'These assets stop at a gate until you answer: `approve <id> shape` keeps the silhouette as it is, `<id>: shape: <what to change>` sends it back (the same with `size` and `placeholder`).', '',
       '| Asset | Gate | Version | Sheet | Answer |', '|---|---|---|---|---|',
-      ...gates.map(g => `| **${g.id}** | ${g.stage} | ${g.version ?? '—'} | ${g.sheet ? img(g.sheet, `${g.id} ${g.stage}`) : `none yet: run \`artgen ${g.stage === 'shape' ? `review ${g.id} --stage shape` : `placeholder ${g.id}`}\``} | \`${g.answer}\` |`),
+      ...gates.map(g => `| **${g.id}** | ${g.stage} | ${g.version ?? '—'} | ${g.sheet ? img(g.sheet, `${g.id} ${g.stage}`) : `none yet: run \`artgen ${g.stage === 'placeholder' ? `placeholder ${g.id}` : `review ${g.id} --stage ${g.stage}`}\``} | \`${g.answer}\` |`),
     ] : []), '',
   ].join('\n');
   writeFileSync(join(dir, 'REVIEW.md'), table);
@@ -109,9 +109,9 @@ export function parseReviewComment(text: string, ids: readonly string[]): Review
     if (/^\s*>/.test(raw)) { if (raw.replace(/^[\s>]+/, '')) ignored.push(raw.trim()); continue; }
     const line = raw.replace(/^[\s*\-+]+(?=\S)/, '').replace(/^\d+[.)]\s+/, '').replace(/[`*]/g, '').trim();
     if (!line) continue;
-    const ap = line.match(/^approve\s+(.+)$/i), fb = line.match(/^([\w-]+)\s*:\s*(?:(base|finish|shape|placeholder)\s*:\s*)?(.+)$/i);
+    const ap = line.match(/^approve\s+(.+)$/i), fb = line.match(/^([\w-]+)\s*:\s*(?:(base|finish|shape|size|placeholder)\s*:\s*)?(.+)$/i);
     // `approve goblin shape` approves a gate; `goblin: shape: arms too long` rejects one
-    const st = ap?.[1].trim().match(/^([\w-]+)\s+(shape|placeholder)(?:\s+(?:[—–-]\s+|#\s+)(.*))?$/i);
+    const st = ap?.[1].trim().match(/^([\w-]+)\s+(shape|size|placeholder)(?:\s+(?:[—–-]\s+|#\s+)(.*))?$/i);
     if (st && known.has(st[1]) && !known.has(st[2].toLowerCase())) { actions.push({ type: 'stage-approve', id: st[1], stage: st[2].toLowerCase() as GateStage, note: (st[3] ?? '').trim() }); continue; }
     if (ap) {
       // `approve goblin`, `approve goblin, orc`, `approve goblin — looks great`

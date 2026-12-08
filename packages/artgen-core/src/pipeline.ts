@@ -8,6 +8,9 @@
  */
 import { isVersionScore, type LedgerEntry } from './qa/ledger.ts';
 import { stageState, stageVerdicts, type GateStage, type StageKeys } from 'artgen-workflow/stages.ts';
+import { sizeMatches } from './qa/stages.ts';
+
+const BLOCKOUT_WHY = 'first build, the blockout: flat primitive shapes (boxes, ellipses, capsules) on the rig at the brief\'s size, one colour per piece, no outline, shading or detail; it goes to the size gate unscored (docs/STAGES.md §14)';
 
 export interface Version { name: string; kind: 'base' | 'finish'; n: number }
 
@@ -177,10 +180,16 @@ export function planPasses(input: PlanInput): PassState {
     version: v.name, pass: pid(v.name), score: scores.get(v.name)?.score, gate: scores.get(v.name)?.gate,
     ...(v.kind === 'finish' && input.finishBase?.[v.name] && { base: input.finishBase[v.name] }),
   }));
+  // the outline gate: `size` (the blockout gate: size, proportion and pieces within a tolerance) or `shape` (the exact silhouette)
+  const sil: 'shape' | 'size' | undefined = gates.includes('size') ? 'size' : gates.includes('shape') ? 'shape' : undefined;
+  const same = (a: string | undefined, b: string | undefined) => a !== undefined && b !== undefined && (sil === 'size' ? sizeMatches(a, b) : a === b);
+  const keyOf = (v: string) => (sil ? input.stageKeys?.[v]?.[sil] : undefined);
   // a silhouette the user rejected (and has not approved since) never counts as the best base or the final while another remains
-  const sh = gates.includes('shape') ? stageState(input.ledger, 'shape') : undefined;
-  const rejectedShapes = new Set(sh ? stageVerdicts(input.ledger, 'shape').filter(v => v.verdict === 'reject' && v.key !== sh.approvedKey).map(v => v.key) : []);
-  const shapeRejected = (v: string) => { const k = input.stageKeys?.[v]?.shape; return k !== undefined && rejectedShapes.has(k); };
+  const sh = sil ? stageState(input.ledger, sil) : undefined;
+  const rejectedShapes = sh ? stageVerdicts(input.ledger, sil).filter(v => v.verdict === 'reject' && !same(v.key, sh.approvedKey)).map(v => v.key) : [];
+  const shapeRejected = (v: string) => { const k = keyOf(v); return k !== undefined && rejectedShapes.some(r => same(r, k)); };
+  // the size gate's blockout: base.v1 is gated on its size before anyone scores it, and v2 is drawn on it (docs/STAGES.md §14)
+  const blockout = sil === 'size' && bases[0]?.n === 1 && !scores.has('base.v1');
   const bestOf = (upTo: number) => {
     let best: { version: string; score: number } | undefined;
     const skip = bases.some(b => b.n <= upTo && scores.has(b.name) && !shapeRejected(b.name));
@@ -206,30 +215,50 @@ export function planPasses(input: PlanInput): PassState {
   }
   // shape gate (§5.4 rule 3): `cand` is the base the next step builds on. Passed when the approved shape key is its key.
   const shapeGate = (cand: string, next: string, nextPass: string): NextStep | undefined => {
-    const sh = stageState(input.ledger, 'shape'), key = input.stageKeys?.[cand]?.shape;
-    if (key !== undefined && sh.approvedKey === key) return undefined;
-    const iReject = sh.latest?.verdict === 'reject' ? lastIdx(input.ledger, e => e.type === 'stage' && e.stage === 'shape' && e.verdict === 'reject') : -1;
-    if (iReject >= 0 && iReject > lastIdx(input.ledger, e => isVersionScore(e) && e.version === cand))
-      return { action: 'write-base', version: next, pass: nextPass, from: cand, why: `the user rejected the shape of ${cand}${sh.latest?.note ? `: "${sh.latest.note}"` : ''} — redraw the silhouette and form before any decoration` };
-    const old = [...input.ledger].reverse().find(e => e.type === 'stage' && e.stage === 'shape' && e.verdict === 'approve');
+    const st = sil!, sv = stageState(input.ledger, st), key = keyOf(cand);
+    if (same(sv.approvedKey, key)) return undefined;
+    const iReject = sv.latest?.verdict === 'reject' ? lastIdx(input.ledger, e => e.type === 'stage' && e.stage === st && e.verdict === 'reject') : -1;
+    // a reject after the candidate was scored (shape), or a reject of the blockout as it is now (size: it has no score)
+    if (iReject >= 0 && st === 'size' && blockout && cand === 'base.v1' && same(sv.latest!.key, key))
+      return { action: 'write-base', version: 'base.v1', pass: 'r1', from: 'base.v1', why: `the user rejected the size of the blockout${sv.latest?.note ? `: "${sv.latest.note}"` : ''} — change base.v1 itself (it has no score yet): size, proportion and pieces only` };
+    if (iReject >= 0 && iReject > lastIdx(input.ledger, e => isVersionScore(e) && e.version === cand) && (st === 'shape' || same(sv.latest!.key, key)))
+      return { action: 'write-base', version: next, pass: nextPass, from: cand, why: `the user rejected the ${st} of ${cand}${sv.latest?.note ? `: "${sv.latest.note}"` : ''} — redraw the ${st === 'size' ? 'blockout: size, proportion and pieces' : 'silhouette and form'} before any decoration` };
+    const old = [...input.ledger].reverse().find(e => e.type === 'stage' && e.stage === st && e.verdict === 'approve');
+    const sheet = st === 'size' ? `the size sheet (\`artgen review ${asset} --version ${cand} --stage size\`; \`artgen lineup\` shows every blockout waiting beside the anchors)` : `the shape sheet (\`artgen review ${asset} --version ${cand} --stage shape\`)`;
     return {
-      action: 'stage-gate', stage: 'shape', version: cand, pass: 'g', ...(key && { key }),
-      why: `waiting for the user: shape gate on ${cand}: build the shape sheet (\`artgen review ${asset} --version ${cand} --stage shape\`), show it to the user, wait for \`artgen stage approve ${asset} shape\` or \`artgen stage reject ${asset} shape --note …\`${old && key !== undefined && old.key !== key ? `; the silhouette changed since the approved one (${String(old.version ?? 'earlier version')})` : ''}`,
+      action: 'stage-gate', stage: st, version: cand, pass: 'g', ...(key && { key }),
+      why: `waiting for the user: ${st} gate on ${cand}: build ${sheet}, show it to the user, wait for \`artgen stage approve ${asset} ${st}\` or \`artgen stage reject ${asset} ${st} --note …\`${old && key !== undefined && !same(String(old.key), key) ? `; the ${st === 'size' ? 'size' : 'silhouette'} changed since the approved one (${String(old.version ?? 'earlier version')})` : ''}`,
     };
   };
 
-  // any written but unscored version is reviewed first
-  const unscored = [...bases, ...finishes].find(v => !scores.has(v.name));
+  // the blockout goes to the size gate before anything else, unscored; once approved, v2 is drawn on it
+  // the maker says the blockout is done by building its size sheet (`review --stage size`); after a reject, again
+  if (blockout && bases.length === 1 && !finishes.length) {
+    const iSheet = lastIdx(input.ledger, e => e.type === 'review' && e.stage === 'size' && e.version === 'base.v1');
+    const iRej = lastIdx(input.ledger, e => e.type === 'stage' && e.stage === 'size' && e.verdict === 'reject');
+    if (iSheet < 0 || iSheet < iRej) {
+      const rej = iRej >= 0 ? input.ledger[iRej] : undefined;
+      return state({ action: 'write-base', version: 'base.v1', pass: 'r1', from: rej ? 'base.v1' : undefined, why: `${rej ? `the user rejected the size of the blockout${rej.note ? `: "${String(rej.note)}"` : ''}: change base.v1 itself (size, proportion and pieces only)` : BLOCKOUT_WHY}, then build its size sheet (\`artgen review ${asset} --version base.v1 --stage size\`): that sends it to the size gate` });
+    }
+    const g = shapeGate('base.v1', 'base.v2', 'r2'); if (g) return state(g);
+  }
+  // any written but unscored version is reviewed first (the blockout is never scored)
+  const unscored = [...bases, ...finishes].find(v => !scores.has(v.name) && !(blockout && v.name === 'base.v1'));
   if (unscored) return state({ action: 'review', version: unscored.name, pass: pid(unscored.name), why: input.blindOnly
     ? 'render it, build the blind sheet (`review --blind`) and have a fresh reviewer score it from that sheet alone (`score --blind --reviewer <name>`): blind-only scoring, so that is its only score'
     : 'render it, build the review sheet (v(n−1) beside v(n)), score it' });
   for (let i = 1; i <= N; i++) {
     if (bases.some(b => b.n === i)) continue;
     const from = bestOf(i - 1);
-    if (from && gates.includes('shape') && i >= 2) { const g = shapeGate(from.version, `base.v${i}`, `r${i}`); if (g) return state(g); }
+    if (!from && blockout && i === 2) {
+      const g = shapeGate('base.v1', 'base.v2', 'r2');
+      if (g) return state(g);
+      return state({ action: 'write-base', version: 'base.v2', pass: 'r2', from: 'base.v1', why: 'draw the asset on the approved blockout (base.v1): keep its size, proportions and pieces (the size gate allows ±10 % height, ±25 % width, 1 px on bones and the ground row); form, materials, gear, then the outline' });
+    }
+    if (from && sil && i >= 2) { const g = shapeGate(from.version, `base.v${i}`, `r${i}`); if (g) return state(g); }
     return state({
       action: 'write-base', version: `base.v${i}`, pass: `r${i}`, from: from?.version,
-      why: (from ? `revise from the best-scoring version so far, ${from.version} (${from.score}) — R12` : 'first build: T2+ base + procedural pass from the brief and direction') + roster(from?.version),
+      why: (from ? `revise from the best-scoring version so far, ${from.version} (${from.score}) — R12` : sil === 'size' && i === 1 ? `${BLOCKOUT_WHY}, then build its size sheet (\`artgen review ${asset} --version base.v1 --stage size\`)` : 'first build: T2+ base + procedural pass from the brief and direction') + roster(from?.version),
     });
   }
   const best = bestOf(Infinity)!;
@@ -259,7 +288,7 @@ export function planPasses(input: PlanInput): PassState {
   const iteration = lastUserBase ? bases.filter(b => b.n >= lastUserBase.n) : [], kept = iteration.filter(b => !shapeRejected(b.name));
   const head = kept[kept.length - 1] ?? lastUserBase;
   const target = head ? { version: head.name, score: scores.get(head.name)!.score } : best;
-  if (gates.includes('shape')) { const g = shapeGate(target.version, nextBase, pid(nextBase)); if (g) return state(g); }
+  if (sil) { const g = shapeGate(target.version, nextBase, pid(nextBase)); if (g) return state(g); }
   const mode = !finishPass ? 'never' : input.finish ?? 'always', bar = input.approveMin ?? input.blind?.minScore ?? 6.5;
   // a finish whose base is unknown counts as finishing the target (older callers pass no bindings)
   const finishedTarget = finishes.some(f => (input.finishBase?.[f.name] ?? target.version) === target.version);
@@ -280,6 +309,7 @@ export function planPasses(input: PlanInput): PassState {
   }
   else if (lastUser) cands = finishes.filter(f => f.n >= parseVersion(lastUser)!.n && input.finishBase?.[f.name] === input.finishBase?.[lastUser]).map(f => f.name);
   else cands = [...bases, ...finishes].map(v => v.name);
+  cands = cands.filter(v => scores.has(v)); // the size gate's blockout is never scored, so never the final
   if (cands.some(v => !shapeRejected(v))) cands = cands.filter(v => !shapeRejected(v));
   const passing = cands.filter(v => scores.get(v)!.gate !== false), pool = passing.length ? passing : cands;
   // ties: a finish over a base, a later version over an earlier one
@@ -302,7 +332,7 @@ export function planPasses(input: PlanInput): PassState {
       return state({ action: 'write-base', version: nextBase, pass: pid(nextBase), from: best.version, why: `${blindOpen.join('; ')}: one extra autonomous revision from ${best.version} that fixes what the blind reviewer named (budget)` });
   }
   const fin = scores.get(final)!, issues = [...(fin.gate === false ? fin.failing ?? ['gate failed'] : []), ...blindOpen];
-  const top = rank(own)([...bases, ...finishes].map(v => v.name))!;
+  const top = rank(own)([...bases, ...finishes].map(v => v.name).filter(v => scores.has(v)))!;
   return state({
     action: 'ready', final, best: best.version, issues, ...(top !== final && own(top) > own(final) && { top: { version: top, score: own(top) } }),
     why: issues.length ? 'pipeline complete with open issues: mark it final and list them for the user' : 'pipeline complete: show the finished asset to the user (approve or give feedback)',

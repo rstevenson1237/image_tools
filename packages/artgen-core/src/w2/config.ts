@@ -90,8 +90,9 @@ export const DEFAULT_CONFIG: ProjectConfig = {
 export const INIT_CONFIG: ProjectConfig = {
   ...DEFAULT_CONFIG,
   budget: { ...DEFAULT_CONFIG.budget, perKind: { texture: { revisionPasses: 2 }, prop: { revisionPasses: 4 } } },
-  // new projects gate the shape of figures: v1 is a silhouette draft the user approves before decoration (STAGES.md §3)
-  review: { ...DEFAULT_CONFIG.review, gates: { character: ['shape'], creature: ['shape'] } },
+  // new projects gate the size of figures: v1 is a primitive blockout (boxes on the rig, no outline) the user approves
+  // from a lineup before drawing; decoration, gear and outline never reopen it (STAGES.md §14)
+  review: { ...DEFAULT_CONFIG.review, gates: { character: ['size'], creature: ['size'] } },
 };
 
 /** A parsed `artgen.config.json` merged over the defaults (sections shallow-merged, so older configs keep working). */

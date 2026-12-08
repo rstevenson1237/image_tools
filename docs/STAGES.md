@@ -851,3 +851,35 @@ A review of the whole change found and fixed:
 Left as found: the rebuilt templates are 3 % more code in total than the ones they replace (§13 R6b), so R6b's expected
 saving is in what a revision changes (bone angles and proportions instead of geometry), not yet in tokens per template.
 
+
+## 14. The size gate: a blockout before drawing (December 2026, Phase 1)
+
+The shape gate (§5.4) keys the exact silhouette, so a helmet, a cape or the outline drawn later moves its key and asks
+the user again; in the megadungeon production that loop deadlocked assets (#68). The size gate asks the one question
+the user can answer from a cheap picture: is it the right size, proportion and number of pieces?
+
+- **Stage `size`** sits after `shape` in `STAGES` and is gateable (`gates: { character: ['size'] }`, or
+  `brief add --gates size`). `artgen init` now gates characters and creatures on `size` instead of `shape`; existing
+  configs keep what they have.
+- **The blockout.** Under a size gate `base.v1` is a blockout: flat primitive shapes (boxes, ellipses, capsules) on the
+  rig at the brief's size, one colour per piece, no outline, shading or detail. It is **never reviewed or scored**:
+  `pass next` goes straight to `stage-gate size`. A reject (`stage reject <id> size --note …`) changes `base.v1` itself;
+  an approve opens `base.v2`, drawn on the blockout, which is reviewed and scored as any base. A project whose
+  `base.v1` was scored before the gate was added gets the gate after v1, as with `shape`.
+- **The key is readable, and matched with a tolerance**, not a digest: `s1;se:24x14@31p1;ne:…;rig=plan:bone=n,…` is,
+  per drawn standing facing, the shape mask's height × width, its ground row and its big pieces (connected parts of at
+  least a tenth of the largest), then the rig plan and bone lengths when the asset uses a rig. `sizeMatches(approved,
+  key)` passes when the facings and pieces are the same, the ground row is within 1 px, the height within max(2 px,
+  10 %), the width within max(3 px, 25 %), and every bone within 1 px. Decoration, gear and the outline stay inside the
+  tolerance, so they never reopen the gate; growing a head taller or adding a floating piece does.
+- **`shape-connected`** (a new shape check): fails when a cell that is not mirrored has more big pieces than the brief's
+  `pieces` (default 1). A shield or wings drawn apart from the body set `pieces: 2`. Skipped for fill kinds and
+  effects.
+- **Sheets.** `review <id> --stage size` writes the shape sheet titled with the measured size (`size-<version>.png`).
+  `artgen lineup [ids] [--anchors n]` writes `art/sheets/lineup.png`: every asset waiting at the size gate beside up to
+  four finished assets, on one ground line at 1× and enlarged, with drawn heights against the briefs' heights (the
+  roster's measure). It is a view, not a review: no ledger entry. `pr prepare` copies size sheets as it does shape
+  sheets, and a PR comment `approve <id> size` or `<id>: size: <what to change>` answers the gate.
+
+Tests: `qa/stages.test.ts` (the key, `sizeMatches`, `shape-connected`), `pipeline.test.ts` (blockout, reject, approve,
+tolerance, scored-v1 projects) and `artgen-cli/src/stages.test.ts` (the CLI flow with `lineup`).

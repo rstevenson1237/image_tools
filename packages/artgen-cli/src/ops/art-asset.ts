@@ -70,19 +70,19 @@ export const review = defineOp({
     asset: assetParam('the asset: a brief id or an asset directory'), version: versionParam('the version to review; default the latest'),
     blind: p.bool('the version alone, for a fresh reviewer\'s blind re-score'), detail: p.str('low (first facing at 3×, previous version only) or full (every facing, the best so far)', { schema: { type: 'string', enum: ['low', 'full'] } }),
     scene: p.bool('add the sprite on a floor and beside a wall (contrast check)'),
-    stage: p.str('shape: a small sheet of the silhouettes and the shape checks, for the shape gate, instead of the full review sheet', { schema: { type: 'string', enum: ['shape'] } }),
+    stage: p.str('shape: a small sheet of the silhouettes and the shape checks, for the shape gate, instead of the full review sheet; size: the same sheet titled with what the size gate approves', { schema: { type: 'string', enum: ['shape', 'size'] } }),
     direction: directionParam(), ledger: ledgerParam(),
   },
   async run(i: Inp, ctx): Promise<any> {
     const detail = i.detail;
-    if (i.stage !== undefined && i.stage !== 'shape') throw new Error('review --stage shape: the silhouettes and the shape checks (the only stage with a sheet)');
-    if (i.stage === 'shape') return shapeReview(assetOf(ctx, i), versionOf(ctx, assetOf(ctx, i), i));
+    if (i.stage !== undefined && i.stage !== 'shape' && i.stage !== 'size') throw new Error('review --stage shape|size: the silhouettes and the shape checks (the only stages with a sheet)');
+    if (i.stage === 'shape' || i.stage === 'size') return shapeReview(assetOf(ctx, i), versionOf(ctx, assetOf(ctx, i), i), i.stage);
     if (ctx.surface === 'cli' && detail !== undefined && detail !== 'low' && detail !== 'full') throw new Error('review --detail low (first facing at 3×, previous version only) | full (every facing, the best so far)');
     const a = assetOf(ctx, i), version = versionOf(ctx, a, i);
     return reviewVersion(a, version, { blind: i.blind === true, ...((detail === 'low' || detail === 'full') && { detail }), scene: i.scene === true });
   },
   cli: {
-    usage: '       artgen review <assetDir> [--version v] [--blind] [--detail low|full] [--scene] [--stage shape]',
+    usage: '       artgen review <assetDir> [--version v] [--blind] [--detail low|full] [--scene] [--stage shape|size]',
     text: r => `${r.stage ? 'shape sheet' : 'review sheet'} ${r.path} (~${r.tokens} image tokens); gate ${r.render.report.pass ? 'pass' : 'FAIL'}${(r.warnings ?? []).map((w: string) => `\n  warning: ${w}`).join('')}${(r.checks ?? []).map((c: { id: string; status: string; detail: string }) => `\n  ${c.id} ${c.status}: ${c.detail}`).join('')}`,
     json: r => ({ sheet: r.path, tokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...(r.warnings && { warnings: r.warnings }), ...(r.stage && { stage: r.stage, stageChecks: r.checks }) }),
   },
