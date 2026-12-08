@@ -257,6 +257,19 @@ export class Mask {
     return out;
   }
 
+  /** Shrink by `r` samples (Euclidean): keep the samples farther than `r` from the outside. */
+  erode(r: number): Mask {
+    const out = new Mask(this.w, this.h, this.s), d = this.insideDistance();
+    for (let i = 0; i < d.length; i++) if (d[i] > r) out.d[i] = 1;
+    return out;
+  }
+
+  /** Morphological closing by `r` samples: fills creases and gaps narrower than about 2r, keeps the outline elsewhere. */
+  close(r: number): Mask {
+    if (r <= 0) return this.clone();
+    return this.dilate(r).erode(r).or(this);
+  }
+
   /** Move by (dx, dy) samples. */
   shift(dx: number, dy: number): Mask {
     const out = new Mask(this.w, this.h, this.s);

@@ -2,6 +2,7 @@
  * Asset module contract (SPEC §6.2) and the render loop over states × facings × frames.
  * Every render gets the direction through `ctx.dir`; `ctx.lib` hands out engine pieces pre-bound to it.
  */
+import { attach, cloth, head as formHead, HEAD_PRESETS, loft, membrane, neck, type AttachmentKind, type AttachOptions } from 'artgen-scene/t2/form.ts';
 import { composeLayers, layerPlan, type LayerName, type LayeredModule } from './layers.ts';
 import { dirContext, kindPalette, pxPerMetre, resolveSize, type DirContext, type Direction, type Size, type View } from 'artgen-scene/direction.ts';
 import * as blitLib from 'artgen-primitives/lib/blit.ts';
@@ -214,6 +215,17 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
       sky: (o: SkyOptions) => sky(dir, { seed, ...o }),
       noise: { value: pValue, gradient: pGradient, worley: pWorley },
     },
+    /**
+     * Form primitives (Phase 3, docs/FORM.md): specs for `scene.add` — `loft` (a body through width sections), `neck`
+     * (blended into the chest), `membrane` (a scalloped wing web between bone tips), `cloth` (hangs from two points;
+     * flare, sway), `head(preset)` (round, long, beast). `smooth` is also a scene spec type: `{ type: 'smooth', r, shapes }`.
+     */
+    form: { loft, neck, membrane, cloth, head: formHead, presets: HEAD_PRESETS },
+    /**
+     * Attachments (Phase 3): `attach(kind, rig.anchors(pose).hand, { size, angle, sx, behind })` — blade, staff, shield,
+     * pouch, quiver, plume, hat, head — on a rig anchor, so it follows facings and animation; it may extend the outline.
+     */
+    attach: (kind: AttachmentKind, at: [number, number], o?: AttachOptions) => attach(kind, at, o),
     /** Animation (P6c): keyframe tracks over t, the pose rig with 2-bone IK, spring chains, swept paths for trails. */
     anim: { ease, track, blend, pingpong, rig, solveTwoBone, spring, sweep },
     /**

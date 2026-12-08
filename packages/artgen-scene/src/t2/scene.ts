@@ -25,7 +25,7 @@ export type Shade = 'flat' | 'bevel' | 'sphere' | 'cyl' | 'normal' | 'linear';
 
 export interface Spec extends TransformSpec {
   type: 'rect' | 'ellipse' | 'circle' | 'poly' | 'path' | 'line' | 'capsule' | 'tube' | 'ring' | 'arc' | 'star'
-    | 'union' | 'subtract' | 'intersect' | 'group';
+    | 'union' | 'subtract' | 'intersect' | 'smooth' | 'group';
   // geometry (by type)
   x?: number; y?: number; w?: number; h?: number; r?: number;
   cx?: number; cy?: number; rx?: number; ry?: number;
@@ -40,7 +40,7 @@ export interface Spec extends TransformSpec {
   a0?: number; a1?: number;
   /** star: inner radius, point count, rotation. */
   r2?: number; n?: number; rot?: number;
-  /** boolean operands (first is the base for subtract). */
+  /** boolean operands (first is the base for subtract); `smooth` blends them with radius `r` px. */
   shapes?: Spec[];
   // group
   children?: Spec[];
@@ -124,7 +124,7 @@ interface Item extends RasterItem {
 }
 
 const N4: Pt[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const GEOM_TYPES = new Set(['rect', 'ellipse', 'circle', 'poly', 'path', 'line', 'capsule', 'tube', 'ring', 'arc', 'star', 'union', 'subtract', 'intersect']);
+const GEOM_TYPES = new Set(['rect', 'ellipse', 'circle', 'poly', 'path', 'line', 'capsule', 'tube', 'ring', 'arc', 'star', 'union', 'subtract', 'intersect', 'smooth']);
 
 export class Scene2D {
   readonly w: number;
@@ -252,6 +252,15 @@ export class Scene2D {
           fillPolygons(m, [poly(capsulePts(pts[i - 1], pts[i], ra, rb, tol))]);
         }
         return m;
+      }
+      case 'smooth': {
+        // smooth union (Phase 3): the shapes' union with the creases between them filled to radius `r` px, so a neck
+        // meets the shoulders and a limb its torso without a notch
+        const parts = (s.shapes ?? []).map(c => this.shapeMask(c, mul(M, specMatrix(c)), S));
+        if (!parts.length) return m;
+        const u = parts[0].clone();
+        for (const p of parts.slice(1)) u.or(p);
+        return u.close((s.r ?? 1) * S);
       }
       case 'union': case 'subtract': case 'intersect': {
         const parts = (s.shapes ?? []).map(c => this.shapeMask(c, mul(M, specMatrix(c)), S));

@@ -13,6 +13,7 @@ export { rasterVoxels, VoxelGrid, VoxelCaster, smoothNormal, bandFor, type Voxel
 export * from './voxel/vox.ts';
 export { greedyMesh, voxelGlb, glbBytes, readGlbJson, type Quad } from './voxel/gltf.ts';
 export { Scene2D, type Spec, type Scene2DOptions, type Shade } from './t2/scene.ts';
+export { loft, neck, membrane, cloth, head as formHead, attach, ATTACHMENTS, HEAD_PRESETS, type AttachmentKind, type AttachOptions, type HeadPreset } from './t2/form.ts';
 export { Scene3D, type Spec3, type Render3DOptions } from './t2/scene3d.ts';
 export { Proc, LAYERS, valueNoise } from './t2/proc.ts';
 export { resolveParams, paramSchema, paramDefault, type ParamSpec } from './t2/params.ts';
