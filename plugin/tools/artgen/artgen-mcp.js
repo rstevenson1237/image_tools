@@ -1517,7 +1517,7 @@ var init_esm = __esm({
         var opt2 = deo[lvl - 1];
         var n = opt2 >> 13, c = opt2 & 8191;
         var msk_1 = (1 << plvl) - 1;
-        var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+        var prev = st.p || new u16(32768), head2 = st.h || new u16(msk_1 + 1);
         var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
         var hsh = function(i2) {
           return (dat[i2] ^ dat[i2 + 1] << bs1_1 ^ dat[i2 + 2] << bs2_1) & msk_1;
@@ -1527,9 +1527,9 @@ var init_esm = __esm({
         var lc_1 = 0, eb = 0, i = st.i || 0, li = 0, wi = st.w || 0, bs = 0;
         for (; i + 2 < s2; ++i) {
           var hv = hsh(i);
-          var imod = i & 32767, pimod = head[hv];
+          var imod = i & 32767, pimod = head2[hv];
           prev[imod] = pimod;
-          head[hv] = imod;
+          head2[hv] = imod;
           if (wi <= i) {
             var rem = s2 - i;
             if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
@@ -1591,7 +1591,7 @@ var init_esm = __esm({
         if (!lst) {
           st.r = pos & 7 | w[pos / 8 | 0] << 3;
           pos -= 7;
-          st.h = head, st.p = prev, st.i = i, st.w = wi;
+          st.h = head2, st.p = prev, st.i = i, st.w = wi;
         }
       } else {
         for (var i = st.w || 0; i < s2 + lst; i += 65535) {
@@ -2998,10 +2998,10 @@ var init_resvg_wasm = __esm({
           const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
           wasm.renderedimage_asPng(retptr, this.__wbg_ptr);
           var r0 = getInt32Memory0()[retptr / 4 + 0];
-          var r14 = getInt32Memory0()[retptr / 4 + 1];
+          var r15 = getInt32Memory0()[retptr / 4 + 1];
           var r26 = getInt32Memory0()[retptr / 4 + 2];
           if (r26) {
-            throw takeObject(r14);
+            throw takeObject(r15);
           }
           return takeObject(r0);
         } finally {
@@ -3043,10 +3043,10 @@ var init_resvg_wasm = __esm({
           var len0 = WASM_VECTOR_LEN;
           wasm.resvg_new(retptr, addHeapObject(svg4), ptr0, len0, isLikeNone(custom_font_buffers) ? 0 : addHeapObject(custom_font_buffers));
           var r0 = getInt32Memory0()[retptr / 4 + 0];
-          var r14 = getInt32Memory0()[retptr / 4 + 1];
+          var r15 = getInt32Memory0()[retptr / 4 + 1];
           var r26 = getInt32Memory0()[retptr / 4 + 2];
           if (r26) {
-            throw takeObject(r14);
+            throw takeObject(r15);
           }
           this.__wbg_ptr = r0 >>> 0;
           return this;
@@ -3079,10 +3079,10 @@ var init_resvg_wasm = __esm({
           const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
           wasm.resvg_render(retptr, this.__wbg_ptr);
           var r0 = getInt32Memory0()[retptr / 4 + 0];
-          var r14 = getInt32Memory0()[retptr / 4 + 1];
+          var r15 = getInt32Memory0()[retptr / 4 + 1];
           var r26 = getInt32Memory0()[retptr / 4 + 2];
           if (r26) {
-            throw takeObject(r14);
+            throw takeObject(r15);
           }
           return RenderedImage.__wrap(r0);
         } finally {
@@ -3100,10 +3100,10 @@ var init_resvg_wasm = __esm({
           const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
           wasm.resvg_toString(retptr, this.__wbg_ptr);
           var r0 = getInt32Memory0()[retptr / 4 + 0];
-          var r14 = getInt32Memory0()[retptr / 4 + 1];
+          var r15 = getInt32Memory0()[retptr / 4 + 1];
           deferred1_0 = r0;
-          deferred1_1 = r14;
-          return getStringFromWasm0(r0, r14);
+          deferred1_1 = r15;
+          return getStringFromWasm0(r0, r15);
         } finally {
           wasm.__wbindgen_add_to_stack_pointer(16);
           wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
@@ -3146,10 +3146,10 @@ var init_resvg_wasm = __esm({
           const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
           wasm.resvg_imagesToResolve(retptr, this.__wbg_ptr);
           var r0 = getInt32Memory0()[retptr / 4 + 0];
-          var r14 = getInt32Memory0()[retptr / 4 + 1];
+          var r15 = getInt32Memory0()[retptr / 4 + 1];
           var r26 = getInt32Memory0()[retptr / 4 + 2];
           if (r26) {
-            throw takeObject(r14);
+            throw takeObject(r15);
           }
           return takeObject(r0);
         } finally {
@@ -3167,8 +3167,8 @@ var init_resvg_wasm = __esm({
           const len0 = WASM_VECTOR_LEN;
           wasm.resvg_resolveImage(retptr, this.__wbg_ptr, ptr0, len0, addHeapObject(buffer));
           var r0 = getInt32Memory0()[retptr / 4 + 0];
-          var r14 = getInt32Memory0()[retptr / 4 + 1];
-          if (r14) {
+          var r15 = getInt32Memory0()[retptr / 4 + 1];
+          if (r15) {
             throw takeObject(r0);
           }
         } finally {
@@ -3675,12 +3675,12 @@ function rectPts(x, y, w, h, r = 0, tol = 0.25) {
     ...ellipsePts(x + r, y + r, r, r, tol, 180, 270)
   ];
 }
-function capsulePts(a, b, r0, r14 = r0, tol = 0.25) {
+function capsulePts(a, b, r0, r15 = r0, tol = 0.25) {
   const dx = b[0] - a[0], dy = b[1] - a[1], len3 = Math.hypot(dx, dy);
-  if (len3 < 1e-6) return ellipsePts(a[0], a[1], Math.max(r0, r14), Math.max(r0, r14), tol);
+  if (len3 < 1e-6) return ellipsePts(a[0], a[1], Math.max(r0, r15), Math.max(r0, r15), tol);
   const ang = Math.atan2(dy, dx) * 180 / Math.PI;
-  const off2 = Math.asin(Math.max(-1, Math.min(1, (r0 - r14) / len3))) * 180 / Math.PI;
-  return [...ellipsePts(b[0], b[1], r14, r14, tol, ang - 90 + off2, ang + 90 - off2), ...ellipsePts(a[0], a[1], r0, r0, tol, ang + 90 - off2, ang + 270 + off2)];
+  const off2 = Math.asin(Math.max(-1, Math.min(1, (r0 - r15) / len3))) * 180 / Math.PI;
+  return [...ellipsePts(b[0], b[1], r15, r15, tol, ang - 90 + off2, ang + 90 - off2), ...ellipsePts(a[0], a[1], r0, r0, tol, ang + 90 - off2, ang + 270 + off2)];
 }
 function starPts(cx, cy, r, r26, n, rotDeg = -90) {
   const out = [];
@@ -3853,6 +3853,17 @@ var init_geom = __esm({
           for (let y = 0; y < e.wh; y++) for (let x = 0; x < e.ww; x++) if (e.dist[y * e.ww + x] <= r26) out.d[(y + e.y0) * this.w + x + e.x0] = 1;
         }
         return out;
+      }
+      /** Shrink by `r` samples (Euclidean): keep the samples farther than `r` from the outside. */
+      erode(r) {
+        const out = new _Mask(this.w, this.h, this.s), d = this.insideDistance();
+        for (let i = 0; i < d.length; i++) if (d[i] > r) out.d[i] = 1;
+        return out;
+      }
+      /** Morphological closing by `r` samples: fills creases and gaps narrower than about 2r, keeps the outline elsewhere. */
+      close(r) {
+        if (r <= 0) return this.clone();
+        return this.dilate(r).erode(r).or(this);
       }
       /** Move by (dx, dy) samples. */
       shift(dx, dy) {
@@ -4554,8 +4565,8 @@ function material(name, dir, o) {
     const gx = (hb[y * w + mod2(x + 1, w)] - hb[y * w + mod2(x - 1, w)]) / 2, gy = (hb[mod2(y + 1, h) * w + x] - hb[mod2(y - 1, h) * w + x]) / 2;
     const lit = -(gx * lx + gy * ly) / ll;
     const tone = clamp01(s2.tone - lit * 1.6 * relief);
-    const L0 = bandIndices(ramp2.length, dir.shading.bands), [r0, r14] = o.range ?? [0, ramp2.length - 1];
-    const Lr = L0.filter((i2) => i2 >= r0 && i2 <= r14), L2 = Lr.length ? Lr : L0, f = tone * L2.length;
+    const L0 = bandIndices(ramp2.length, dir.shading.bands), [r0, r15] = o.range ?? [0, ramp2.length - 1];
+    const Lr = L0.filter((i2) => i2 >= r0 && i2 <= r15), L2 = Lr.length ? Lr : L0, f = tone * L2.length;
     let k = Math.min(L2.length - 1, Math.floor(f));
     if (dither && k < L2.length - 1 && f - k > BAYER4[y % 4][x % 4]) k++;
     grid5.set(x, y, ramp2[L2[k]]);
@@ -5275,8 +5286,8 @@ var init_autotile = __esm({
 function inv3(m) {
   const [a, b, c] = m, det = dot3(a, cross3(b, c));
   if (Math.abs(det) < 1e-12) throw new Error("voxel raster: degenerate camera");
-  const r0 = cross3(b, c), r14 = cross3(c, a), r26 = cross3(a, b);
-  return [[r0[0] / det, r14[0] / det, r26[0] / det], [r0[1] / det, r14[1] / det, r26[1] / det], [r0[2] / det, r14[2] / det, r26[2] / det]];
+  const r0 = cross3(b, c), r15 = cross3(c, a), r26 = cross3(a, b);
+  return [[r0[0] / det, r15[0] / det, r26[0] / det], [r0[1] / det, r15[1] / det, r26[1] / det], [r0[2] / det, r15[2] / det, r26[2] / det]];
 }
 function smoothNormal(g, v, r) {
   let x = 0, y = 0, z = 0;
@@ -5576,10 +5587,10 @@ function encodeVox(m) {
     rgba.set([r, g, b, 255], i * 4);
   }
   const body3 = concat([chunk2("SIZE", size2), chunk2("XYZI", xyzi), chunk2("RGBA", rgba)]);
-  const head = new Uint8Array(8);
-  head.set(ascii("VOX "), 0);
-  new DataView(head.buffer).setInt32(4, 150, true);
-  return concat([head, chunk2("MAIN", new Uint8Array(0), body3)]);
+  const head2 = new Uint8Array(8);
+  head2.set(ascii("VOX "), 0);
+  new DataView(head2.buffer).setInt32(4, 150, true);
+  return concat([head2, chunk2("MAIN", new Uint8Array(0), body3)]);
 }
 function decodeVox(bytes) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), id2 = (o2) => String.fromCharCode(...bytes.subarray(o2, o2 + 4));
@@ -5793,7 +5804,7 @@ var init_scene = __esm({
     init_geom();
     init_raster();
     N43 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    GEOM_TYPES = /* @__PURE__ */ new Set(["rect", "ellipse", "circle", "poly", "path", "line", "capsule", "tube", "ring", "arc", "star", "union", "subtract", "intersect"]);
+    GEOM_TYPES = /* @__PURE__ */ new Set(["rect", "ellipse", "circle", "poly", "path", "line", "capsule", "tube", "ring", "arc", "star", "union", "subtract", "intersect", "smooth"]);
     Scene2D = class {
       w;
       h;
@@ -5932,6 +5943,13 @@ var init_scene = __esm({
               fillPolygons(m, [poly(capsulePts(pts2[i - 1], pts2[i], ra, rb, tol))]);
             }
             return m;
+          }
+          case "smooth": {
+            const parts = (s2.shapes ?? []).map((c) => this.shapeMask(c, mul(M, specMatrix(c)), S4));
+            if (!parts.length) return m;
+            const u = parts[0].clone();
+            for (const p2 of parts.slice(1)) u.or(p2);
+            return u.close((s2.r ?? 1) * S4);
           }
           case "union":
           case "subtract":
@@ -6236,6 +6254,123 @@ var init_scene = __esm({
         return this.finalize(this.raster());
       }
     };
+  }
+});
+
+// ../artgen-scene/src/t2/form.ts
+function smoothRing(pts2, k = 4) {
+  const n = pts2.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = pts2[(i - 1 + n) % n], p1 = pts2[i], p2 = pts2[(i + 1) % n], p3 = pts2[(i + 2) % n];
+    for (let j = 0; j < k; j++) {
+      const t = j / k, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([r1(f(p0[0], p1[0], p2[0], p3[0])), r1(f(p0[1], p1[1], p2[1], p3[1]))]);
+    }
+  }
+  return out;
+}
+function loft(sections, o = {}) {
+  if (sections.length < 2) throw new Error("loft: needs two sections or more");
+  const c = (s2) => s2.cx ?? o.cx ?? 0;
+  const left = sections.map((s2) => [c(s2) - s2.w / 2, s2.y]), right = sections.map((s2) => [c(s2) + s2.w / 2, s2.y]).reverse();
+  return { type: "poly", name: o.name ?? "torso", pts: smoothRing([...left, ...right]), ...mo(o.mat), shade: o.shade ?? "normal" };
+}
+function neck(top, base, o) {
+  const w1 = o.w1 ?? o.w * 1.6;
+  return { type: "smooth", name: o.name ?? "neck", r: Math.max(1, o.w * 0.4), ...mo(o.mat), shade: "cyl", axis: "y", shapes: [
+    { type: "capsule", a: top, b: base, r: o.w / 2, r1: w1 / 2 },
+    { type: "ellipse", cx: base[0], cy: base[1], rx: w1 * 0.75, ry: Math.max(1, w1 * 0.3) }
+  ] };
+}
+function membrane(root, tips, o = {}) {
+  if (tips.length < 2) throw new Error("membrane: needs two bone tips or more");
+  const sag2 = Math.max(0, Math.min(0.6, o.sag ?? 0.3)), pts2 = [root, tips[0]];
+  for (let i = 1; i < tips.length; i++) {
+    const a = tips[i - 1], b = tips[i], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const toRoot = Math.hypot(root[0] - m[0], root[1] - m[1]) || 1, pull = Math.min(sag2 * d, toRoot * 0.8);
+    pts2.push([r1(m[0] + (root[0] - m[0]) / toRoot * pull), r1(m[1] + (root[1] - m[1]) / toRoot * pull)], b);
+  }
+  return { type: "poly", name: o.name ?? "membrane", pts: pts2, ...mo(o.mat), shade: "flat", band: 1 };
+}
+function cloth(a, b, length, o = {}) {
+  const w = Math.hypot(b[0] - a[0], b[1] - a[1]), fl2 = (o.flare ?? 0.25) * w / 2, sw = o.sway ?? 0, sag2 = o.sag ?? Math.max(1, length * 0.08);
+  const bl = [a[0] - fl2 + sw, a[1] + length], br = [b[0] + fl2 + sw, b[1] + length], mid = [(bl[0] + br[0]) / 2, (bl[1] + br[1]) / 2 + sag2];
+  const f = (p2) => `${r1(p2[0])} ${r1(p2[1])}`;
+  return { type: "path", name: o.name ?? "cloth", d: `M${f(a)} L${f(b)} Q${f([b[0] + fl2 * 0.3 + sw * 0.5, b[1] + length * 0.5])} ${f(br)} Q${f(mid)} ${f(bl)} Q${f([a[0] - fl2 * 0.3 + sw * 0.5, a[1] + length * 0.5])} ${f(a)} Z`, ...mo(o.mat), shade: "normal" };
+}
+function head(preset2, cx, top, h, o = {}) {
+  const w = o.w ?? h * 0.9, sx = o.sx ?? 0, name = o.name ?? "head";
+  if (preset2 === "round") return { type: "ellipse", name, cx, cy: top + h / 2, rx: w / 2, ry: h / 2, ...mo(o.mat), shade: "sphere" };
+  if (preset2 === "long") return { type: "poly", name, pts: smoothRing([[cx, top], [cx + w / 2, top + h * 0.35], [cx + w * 0.3, top + h * 0.85], [cx, top + h], [cx - w * 0.3, top + h * 0.85], [cx - w / 2, top + h * 0.35]]), ...mo(o.mat), shade: "sphere" };
+  if (preset2 === "beast") return { type: "smooth", name, r: Math.max(1, h * 0.15), ...mo(o.mat), shade: "sphere", shapes: [
+    { type: "ellipse", cx, cy: top + h * 0.42, rx: w * 0.45, ry: h * 0.42 },
+    { type: "capsule", a: [cx, top + h * 0.6], b: [cx + (sx || 1) * w * 0.55, top + h * 0.72], r: h * 0.22, r1: h * 0.16 }
+  ] };
+  throw new Error(`head: preset must be one of ${HEAD_PRESETS.join(", ")}`);
+}
+function attach(kind, at4, o = {}) {
+  if (!ATTACHMENTS.includes(kind)) throw new Error(`attach: kind must be one of ${ATTACHMENTS.join(", ")}`);
+  const u = (o.size ?? 30) / 30, a = (o.angle ?? 0) * Math.PI / 180, d = [Math.sin(a), -Math.cos(a)], n = [-d[1], d[0]], sx = o.sx ?? 1;
+  const mat = o.mat ?? DEFAULT_MAT[kind], trim = o.trim ?? (kind === "staff" ? "glow" : "accent");
+  const P2 = (k, m = 0) => [r1(at4[0] + d[0] * k + n[0] * m), r1(at4[1] + d[1] * k + n[1] * m)];
+  const px = (v) => Math.max(1, v * u);
+  let children;
+  switch (kind) {
+    case "blade": {
+      const L2 = 15 * u, hw = Math.max(0.6, 1.1 * u), g = px(1.4);
+      children = [
+        { type: "poly", pts: [P2(g, -hw), P2(L2 - 3 * u, -hw), P2(L2, 0), P2(L2 - 3 * u, hw), P2(g, hw)], mat, shade: "bevel" },
+        { type: "poly", pts: [P2(0, -2.5 * u), P2(g, -2.5 * u), P2(g, 2.5 * u), P2(0, 2.5 * u)], mat: trim, shade: "flat", band: 1 }
+      ];
+      break;
+    }
+    case "staff":
+      children = [
+        { type: "capsule", a: P2(-14 * u), b: P2(12 * u), r: Math.max(0.5, 0.75 * u), mat, shade: "cyl" },
+        { type: "circle", cx: P2(13 * u)[0], cy: P2(13 * u)[1], r: px(2), mat: trim, shade: "sphere" }
+      ];
+      break;
+    case "shield":
+      children = [
+        { type: "ellipse", cx: at4[0] + sx * u, cy: at4[1], rx: px(4.5), ry: px(5.5), mat, shade: "sphere" },
+        { type: "circle", cx: at4[0] + sx * u, cy: at4[1], r: Math.max(0.6, 1.2 * u), mat: trim, shade: "flat", band: 0 }
+      ];
+      break;
+    case "pouch":
+      children = [{ type: "rect", x: at4[0] - 1.5 * u, y: at4[1], w: px(3), h: px(3), mat, shade: "normal", round: u }];
+      break;
+    case "quiver":
+      children = [
+        { type: "capsule", a: P2(-6 * u), b: P2(6 * u), r: px(1.5), mat, shade: "cyl" },
+        { type: "poly", pts: [P2(6 * u, -1.5 * u), P2(9 * u, -0.5 * u), P2(9 * u, 0.5 * u), P2(6 * u, 1.5 * u)], mat: trim, shade: "flat", band: 1 }
+      ];
+      break;
+    case "plume":
+      children = [{ type: "tube", pts: [at4, [at4[0] + sx * 2 * u, at4[1] - 4 * u], [at4[0] + sx * 5 * u, at4[1] - 5 * u]], w: px(2.2), w1: Math.max(0.5, 0.6 * u), mat, shade: "flat", band: 1 }];
+      break;
+    case "hat":
+      children = [
+        { type: "ellipse", cx: at4[0], cy: at4[1], rx: px(6), ry: px(1.2), mat, shade: "flat", band: 2 },
+        { type: "rect", x: at4[0] - 3.5 * u, y: at4[1] - 5 * u, w: px(7), h: px(5), mat, shade: "normal", round: u },
+        { type: "rect", x: at4[0] - 3.5 * u, y: at4[1] - 1.8 * u, w: px(7), h: px(1), mat: trim, shade: "flat", band: 1 }
+      ];
+      break;
+    case "head":
+      children = [head("round", at4[0], at4[1] - 4 * u, 8 * u, { mat })];
+      break;
+  }
+  return { type: "group", name: o.name ?? kind, underlay: true, ...o.behind && { z: -5 }, children };
+}
+var r1, mo, HEAD_PRESETS, ATTACHMENTS, DEFAULT_MAT;
+var init_form = __esm({
+  "../artgen-scene/src/t2/form.ts"() {
+    "use strict";
+    r1 = (v) => Math.round(v * 100) / 100;
+    mo = (mat) => mat === void 0 ? {} : { mat };
+    HEAD_PRESETS = ["round", "long", "beast"];
+    ATTACHMENTS = ["blade", "staff", "shield", "pouch", "quiver", "plume", "hat", "head"];
+    DEFAULT_MAT = { blade: "metal", staff: "wood", shield: "metal", pouch: "leather", quiver: "leather", plume: "accent", hat: "cloth", head: "skin" };
   }
 });
 
@@ -7266,10 +7401,10 @@ var init_rigs = __esm({
     SPECS = {
       biped({ H, len: len3, prop: prop2, given, round: round6 }) {
         const g = (n) => len3(n), legUp = g("leg_up"), legLo = g("leg_lo"), leg = legUp + legLo;
-        const hip = g("hip"), neck = g("neck"), head = g("head");
+        const hip = g("hip"), neck2 = g("neck"), head2 = g("head");
         const spine = given("spine") ? len3("spine") : H * (1 - prop2("hip") - prop2("neck") - prop2("head") - prop2("leg_up") - prop2("leg_lo"));
         const legSep = H * prop2("legSep"), armSep = H * prop2("armSep"), shoulder = prop2("shoulder");
-        const bones = { hip: { len: hip, angle: 180 }, spine: { parent: "hip", len: Math.max(0.1, spine), angle: 0 }, neck: { parent: "spine", len: neck, angle: 0 }, head: { parent: "neck", len: head, angle: 0 } };
+        const bones = { hip: { len: hip, angle: 180 }, spine: { parent: "hip", len: Math.max(0.1, spine), angle: 0 }, neck: { parent: "spine", len: neck2, angle: 0 }, head: { parent: "neck", len: head2, angle: 0 } };
         const z = {};
         for (const [s2, k] of [["L", -1], ["R", 1]]) {
           bones[`arm${s2}_up`] = { parent: "spine", at: shoulder, len: len3(`arm${s2}_up`), angle: 180 };
@@ -10523,6 +10658,7 @@ var init_src2 = __esm({
     init_vox();
     init_gltf();
     init_scene();
+    init_form();
     init_scene3d();
     init_proc();
     init_params();
@@ -10796,16 +10932,16 @@ function analytics(ledger, metas) {
   });
   const perAsset = ids.map((id2) => {
     const rs = recs.filter((r) => r.asset === id2), bases = rs.filter((r) => r.version.startsWith("base")), fins = rs.filter((r) => r.stage === "finish");
-    const r14 = rs.find((r) => r.pass === "r1")?.score, best = bases.length ? Math.max(...bases.filter((b) => b.stage !== "user").map((b) => b.score)) : void 0;
+    const r15 = rs.find((r) => r.pass === "r1")?.score, best = bases.length ? Math.max(...bases.filter((b) => b.stage !== "user").map((b) => b.score)) : void 0;
     const fin = fins[fins.length - 1], finBase = fin && rs.find((r) => r.version === ledger.find((e) => e.type === "score" && e.asset === id2 && e.version === fin.version)?.base);
     const out = sum(rs.map((r) => r.outTokens + r.inTokens)), img = sum(rs.map((r) => r.imageTokens)), agent = agentOf(id2, rs);
     return {
       id: id2,
       kind: meta7.get(id2)?.kind ?? "?",
-      r1: r14,
+      r1: r15,
       best: Number.isFinite(best) ? best : void 0,
       final: fin?.score ?? best,
-      fromRevisions: r14 !== void 0 && best !== void 0 && Number.isFinite(best) ? round(best - r14) : void 0,
+      fromRevisions: r15 !== void 0 && best !== void 0 && Number.isFinite(best) ? round(best - r15) : void 0,
       fromFinish: fin && finBase ? round(fin.score - finBase.score) : void 0,
       passes: rs.length,
       outTokens: out,
@@ -11164,7 +11300,7 @@ function fitGrid(g, maxW, maxH) {
 function blocks(s2, width, maxH, o) {
   const cols = Math.floor((width - PAD * 2) / CH), all = [];
   const text3 = (t, color, indent = 0) => ({ h: LINE, draw: (g, x, y) => drawText(g, x + indent * CH, y, t, color, TXT) });
-  const head = (t) => ({ h: LINE + 4, draw: (g, x, y) => drawText(g, x, y + 4, t, DIM, TXT) });
+  const head2 = (t) => ({ h: LINE + 4, draw: (g, x, y) => drawText(g, x, y + 4, t, DIM, TXT) });
   if (o.title) for (const l of wrap(s2.title, cols)) all.push(text3(l, TITLE));
   if (o.title) all.push(text3(plain(s2.subject), DIM));
   const lw = Math.min(14, Math.max(0, ...s2.rows.map((r) => r.label.length)) + 1);
@@ -11173,7 +11309,7 @@ function blocks(s2, width, maxH, o) {
     drawText(g, x + lw * CH, y, l, FG, TXT);
   } }));
   if (s2.must?.length) {
-    all.push(head("MUST HOLD"));
+    all.push(head2("MUST HOLD"));
     for (const m of s2.must) wrap(m.text, cols - 4).forEach((l, i) => all.push({ h: LINE, draw: (g, x, y) => {
       if (!i) drawText(g, x, y, m.met === void 0 ? " - " : m.met ? "[X]" : "[ ]", m.met === false ? BAD : m.met ? OK : DIM, TXT);
       drawText(g, x + 4 * CH, y, l, m.met === false ? BAD : FG, TXT);
@@ -11181,14 +11317,14 @@ function blocks(s2, width, maxH, o) {
   }
   if (s2.swatches?.length) {
     const per = Math.max(1, Math.floor((width - PAD * 2) / 24)), n = Math.ceil(s2.swatches.length / per);
-    all.push(head("PALETTE"), { h: n * 24, draw: (g, x, y) => s2.swatches.forEach((c, i) => g.fill(x + i % per * 24, y + Math.floor(i / per) * 24, 22, 22, c)) });
+    all.push(head2("PALETTE"), { h: n * 24, draw: (g, x, y) => s2.swatches.forEach((c, i) => g.fill(x + i % per * 24, y + Math.floor(i / per) * 24, 22, 22, c)) });
   }
   if (s2.refs?.length) {
-    all.push(head("REFERENCES"));
+    all.push(head2("REFERENCES"));
     for (const r of s2.refs) for (const l of wrap(r, cols)) all.push(text3(l, FG));
   }
   if (o.refs?.length) {
-    if (!s2.refs?.length) all.push(head("REFERENCES"));
+    if (!s2.refs?.length) all.push(head2("REFERENCES"));
     const thumbs = o.refs.map((r) => ({ label: r.label, grid: fitGrid(r.grid, THUMB, THUMB) })), per = Math.max(1, Math.floor((width - PAD * 2 + 8) / (THUMB + 8)));
     for (let i = 0; i < thumbs.length; i += per) {
       const row = thumbs.slice(i, i + per);
@@ -11201,7 +11337,7 @@ function blocks(s2, width, maxH, o) {
     }
   }
   if (s2.notes?.trim()) {
-    all.push(head("NOTES"));
+    all.push(head2("NOTES"));
     const ls = wrap(s2.notes.trim(), cols);
     for (const l of ls.slice(0, 8)) all.push(text3(l, FG));
     if (ls.length > 8) all.push(text3("...", DIM));
@@ -11282,9 +11418,9 @@ function parseSubjectBrief(text3) {
   return out;
 }
 function formatSubjectBrief(b) {
-  const head = [...b.title ? [`title: ${b.title}`] : [], ...b.refs?.length ? [`refs: ${b.refs.join(", ")}`] : []];
-  return `${head.length ? `---
-${head.join("\n")}
+  const head2 = [...b.title ? [`title: ${b.title}`] : [], ...b.refs?.length ? [`refs: ${b.refs.join(", ")}`] : []];
+  return `${head2.length ? `---
+${head2.join("\n")}
 ---
 ` : ""}${b.body.trim()}
 `;
@@ -11305,11 +11441,11 @@ function briefNotes(body3, n = 6, width = 60) {
   return kept.length > n ? `${kept.slice(0, n).join("\n").trimEnd()} ...` : kept.join("\n").trim();
 }
 function subjectDataSheet(base, o) {
-  const head = [...o.version ? [{ label: "Version", value: o.version }] : [], { label: "Theme", value: `${o.theme}${o.directionVersion !== void 0 ? ` (map direction v${o.directionVersion})` : ""}` }];
+  const head2 = [...o.version ? [{ label: "Version", value: o.version }] : [], { label: "Theme", value: `${o.theme}${o.directionVersion !== void 0 ? ` (map direction v${o.directionVersion})` : ""}` }];
   return {
     ...base,
     title: o.brief?.title ? `${base.title} - ${o.brief.title}` : base.title,
-    rows: [...head, ...base.rows],
+    rows: [...head2, ...base.rows],
     ...o.brief?.refs.length && { refs: o.brief.refs },
     ...o.brief?.body && { notes: briefNotes(o.brief.body) }
   };
@@ -14703,13 +14839,13 @@ function wallFacts(spec, l) {
     index: w.index,
     id: w.id ?? null,
     thickness: w.thickness,
-    corners: Array.from({ length: w.ring.length / 2 }, (_, i) => [r1(w.ring[2 * i]), r1(w.ring[2 * i + 1])]),
-    towers: w.towers.map((t) => ({ at: [r1(t.x), r1(t.y)], shape: t.shape, size: t.size, source: t.source, vertex: t.vertex ?? null })),
-    gates: w.gates.map((g) => ({ kind: g.kind, at: [r1(g.x), r1(g.y)], angle: Math.round(g.angle), width: g.width, room: g.room ?? null, towers: g.towers.length })),
+    corners: Array.from({ length: w.ring.length / 2 }, (_, i) => [r12(w.ring[2 * i]), r12(w.ring[2 * i + 1])]),
+    towers: w.towers.map((t) => ({ at: [r12(t.x), r12(t.y)], shape: t.shape, size: t.size, source: t.source, vertex: t.vertex ?? null })),
+    gates: w.gates.map((g) => ({ kind: g.kind, at: [r12(g.x), r12(g.y)], angle: Math.round(g.angle), width: g.width, room: g.room ?? null, towers: g.towers.length })),
     enclosed: w.enclosed
   }));
 }
-var WALL_DEFAULTS, area22, onRing, r1;
+var WALL_DEFAULTS, area22, onRing, r12;
 var init_walls = __esm({
   "../artgen-mapgen/src/dungeon/walls.ts"() {
     "use strict";
@@ -14721,7 +14857,7 @@ var init_walls = __esm({
       const s2 = snapToRing(ring3, [x, y]);
       return Math.hypot(s2.x - x, s2.y - y) < 1e-6;
     };
-    r1 = (v) => roundTo(v, 0.1);
+    r12 = (v) => roundTo(v, 0.1);
   }
 });
 
@@ -16274,9 +16410,9 @@ function curvedArrow(sweep2) {
   const [x0, y0] = at4(th0), [x1, y1] = at4(th1);
   const dx = sign * Math.cos(th1), dy = sign * Math.sin(th1), nx = -dy, ny = dx, back = 4.2, wing = 3.4;
   const f = (v) => v.toFixed(2);
-  const head = `M${f(x1 - dx * back + nx * wing)} ${f(y1 - dy * back + ny * wing)}L${f(x1)} ${f(y1)}L${f(x1 - dx * back - nx * wing)} ${f(y1 - dy * back - ny * wing)}`;
+  const head2 = `M${f(x1 - dx * back + nx * wing)} ${f(y1 - dy * back + ny * wing)}L${f(x1)} ${f(y1)}L${f(x1 - dx * back - nx * wing)} ${f(y1 - dy * back - ny * wing)}`;
   const arc = `M${f(x0)} ${f(y0)}A${R3} ${R3} 0 ${Math.abs(sweep2) > 180 ? 1 : 0} ${sign > 0 ? 1 : 0} ${f(x1)} ${f(y1)}`;
-  return `<g transform="translate(0 ${f(-(R3 - R3 * Math.cos(half)) / 2)})"><path d="${arc}${head}" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  return `<g transform="translate(0 ${f(-(R3 - R3 * Math.cos(half)) / 2)})"><path d="${arc}${head2}" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
 }
 function symbolSvg2(s2, ink, fill2) {
   const svg4 = s2.kind === "curved-arrow" && s2.sweep !== void 0 ? curvedArrow(s2.sweep) : (SYMBOLS2[s2.kind] ?? SYMBOLS2.trap).svg;
@@ -19385,8 +19521,8 @@ function layoutNested(d, library = []) {
   const top = { id: g.id ?? "level", kind: "level", children: (d.blocks ?? []).map(block2) };
   for (const u of design2.uses) if (!u.rooms.some((r) => claimed.has(r))) top.children.push(leaf2(u.id));
   for (const r of g.rooms) if (!claimed.has(r.id)) top.children.push(single(r.id));
-  const attach = (n) => {
-    n.children.forEach(attach);
+  const attach2 = (n) => {
+    n.children.forEach(attach2);
     const layouts = n.children.filter((c) => c.kind === "layout"), owner = /* @__PURE__ */ new Map();
     for (const c of layouts) for (const r of c.rooms) owner.set(r, c);
     for (let moved = true; moved; ) {
@@ -19408,7 +19544,7 @@ function layoutNested(d, library = []) {
     }
     n.children = n.children.filter((c) => c.kind !== "joined");
   };
-  attach(top);
+  attach2(top);
   const membersOf = (n) => n.rooms ?? n.children.flatMap(membersOf);
   const wayOf = (a, b) => g.ways.find((w) => w.a === a && w.b === b || w.a === b && w.b === a);
   const solveLeaf = (n) => {
@@ -22637,7 +22773,7 @@ var init_lint2 = __esm({
 
 // ../artgen-mapgen/src/settlement/facts.ts
 function settlementFacts(spec, l = layoutSettlement(spec)) {
-  const per = spec.scale.perCell, unit5 = spec.scale.unit, len3 = (cells) => r12(cells * per), sq = (cells) => Math.round(cells * per * per);
+  const per = spec.scale.perCell, unit5 = spec.scale.unit, len3 = (cells) => r13(cells * per), sq = (cells) => Math.round(cells * per * per);
   return {
     version: SETTLEMENT_FORMAT,
     id: spec.id,
@@ -22659,20 +22795,20 @@ function settlementFacts(spec, l = layoutSettlement(spec)) {
         ...g.number !== void 0 && { number: g.number },
         kind: b.kind,
         ...b.label && { label: b.label },
-        box: { x: r12(b.x), y: r12(b.y), w: r12(b.w), h: r12(b.h), angle: r12(b.angle ?? 0) },
+        box: { x: r13(b.x), y: r13(b.y), w: r13(b.w), h: r13(b.h), angle: r13(b.angle ?? 0) },
         size: `${len3(b.w)} \xD7 ${len3(b.h)} ${unit5}`,
         stories: b.stories ?? Math.max(1, (b.floors ?? []).filter((f) => f.level >= 0).length),
         floors: [...b.floors ?? []].sort((p2, q) => p2.level - q.level).map((f) => ({ level: f.level, name: floorName(f), rooms: f.rooms.length, doors: (f.doors?.length ?? 0) + (f.connections?.filter((c) => c.kind !== "open").length ?? 0), windows: f.windows?.length ?? 0, fixtures: tally((f.fixtures ?? []).map((x) => x.kind)) }))
       };
     }),
-    walls: l.walls.map((w) => ({ index: w.index, kind: w.kind, length: len3(lineLength2(w.closed ? [...w.pts, w.pts[0], w.pts[1]] : w.pts)), closed: w.closed, towers: w.towers.length, gates: w.gates.map((g) => ({ kind: g.kind, at: [r12(g.x), r12(g.y)] })) })),
+    walls: l.walls.map((w) => ({ index: w.index, kind: w.kind, length: len3(lineLength2(w.closed ? [...w.pts, w.pts[0], w.pts[1]] : w.pts)), closed: w.closed, towers: w.towers.length, gates: w.gates.map((g) => ({ kind: g.kind, at: [r13(g.x), r13(g.y)] })) })),
     roads: l.roads.map((r) => ({ index: r.index, kind: r.kind, length: len3(lineLength2(r.pts)), ...spec.roads[r.index].label && { label: spec.roads[r.index].label } })),
     water: l.water.map((w) => w.area ? { index: w.index, kind: w.kind, area: sq(polygonArea(w.pts)) } : { index: w.index, kind: w.kind, length: len3(lineLength2(w.pts)) }),
     areas: spec.areas.map((a, index) => ({ index, kind: a.kind, area: sq(polygonArea(a.points)), ...a.label && { label: a.label } })),
     bridges: l.bridges.length
   };
 }
-var r12, tally;
+var r13, tally;
 var init_facts3 = __esm({
   "../artgen-mapgen/src/settlement/facts.ts"() {
     "use strict";
@@ -22680,7 +22816,7 @@ var init_facts3 = __esm({
     init_geom2();
     init_layout2();
     init_spec3();
-    r12 = (v) => roundTo(v, 0.1);
+    r13 = (v) => roundTo(v, 0.1);
     tally = (xs) => xs.reduce((m, k) => (m[k] = (m[k] ?? 0) + 1, m), {});
   }
 });
@@ -23784,7 +23920,7 @@ function writeFile(m, g, energyTotal, seed, tries) {
   const x0 = Math.min(...all.map((p2) => p2[0])) - margin, y0 = Math.min(...all.map((p2) => p2[1])) - margin;
   const x1 = Math.max(...all.map((p2) => p2[0])) + margin, y1 = Math.max(...all.map((p2) => p2[1])) + margin;
   const ox = Math.floor(x0), oy = Math.floor(y0), cols = Math.ceil(x1 - ox), rows3 = Math.ceil(y1 - oy);
-  const sx = (x) => r13(x - ox), sy = (y) => r13(y - oy);
+  const sx = (x) => r14(x - ox), sy = (y) => r14(y - oy);
   const flat3 = (pts2) => pts2.flatMap(([x, y]) => [sx(x), sy(y)]);
   const kind = g.kind ?? "village";
   const spec = newSettlement(g.id ?? "settlement", kind, {
@@ -23805,7 +23941,7 @@ function writeFile(m, g, energyTotal, seed, tries) {
     if (gt.g.road === false) return;
     const p2 = [gatePts[i][0] - ox, gatePts[i][1] - oy], u = dirOf2(gt.g.bearing), e = toEdge(p2, u, spec.cols, spec.rows);
     if (Math.hypot(e[0] - p2[0], e[1] - p2[1]) < 0.5) return;
-    spec.roads.push({ id: `${gt.g.id.replace(/[^\w-]+/g, "-")}-road`, kind: gt.g.road?.kind ?? "highway", points: [r13(p2[0]), r13(p2[1]), r13(e[0]), r13(e[1])], ...gt.g.road?.label && { label: gt.g.road.label }, origin: "graph" });
+    spec.roads.push({ id: `${gt.g.id.replace(/[^\w-]+/g, "-")}-road`, kind: gt.g.road?.kind ?? "highway", points: [r14(p2[0]), r14(p2[1]), r14(e[0]), r14(e[1])], ...gt.g.road?.label && { label: gt.g.road.label }, origin: "graph" });
   });
   if (outline2) {
     const wall2 = { id: "wall", kind: wallKind, points: flat3(outline2), closed: true, origin: "graph", ...g.wall && g.wall.towers && { towers: g.wall.towers } };
@@ -23818,9 +23954,9 @@ function writeFile(m, g, energyTotal, seed, tries) {
     let angle = Math.atan2(bx.s, bx.c) / DEG2;
     while (angle > 90) angle -= 180;
     while (angle <= -90) angle += 180;
-    angle = r13(angle);
+    angle = r14(angle);
     const label4 = b.g.label ?? b.g.id;
-    places.push({ id: b.g.id, x: r13(bx.cx - w / 2), y: r13(bx.cy - h / 2), cx: r13(bx.cx), cy: r13(bx.cy), angle, ...b.street !== void 0 && { street: m.ss[b.street].id } });
+    places.push({ id: b.g.id, x: r14(bx.cx - w / 2), y: r14(bx.cy - h / 2), cx: r14(bx.cx), cy: r14(bx.cy), angle, ...b.street !== void 0 && { street: m.ss[b.street].id } });
     if (b.area) {
       spec.areas.push({ id: b.g.id.replace(/[^\w-]+/g, "-"), kind: b.g.kind, points: flat3(corners2(bx)), label: label4, origin: "graph" });
       return;
@@ -23831,8 +23967,8 @@ function writeFile(m, g, energyTotal, seed, tries) {
       shape: b.g.shape ?? "rect",
       x: sx(bx.cx - w / 2),
       y: sy(bx.cy - h / 2),
-      w: r13(w),
-      h: r13(h),
+      w: r14(w),
+      h: r14(h),
       ...angle && { angle },
       label: label4,
       ...b.g.draw,
@@ -23844,8 +23980,8 @@ function writeFile(m, g, energyTotal, seed, tries) {
     let angle = Math.atan2(f.box.s, f.box.c) / DEG2;
     while (angle > 90) angle -= 180;
     while (angle <= -90) angle += 180;
-    angle = r13(angle);
-    spec.buildings.push({ id: f.id, kind: f.kind, shape: "rect", x: sx(f.box.cx - w / 2), y: sy(f.box.cy - h / 2), w: r13(w), h: r13(h), ...angle && { angle }, number: false, origin: "graph" });
+    angle = r14(angle);
+    spec.buildings.push({ id: f.id, kind: f.kind, shape: "rect", x: sx(f.box.cx - w / 2), y: sy(f.box.cy - h / 2), w: r14(w), h: r14(h), ...angle && { angle }, number: false, origin: "graph" });
   }
   for (const gt of m.gates) if (gt.g.label) {
     const i = gt.i;
@@ -23856,13 +23992,13 @@ function writeFile(m, g, energyTotal, seed, tries) {
   const tiesOut = m.ties.map(({ a, b, t }) => {
     const A = boxes[a], B = boxes[b], dx = B.cx - A.cx, dy = B.cy - A.cy, d = Math.hypot(dx, dy), br = bearingOf2(dx, dy);
     const offD = t.distance !== void 0 ? Math.abs(d - t.distance) / t.distance : 0, offB = t.bearing !== void 0 ? angleDiff(br, t.bearing) : 0;
-    if (offD > 0.25) faults.push(`${t.a} to ${t.b} is ${r13(d)} cells apart, against ${t.distance}`);
+    if (offD > 0.25) faults.push(`${t.a} to ${t.b} is ${r14(d)} cells apart, against ${t.distance}`);
     if (offB > 45) faults.push(`${t.b} lies at ${Math.round(br)}\xB0 from ${t.a}, against ${t.bearing}\xB0`);
-    return { a: t.a, b: t.b, ...t.distance !== void 0 && { distance: r13(d), want: t.distance }, ...t.bearing !== void 0 && { bearing: Math.round(br), wantBearing: t.bearing }, off: Math.round(Math.max(offD, offB / 180) * 100) / 100 };
+    return { a: t.a, b: t.b, ...t.distance !== void 0 && { distance: r14(d), want: t.distance }, ...t.bearing !== void 0 && { bearing: Math.round(br), wantBearing: t.bearing }, off: Math.round(Math.max(offD, offB / 180) * 100) / 100 };
   });
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const gg = boxGap(boxes[i], boxes[j]);
-    if (gg < m.least - 0.05) faults.push(`${m.bs[i].g.id} and ${m.bs[j].g.id} are ${r13(Math.max(gg, 0))} cells apart${gg < 0 ? " (they overlap)" : ""}, against the least ${m.least}`);
+    if (gg < m.least - 0.05) faults.push(`${m.bs[i].g.id} and ${m.bs[j].g.id} are ${r14(Math.max(gg, 0))} cells apart${gg < 0 ? " (they overlap)" : ""}, against the least ${m.least}`);
   }
   for (const st of m.ss) for (let i = 0; i < boxes.length; i++) {
     if (m.bs[i].area) continue;
@@ -23886,7 +24022,7 @@ function writeFile(m, g, energyTotal, seed, tries) {
     for (let k = 0; k + 1 < st.pts.length; k++) len3 += Math.hypot(st.pts[k + 1][0] - st.pts[k][0], st.pts[k + 1][1] - st.pts[k][1]);
     for (let k = 1; k + 1 < st.pts.length; k++) turn = Math.max(turn, angleDiff(bearingOf2(st.pts[k][0] - st.pts[k - 1][0], st.pts[k][1] - st.pts[k - 1][1]), bearingOf2(st.pts[k + 1][0] - st.pts[k][0], st.pts[k + 1][1] - st.pts[k][1])));
     const nFill = filled.filter((f) => f.street === st.i).length;
-    return { id: st.id, length: r13(len3), buildings: st.stops.length, turn: Math.round(turn), ...st.s.fill && { filled: nFill } };
+    return { id: st.id, length: r14(len3), buildings: st.stops.length, turn: Math.round(turn), ...st.s.fill && { filled: nFill } };
   });
   const median2 = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
   const report2 = {
@@ -23896,7 +24032,7 @@ function writeFile(m, g, energyTotal, seed, tries) {
     terms: Object.fromEntries(Object.entries(terms).filter(([, v]) => v >= 0.01).map(([k, v]) => [k, Math.round(v * 100) / 100])),
     origin: [-ox, -oy],
     places,
-    spacing: { median: r13(median2), least: r13(gaps[0] ?? 0), target: g.spacing?.gap ?? DEFAULT_GAP },
+    spacing: { median: r14(median2), least: r14(gaps[0] ?? 0), target: g.spacing?.gap ?? DEFAULT_GAP },
     ties: tiesOut,
     streets,
     faults
@@ -23919,7 +24055,7 @@ function layoutSettlementGraph(g) {
   }
   return writeFile(best.m, g, best.e, seed, tries);
 }
-var BUILDING_DRAW_KEYS, DEFAULT_GAP, DEFAULT_LEAST, DEFAULT_SETBACK, DEFAULT_BEND, DEFAULT_MARGIN, DEFAULT_WALL_GAP, DEG2, r13, isNum5, AREA_SET, stopId, stopSide, boxOf3, corners2, nearestOn, dirOf2, bearingOf2, angleDiff, W2, polyPts, snapshot;
+var BUILDING_DRAW_KEYS, DEFAULT_GAP, DEFAULT_LEAST, DEFAULT_SETBACK, DEFAULT_BEND, DEFAULT_MARGIN, DEFAULT_WALL_GAP, DEG2, r14, isNum5, AREA_SET, stopId, stopSide, boxOf3, corners2, nearestOn, dirOf2, bearingOf2, angleDiff, W2, polyPts, snapshot;
 var init_graph2 = __esm({
   "../artgen-mapgen/src/settlement/graph.ts"() {
     "use strict";
@@ -23935,7 +24071,7 @@ var init_graph2 = __esm({
     DEFAULT_MARGIN = 6;
     DEFAULT_WALL_GAP = 3;
     DEG2 = Math.PI / 180;
-    r13 = (v) => Math.round(v * 10) / 10;
+    r14 = (v) => Math.round(v * 10) / 10;
     isNum5 = (v) => typeof v === "number" && Number.isFinite(v);
     AREA_SET = new Set(AREA_KINDS2);
     stopId = (s2) => typeof s2 === "string" ? s2 : s2.id;
@@ -24621,7 +24757,7 @@ ${pad}</properties>
 `;
 }
 function tmx(map2) {
-  const head = attrs({
+  const head2 = attrs({
     version: map2.version,
     tiledversion: map2.tiledversion,
     orientation: map2.orientation,
@@ -24638,7 +24774,7 @@ function tmx(map2) {
     nextobjectid: map2.nextobjectid
   });
   let s2 = `<?xml version="1.0" encoding="UTF-8"?>
-<map${head}>
+<map${head2}>
 ${propsXml(map2.properties, " ")}`;
   for (const t of map2.tilesets) s2 += ` <tileset firstgid="${t.firstgid}" source="${esc2(t.source)}"/>
 `;
@@ -26096,6 +26232,17 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
       sky: (o) => sky(dir, { seed, ...o }),
       noise: { value: pValue, gradient: pGradient, worley: pWorley }
     },
+    /**
+     * Form primitives (Phase 3, docs/FORM.md): specs for `scene.add` — `loft` (a body through width sections), `neck`
+     * (blended into the chest), `membrane` (a scalloped wing web between bone tips), `cloth` (hangs from two points;
+     * flare, sway), `head(preset)` (round, long, beast). `smooth` is also a scene spec type: `{ type: 'smooth', r, shapes }`.
+     */
+    form: { loft, neck, membrane, cloth, head, presets: HEAD_PRESETS },
+    /**
+     * Attachments (Phase 3): `attach(kind, rig.anchors(pose).hand, { size, angle, sx, behind })` — blade, staff, shield,
+     * pouch, quiver, plume, hat, head — on a rig anchor, so it follows facings and animation; it may extend the outline.
+     */
+    attach: (kind2, at4, o) => attach(kind2, at4, o),
     /** Animation (P6c): keyframe tracks over t, the pose rig with 2-bone IK, spring chains, swept paths for trails. */
     anim: { ease, track, blend, pingpong, rig, solveTwoBone, spring, sweep },
     /**
@@ -26329,6 +26476,7 @@ var FACINGS, FACING_DEG, mirrorFacing;
 var init_render4 = __esm({
   "../artgen-core/src/render.ts"() {
     "use strict";
+    init_form();
     init_layers();
     init_direction();
     init_blit();
@@ -28166,8 +28314,8 @@ function planPasses(input) {
   }
   const userBases = bases.filter(isUserBase), lastUserBase = userBases[userBases.length - 1];
   const iteration = lastUserBase ? bases.filter((b) => b.n >= lastUserBase.n) : [], kept = iteration.filter((b) => !shapeRejected(b.name));
-  const head = kept[kept.length - 1] ?? lastUserBase;
-  const target = head ? { version: head.name, score: scores.get(head.name).score } : best;
+  const head2 = kept[kept.length - 1] ?? lastUserBase;
+  const target = head2 ? { version: head2.name, score: scores.get(head2.name).score } : best;
   if (sil) {
     const g = shapeGate(target.version, nextBase, pid(nextBase));
     if (g) return state(g);
@@ -34500,10 +34648,10 @@ var require_cst_scalar = __commonJS({
         case "|":
         case ">": {
           const he = source.indexOf("\n");
-          const head = source.substring(0, he);
+          const head2 = source.substring(0, he);
           const body3 = source.substring(he + 1) + "\n";
           const props2 = [
-            { type: "block-scalar-header", offset, indent, source: head }
+            { type: "block-scalar-header", offset, indent, source: head2 }
           ];
           if (!addEndtoBlockProps(props2, end))
             props2.push({ type: "newline", offset: -1, indent, source: "\n" });
@@ -34563,19 +34711,19 @@ var require_cst_scalar = __commonJS({
     }
     function setBlockScalarValue(token, source) {
       const he = source.indexOf("\n");
-      const head = source.substring(0, he);
+      const head2 = source.substring(0, he);
       const body3 = source.substring(he + 1) + "\n";
       if (token.type === "block-scalar") {
         const header = token.props[0];
         if (header.type !== "block-scalar-header")
           throw new Error("Invalid block scalar header");
-        header.source = head;
+        header.source = head2;
         token.source = body3;
       } else {
         const { offset } = token;
         const indent = "indent" in token ? token.indent : -1;
         const props2 = [
-          { type: "block-scalar-header", offset, indent, source: head }
+          { type: "block-scalar-header", offset, indent, source: head2 }
         ];
         if (!addEndtoBlockProps(props2, "end" in token ? token.end : void 0))
           props2.push({ type: "newline", offset: -1, indent, source: "\n" });
@@ -38344,7 +38492,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "67e821d" : void 0;
+    BUILD_SHA = true ? "dc0fbd8" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -38863,16 +39011,16 @@ Price basis (same as artlab): $${PRICE2.inPerM}/M input (review images), $${PRIC
 `;
       if (!row.version.startsWith("finish") && row.score !== void 0) prev = row.score;
     }
-    const r14 = scores.get("base.v1")?.score, fin = st.rows.filter((r) => r.version.startsWith("finish")).pop();
+    const r15 = scores.get("base.v1")?.score, fin = st.rows.filter((r) => r.version.startsWith("finish")).pop();
     const finalScore = fin?.score ?? st.best?.score;
     summaries.push({
       id: a.brief.id,
       target: a.brief.target,
-      r1: r14,
+      r1: r15,
       bestRevision: st.best,
       finish: fin?.score,
       final: fin?.version ?? st.best?.version,
-      revisionGain: r14 !== void 0 && st.best ? st.best.score - r14 : void 0,
+      revisionGain: r15 !== void 0 && st.best ? st.best.score - r15 : void 0,
       finishGain: fin?.score !== void 0 && st.best ? fin.score - st.best.score : void 0,
       outTokens: out,
       reviewTokens: inp,
@@ -41500,15 +41648,15 @@ var init_metrics3 = __esm({
 
 // ../artgen-cli/src/loop/diff.ts
 function script(a, b) {
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let head2 = 0;
+  while (head2 < a.length && head2 < b.length && a[head2] === b[head2]) head2++;
   let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const x = a.slice(head, a.length - tail), y = b.slice(head, b.length - tail);
-  if ((x.length + 1) * (y.length + 1) > MAX_CELLS) return [...a.slice(0, head).map((line3) => ({ t: " ", line: line3 })), ...x.map((line3) => ({ t: "-", line: line3 })), ...y.map((line3) => ({ t: "+", line: line3 })), ...a.slice(a.length - tail).map((line3) => ({ t: " ", line: line3 }))];
+  while (tail < a.length - head2 && tail < b.length - head2 && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const x = a.slice(head2, a.length - tail), y = b.slice(head2, b.length - tail);
+  if ((x.length + 1) * (y.length + 1) > MAX_CELLS) return [...a.slice(0, head2).map((line3) => ({ t: " ", line: line3 })), ...x.map((line3) => ({ t: "-", line: line3 })), ...y.map((line3) => ({ t: "+", line: line3 })), ...a.slice(a.length - tail).map((line3) => ({ t: " ", line: line3 }))];
   const w = y.length + 1, len3 = new Uint32Array((x.length + 1) * w);
   for (let i2 = x.length - 1; i2 >= 0; i2--) for (let j2 = y.length - 1; j2 >= 0; j2--) len3[i2 * w + j2] = x[i2] === y[j2] ? len3[(i2 + 1) * w + j2 + 1] + 1 : Math.max(len3[(i2 + 1) * w + j2], len3[i2 * w + j2 + 1]);
-  const ops = a.slice(0, head).map((line3) => ({ t: " ", line: line3 }));
+  const ops = a.slice(0, head2).map((line3) => ({ t: " ", line: line3 }));
   let i = 0, j = 0;
   while (i < x.length || j < y.length) {
     if (i < x.length && j < y.length && x[i] === y[j]) {
@@ -42869,8 +43017,8 @@ apply it in the artgen repo: git apply ${r.out}` : "no patch to write"
         usage: "       artgen metrics export [--name repo] [--out file]   counts and ratios for the pool (art/metrics/<version>.json)",
         text: (r) => {
           const m = r.metrics, g = Object.entries(m.generators ?? {}).filter(([k]) => k !== "art").map(([k, x]) => `${x.subjects} ${k}${x.subjects === 1 ? "" : "s"}, ${x.approved} approved`).join("; ");
-          const head = m.assets ? `${m.assets.total} assets, ${m.assets.approved} approved, ${m.totals.outTokens + m.totals.imageTokens} tokens${g ? `; ${g}` : ""}` : g || "nothing to count yet";
-          return `metrics for artgen ${m.artgen}: ${head}
+          const head2 = m.assets ? `${m.assets.total} assets, ${m.assets.approved} approved, ${m.totals.outTokens + m.totals.imageTokens} tokens${g ? `; ${g}` : ""}` : g || "nothing to count yet";
+          return `metrics for artgen ${m.artgen}: ${head2}
 ${r.file}
 read it before you share it: it holds counts and ratios only`;
         },

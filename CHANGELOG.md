@@ -43,6 +43,14 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - New conformance check `min-feature` (flag): named shapes thinner than the direction's `detail.minFeaturePx` at 1x.
 - `brief add --pieces n` (the size gate's `shape-connected`).
 
+**Form primitives and attachments (Phase 3)**
+- `ctx.lib.attach(kind, at, { size, angle, sx, behind, mat, trim })`: blade, staff, shield, pouch, quiver, plume, hat
+  and an extra head on a rig anchor, scaled to the body, following facings and clips (docs/FORM.md).
+- `ctx.lib.form`: `loft` (a body through width sections), `neck`, `membrane` (a scalloped wing web), `cloth` (a panel
+  hanging from two points, with flare and sway) and `head` presets (round, long, beast).
+- New scene spec type `smooth` (`{ type: 'smooth', r, shapes }`): a union with the creases filled; `Mask.erode` and
+  `Mask.close` in the primitives.
+
 ## 0.14.0 — 2026-11-09
 
 mapgen 0.13.0 → 0.14.0
