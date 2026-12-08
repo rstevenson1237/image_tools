@@ -34,6 +34,7 @@ Steps:
    - `write-base` / `write-finish` for a user round (u1, f2…): do what the quoted user note asks, nothing else.
    - `write-finish`: `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" finish <id> --base <step.base>`, then fill in the finishing ops the review asked for.
    - `review base.v1` (a fresh template): adapt `base.v1.js` to the brief (it is unscored, so editing it is allowed).
+     Read the asset's reference sheet first when the packet names one (`out/refsheet.png`: anchors, the blockout, what must read).
      Form notes (bulk, taper, neck, cloth, wing membrane) are fixed with `ctx.lib.form` (`loft`, `neck`, `membrane`,
      `cloth`, `head`, and `{ type: 'smooth', r, shapes }`); held or worn objects with `ctx.lib.attach(kind, anchor, …)`
      on the rig's anchors (docs/FORM.md), not hand-placed shapes.

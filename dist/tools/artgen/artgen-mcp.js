@@ -28498,6 +28498,25 @@ function makePx(dc, record = () => {
     else g.set(x, y, c);
     return g;
   };
+  const gateOf = (g) => {
+    const c = conformance({ frames: [g], dir: dc }).checks;
+    return { line: c.find((x) => x.id === "line")?.status, light: c.find((x) => x.id === "light")?.status };
+  };
+  const gated = (g, writes, force) => {
+    if (force || !writes.length) return batch(g, writes);
+    const before = gateOf(g), broke = (k) => {
+      const a = gateOf(batch(g.clone(), writes.slice(0, k)));
+      return before.line !== "fail" && a.line === "fail" || before.light !== "fail" && a.light === "fail";
+    };
+    if (!broke(writes.length)) return batch(g, writes);
+    let lo = 0, hi = writes.length - 1;
+    while (lo < hi) {
+      const mid = lo + hi + 1 >> 1;
+      if (broke(mid)) hi = mid - 1;
+      else lo = mid;
+    }
+    return batch(g, writes.slice(0, lo));
+  };
   const plot = (g, x, y, c) => {
     if (!guard.has(`${x},${y}`)) g.set(x, y, c);
   };
@@ -28659,7 +28678,7 @@ function makePx(dc, record = () => {
       }
     },
     light: {
-      /** Edges facing the light → lightest step (`side: 'away'`: edges facing away step one lighter). */
+      /** Edges facing the light → lightest step (`side: 'away'`: edges facing away step one lighter). Gate-aware: stops before it would fail `line` or `light` (`force` to write all). */
       rim(g, o2 = {}) {
         const w = [], s2 = o2.side === "away" ? -1 : 1;
         each(g, o2, (x, y) => {
@@ -28667,7 +28686,7 @@ function makePx(dc, record = () => {
           const c = g.get(x, y);
           if (lx && open(g, x + lx * s2, y) || ly && open(g, x, y + ly * s2)) w.push([x, y, s2 > 0 ? step(c, -99) : step(c, -1)]);
         });
-        return batch(g, w);
+        return gated(g, w, o2.force);
       },
       /** Set one pixel to the lightest step of its ramp (or a token). */
       highlight(g, at4, token) {
@@ -28694,7 +28713,7 @@ function makePx(dc, record = () => {
       }
     },
     outline: {
-      /** Selective outline: outline pixels on the lit side take the darkest step of the fill they border. */
+      /** Selective outline: outline pixels on the lit side take the darkest step of the fill they border. Gate-aware: stops before it would fail `line` or `light` (`force` to write all). */
       selout(g, o2 = {}) {
         const w = [];
         each(g, { region: o2.region }, (x, y) => {
@@ -28711,7 +28730,7 @@ function makePx(dc, record = () => {
             }
           }
         });
-        return batch(g, w);
+        return gated(g, w, o2.force);
       },
       /** Inner line where ramp `between[0]` meets `between[1]`: the first ramp's pixels there take `color` (default its darkest step). */
       inner(g, o2) {
@@ -28830,6 +28849,7 @@ var N47, finishSnapshot;
 var init_finish = __esm({
   "../artgen-core/src/finish.ts"() {
     "use strict";
+    init_conformance();
     init_direction();
     init_color();
     init_grid();
@@ -36798,6 +36818,7 @@ function validateBrief(b, where = "brief") {
   if (b.size !== void 0 && typeof b.size !== "string" && !(Array.isArray(b.size) && b.size.length === 2 && b.size.every((n) => Number.isInteger(n) && n > 0))) e.push(`${at4}: size must be a direction scale key or [w, h]`);
   if (b.states !== void 0 && !(Array.isArray(b.states) && b.states.length && b.states.every((s2) => typeof s2 === "string" && ID.test(s2)))) e.push(`${at4}: states must be a non-empty list of names`);
   if (b.pieces !== void 0 && !(Number.isInteger(b.pieces) && b.pieces >= 1)) e.push(`${at4}: pieces must be a whole number, 1 or more`);
+  if (b.reads !== void 0 && (typeof b.reads !== "string" || !b.reads.trim())) e.push(`${at4}: reads must be a line of text`);
   for (const k of ["layered", "detailLayers"]) if (b[k] !== void 0 && typeof b[k] !== "boolean") e.push(`${at4}: ${k} must be true or false`);
   if (b.directions !== void 0 && ![1, 2, 4, 8, 16].includes(b.directions)) e.push(`${at4}: directions must be 1, 2, 4, 8 or 16`);
   if (b.anims !== void 0) {
@@ -38492,7 +38513,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "dc0fbd8" : void 0;
+    BUILD_SHA = true ? "9127f42" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -40789,6 +40810,16 @@ function thumb(r) {
   const f = r.facings[0], cells = r.cells.filter((c) => c.facing === f);
   return cells.length > 1 ? strip2({ ...r, cells }) : cells[0].grid;
 }
+function atTheBar(p2, approveMin, also) {
+  const ledger = parseLedger(existsSync16(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : ""), approved = /* @__PURE__ */ new Map();
+  for (const e of ledger) if (e.type === "approve" && e.by === "user" && typeof e.version === "string" && e.asset !== "direction" && !isSubjectKey(e.asset)) approved.set(e.asset, e.version);
+  if (also) approved.set(also[0], also[1]);
+  if (approved.size < 4) return void 0;
+  const own = /* @__PURE__ */ new Map(), blind = /* @__PURE__ */ new Map();
+  for (const e of ledger) if (e.type === "score" && typeof e.score === "number" && e.version) (e.blind ? blind : own).set(`${e.asset}@${e.version}`, e.score);
+  const at4 = [...approved].filter(([id2, v]) => (blind.get(`${id2}@${v}`) ?? own.get(`${id2}@${v}`)) === approveMin).length;
+  return at4 * 2 > approved.size ? `${at4} of ${approved.size} approved assets scored exactly ${approveMin} (review.approveMin): the bar is likely being reached through score noise \u2014 after two attempts change the approach rather than retry` : void 0;
+}
 function reviewOf(a, final) {
   const ledger = ledgerFor(a), own = [...ledger].reverse().find((e) => isVersionScore(e) && e.version === final);
   return { reviewer: typeof own?.reviewer === "string" ? own.reviewer : void 0, blind: blindScores(ledger).get(final)?.score };
@@ -40937,6 +40968,8 @@ async function approve(p2, id2, note = "", via) {
   if (rv.blind === void 0) warnings.push(rv.reviewer === "self" || !rv.reviewer ? "scored only by the agent that made it, with no blind re-score" : "no blind re-score of the final");
   warnings.push(...row.issues.filter((x) => x.startsWith("blind re-score")));
   if (rv.blind !== void 0 && rv.blind < cfg.approveMin && !warnings.some((x) => x.startsWith("blind re-score"))) warnings.push(`blind re-score ${rv.blind} is under ${cfg.approveMin}`);
+  const bar = atTheBar(p2, cfg.approveMin, [id2, row.final]);
+  if (bar) warnings.push(bar);
   const stages = [...ledgerFor(a)].reverse().find((x) => isVersionScore(x) && x.version === row.final)?.stages;
   const e = { type: "approve", asset: id2, version: row.final, sourceHash: finalHash(a, row.final), outputHash: r.strip.hash(), ...stages && typeof stages === "object" ? { stages } : {}, sheet: existsSync16(kept) ? relative10(p2.art, kept).split("\\").join("/") : sheet, direction: { id: dir.id, version: dir.version }, note, ...warnings.length && { warnings }, by: "user", ...via && { via } };
   appendLedger(ledgerFile(p2), e);
@@ -47464,6 +47497,43 @@ next: edit base.v1.js for the brief, then artgen review ${r.path}`,
   }
 });
 
+// ../artgen-cli/src/refsheet.ts
+import { join as join33 } from "node:path";
+function sheetVersion(vs, given) {
+  if (given) {
+    if (!vs.includes(given)) throw new Error(`refsheet: no ${given} (have ${vs.join(", ") || "no versions"})`);
+    return given;
+  }
+  return vs.includes("base.v1") ? "base.v1" : vs.filter((v) => parseVersion(v)?.kind === "base").pop();
+}
+async function refsheet(p2, id2, o = {}) {
+  const dir = requireLocked(p2), b = readBriefs(p2).find((x) => x.id === id2);
+  if (!b) throw new Error(`no brief ${id2}`);
+  const a = openAsset(assetPathOf(p2, b)), anchors2 = anchorsFor(a), version = sheetVersion(versionsIn(a), o.version);
+  const items = anchors2.map((x) => ({ id: x.label, kind: b.kind, grid: x.grid }));
+  if (version) {
+    const v = await renderVersion(a, version);
+    items.push({ id: `${id2} ${version}`, kind: b.kind, grid: v.render.cells[0].grid, drawn: drawnHeight(standFrames(v.render)), height: b.height });
+  }
+  const rows3 = items.length ? [{ label: `size: ${version ? `${id2} ${version} beside ` : ""}${anchors2.length ? anchors2.map((x) => x.label).join(", ") : "no anchors in the direction"}`, grid: roster(items, { bg: dir.background ?? "#202020", pxPerMetre: pxPerMetre(dir), seed: 1, scale: 3 }).pages[0].lineup, scale: 1 }] : [];
+  const { refs, warnings } = loadRefs(p2, [...b.refs ?? [], ...o.images ?? []]);
+  const reads = b.reads ?? b.notes;
+  const sheet = reviewSheet({ title: `${id2} (${b.kind}) - must read: ${reads ?? "no reads line in the brief"}`, rows: rows3, ...refs.length && { refs } });
+  const path = join33(outDir(a), "refsheet.png");
+  writeGrid(path, sheet);
+  return { path, tokens: imageTokens(sheet.w, sheet.h), ...version && { version }, anchors: anchors2.map((x) => x.label), refs: refs.length, ...reads && { reads }, warnings };
+}
+var init_refsheet = __esm({
+  "../artgen-cli/src/refsheet.ts"() {
+    "use strict";
+    init_src5();
+    init_asset();
+    init_node();
+    init_w2();
+    init_workflow2();
+  }
+});
+
 // ../artgen-cli/src/ops/art-production.ts
 import { writeFileSync as writeFileSync26 } from "node:fs";
 function openValues(items) {
@@ -47487,10 +47557,11 @@ function footprintOf(s2) {
   if (!m) throw new Error(`--footprint ${s2}: give grid cells as WxD, e.g. 3x2`);
   return [Number(m[1]), Number(m[2])];
 }
-var ROSTER_SKILL, briefAdd, briefList, briefRm, briefLint, makeOp, tokensOp, status, galleryOp, sheetOp, feedbackOp, sweepOp, approveOp, roster2, lineupOp, rosterRecordOp, exportOp2, restyleOp, importEditOp, analytics2;
+var ROSTER_SKILL, briefAdd, briefList, briefRm, briefLint, makeOp, tokensOp, status, galleryOp, sheetOp, feedbackOp, sweepOp, approveOp, roster2, lineupOp, refsheetOp, rosterRecordOp, exportOp2, restyleOp, importEditOp, analytics2;
 var init_art_production = __esm({
   "../artgen-cli/src/ops/art-production.ts"() {
     "use strict";
+    init_refsheet();
     init_src5();
     init_version();
     init_w1();
@@ -47525,6 +47596,7 @@ var init_art_production = __esm({
         gates: p.list("string", "stages the user approves before the pipeline goes on: placeholder, shape, size (replaces review.gates for this brief)"),
         rotate: p.oneOf(["rotsprite"], "make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8", { error: "rotsprite" }),
         rotate_from: p.str("the facing a rotated asset draws (default e)"),
+        reads: p.str(`what must read at game size, in a line ("three heads"): the reference sheet's title`),
         layered: p.bool("start from the layered template (docs/LAYERS.md): named layers a revision changes one at a time"),
         pieces: p.num("separate pieces the silhouette may have (default 1): a floating shield, a swarm (shape-connected)"),
         rigged: p.bool("a rigged 3D figure built along the 3D body rig of its body (humanoid, or with --body quadruped, large, flyer or serpent); artgen rig exports its skinned .glb"),
@@ -47564,6 +47636,7 @@ var init_art_production = __esm({
           ...i.rotate_from && { rotateFrom: i.rotate_from },
           ...i.rigged && { rigged: true },
           ...i.layered && { layered: true },
+          ...i.reads && { reads: i.reads },
           ...i.pieces !== void 0 && { pieces: i.pieces },
           ...i.footprint && { building: { footprint: footprintOf(i.footprint) } },
           ...i.form && { plant: { form: i.form } },
@@ -47900,6 +47973,20 @@ note for the user: ${warn.join("; ")}` : ""}`;
       mcp: {},
       python: {}
     });
+    refsheetOp = defineOp({
+      name: "refsheet",
+      module: "art",
+      effect: "render",
+      summary: "The reference sheet a maker and a blind reviewer read first: anchors and the blockout on one ground line, what must read, the reference images.",
+      params: { id: p.str("the brief id", { positional: true, required: true }), version: p.str("the version to show (default the blockout, base.v1)"), images: p.list("string", "more reference PNGs, paths under art/") },
+      run: (i, ctx) => refsheet(ctx.project(), i.id, { version: i.version, images: i.images }),
+      cli: {
+        usage: "       artgen refsheet <id> [--version v] [--images a.png,b.png]",
+        text: (r) => [`reference sheet ${r.path} (~${r.tokens} image tokens): ${r.version ?? "no version yet"} beside ${r.anchors.length ? r.anchors.join(", ") : "no anchors"}; ${r.refs} reference image${r.refs === 1 ? "" : "s"}${r.reads ? `; must read: ${r.reads}` : "; no reads line in the brief (brief add --reads)"}`, ...r.warnings.map((w) => `  warning: ${w}`), "next: give the same sheet to the maker and to the blind reviewer"].join("\n")
+      },
+      mcp: {},
+      python: {}
+    });
     rosterRecordOp = defineOp({
       name: "roster.record",
       module: "art",
@@ -48165,7 +48252,7 @@ var init_art_stages = __esm({
 
 // ../artgen-cli/src/ops/art-image.ts
 import { existsSync as existsSync29, writeFileSync as writeFileSync27 } from "node:fs";
-import { join as join33, resolve as resolve19 } from "node:path";
+import { join as join34, resolve as resolve19 } from "node:path";
 function nearestRole2(ramps, roles, rgb) {
   let best = "", bd = Infinity;
   for (const role of roles) {
@@ -48236,7 +48323,7 @@ var init_art_image = __esm({
         const ox = (W4 - bw * scale2) / 2 - x0 * scale2, oy = (i.anchor === "bottom" ? H - margin - bh * scale2 : (H - bh * scale2) / 2) - y0 * scale2;
         const ring3 = (r) => `[${Array.from(r.points, (v, k) => num42(k % 2 ? (v * scale2 + oy) / H : (v * scale2 + ox) / W4)).join(",")}]`;
         const n = Math.max(0, ...versionsIn(a).map((v) => parseVersion(v)).filter((v) => v?.kind === "base").map((v) => v.n)) + 1, version = `base.v${n}`;
-        const file = join33(a.path, `${version}.js`), holes = t.shapes.reduce((c, s2) => c + s2.holes.length, 0), from = String(i.image).split(/[\\/]/).pop().replace(/[^\w.\- ]/g, "_");
+        const file = join34(a.path, `${version}.js`), holes = t.shapes.reduce((c, s2) => c + s2.holes.length, 0), from = String(i.image).split(/[\\/]/).pop().replace(/[^\w.\- ]/g, "_");
         const source = [
           `// ${a.brief.id} ${version} (${passOf(a, version)}) \u2014 traced from ${from} by \`artgen trace-base\`: ${t.shapes.length} shape${t.shapes.length === 1 ? "" : "s"}${holes ? `, ${holes} hole${holes === 1 ? "" : "s"}` : ""}, fitted to the ${W4}x${H} frame.`,
           "// This is the silhouette and nothing more. Shape it (split it into parts, set the materials, add the details and the face) in the next pass.",
@@ -48321,7 +48408,7 @@ next: artgen render ${r.asset} --version ${r.version}, then review it`,
           if (!cell3) throw new Error(`${a.brief.id} ${version}: no cell ${i.state ?? r.states[0]}/${i.facing ?? r.facings[0]}/${i.frame ?? 0} (states ${r.states.join(", ")}; facings ${r.facings.join(", ")}; frames 0\u2013${Math.max(...Object.values(r.frames)) - 1})`);
           img = cell3.grid;
           mask = alphaMask(img);
-          out = resolve19(i.out ?? join33(a.project?.art ?? a.path, a.project ? "tokens" : "", `${a.brief.id}.png`));
+          out = resolve19(i.out ?? join34(a.project?.art ?? a.path, a.project ? "tokens" : "", `${a.brief.id}.png`));
           id2 = a.brief.id;
           source = `${a.brief.id} ${version}`;
         }
@@ -48344,31 +48431,31 @@ next: artgen render ${r.asset} --version ${r.version}, then review it`,
 
 // ../artgen-cli/src/loop/pr-review.ts
 import { copyFileSync as copyFileSync5, existsSync as existsSync30, mkdirSync as mkdirSync24, readdirSync as readdirSync15, rmSync as rmSync3, writeFileSync as writeFileSync28 } from "node:fs";
-import { join as join34, resolve as resolve20 } from "node:path";
+import { join as join35, resolve as resolve20 } from "node:path";
 function sheetFor(p2, row, version) {
-  const a = openAsset(join34(p2.root, row.path)), s2 = [...ledgerFor(a)].reverse().find((e) => e.type === "review" && e.version === version && !e.stage && typeof e.sheet === "string")?.sheet;
+  const a = openAsset(join35(p2.root, row.path)), s2 = [...ledgerFor(a)].reverse().find((e) => e.type === "review" && e.version === version && !e.stage && typeof e.sheet === "string")?.sheet;
   if (!s2) return void 0;
   const f = resolve20(p2.art, String(s2).split(",")[0]);
   return existsSync30(f) ? f : void 0;
 }
 async function prepareReview(p2, o = {}) {
   const all = await projectStatus(p2, o.ids), rows3 = all.filter((r) => r.final && (o.ids?.length || r.status === "final"));
-  const dir = join34(p2.art, "review");
+  const dir = join35(p2.art, "review");
   if (existsSync30(dir)) {
-    for (const f of readdirSync15(dir)) if (/^[\w-]+-(base|finish)\.v\d+(-shape|-size)?\.png$|^[\w-]+-placeholder\.png$|^REVIEW\.md$/.test(f)) rmSync3(join34(dir, f));
+    for (const f of readdirSync15(dir)) if (/^[\w-]+-(base|finish)\.v\d+(-shape|-size)?\.png$|^[\w-]+-placeholder\.png$|^REVIEW\.md$/.test(f)) rmSync3(join35(dir, f));
   }
   mkdirSync24(dir, { recursive: true });
   const items = [], missing = [], gates = [];
   for (const r of all) if (r.next?.action === "stage-gate") {
     const g = r.next, id2 = r.id, item = { id: id2, stage: g.stage, ...g.version && { version: g.version }, answer: `approve ${id2} ${g.stage}, or ${id2}: ${g.stage}: <what to change>` };
-    const a = openAsset(join34(p2.root, r.path));
+    const a = openAsset(join35(p2.root, r.path));
     const src = g.stage === "shape" || g.stage === "size" ? (() => {
       const s2 = [...ledgerFor(a)].reverse().find((e) => e.type === "review" && e.stage === g.stage && e.version === g.version && typeof e.sheet === "string")?.sheet;
       return s2 ? resolve20(p2.art, String(s2)) : void 0;
-    })() : join34(outDir(a), "placeholder.png");
+    })() : join35(outDir(a), "placeholder.png");
     if (src && existsSync30(src)) {
       const name = g.stage === "placeholder" ? `${id2}-placeholder.png` : `${id2}-${g.version}-${g.stage}.png`;
-      copyFileSync5(src, join34(dir, name));
+      copyFileSync5(src, join35(dir, name));
       item.sheet = name;
     }
     gates.push(item);
@@ -48378,15 +48465,15 @@ async function prepareReview(p2, o = {}) {
     const sheet = sheetFor(p2, r, r.final);
     if (sheet) {
       const name = `${r.id}-${r.final}.png`;
-      copyFileSync5(sheet, join34(dir, name));
+      copyFileSync5(sheet, join35(dir, name));
       item.sheet = name;
     } else missing.push(r.id);
-    const fb = [...ledgerFor(openAsset(join34(p2.root, r.path)))].reverse().find((e) => e.type === "feedback" && typeof e.on === "string" && e.on !== r.final);
+    const fb = [...ledgerFor(openAsset(join35(p2.root, r.path)))].reverse().find((e) => e.type === "feedback" && typeof e.on === "string" && e.on !== r.final);
     if (fb) {
       const prev = sheetFor(p2, r, fb.on);
       if (prev) {
         const name = `${r.id}-${fb.on}.png`;
-        copyFileSync5(prev, join34(dir, name));
+        copyFileSync5(prev, join35(dir, name));
         item.before = name;
         item.beforeVersion = fb.on;
       }
@@ -48421,7 +48508,7 @@ async function prepareReview(p2, o = {}) {
     ] : [],
     ""
   ].join("\n");
-  writeFileSync28(join34(dir, "REVIEW.md"), table);
+  writeFileSync28(join35(dir, "REVIEW.md"), table);
   return { dir, table, items, missing, gates };
 }
 function parseReviewComment(text3, ids) {
@@ -48532,7 +48619,7 @@ ${r.gates.join(", ")} wait at a gate: the reply is approve <id> shape, or <id>: 
 });
 
 // ../artgen-cli/src/ops/art-mesh.ts
-import { join as join35 } from "node:path";
+import { join as join36 } from "node:path";
 function intoOf(i, ctx, cmd, dir) {
   if (i.asset) {
     const a = ctx.asset(i.asset, { direction: i.direction, ledger: i.ledger });
@@ -48620,7 +48707,7 @@ var init_art_mesh = __esm({
         const a = assetOf(ctx, i), r = await turntableOf(a, { ...settings(i), version: i.version, cell: i.cell, source: i.source, angles: i.angles, pitch: i.pitch, size: i.size });
         let file;
         if (ctx.surface === "cli") {
-          const f = i.out ?? join35(a.path, "out", `${a.brief.id}-turntable-${r.source}.png`);
+          const f = i.out ?? join36(a.path, "out", `${a.brief.id}-turntable-${r.source}.png`);
           writeGrid(f, r.grid);
           file = f;
         }
@@ -48677,7 +48764,7 @@ var init_art_mesh = __esm({
       },
       async run(i, ctx) {
         const picture = /\.png$/i.test(i.target), source = picture ? void 0 : ctx.asset(i.target, { direction: i.direction, ledger: i.ledger });
-        const into = intoOf({ ...i, out: i.out ?? (source ? join35(source.path, "out", `${source.brief.id}-extruded.${i.to === "mesh" ? "mesh.glb" : "vox"}`) : void 0) }, ctx, "extrude", source?.dir);
+        const into = intoOf({ ...i, out: i.out ?? (source ? join36(source.path, "out", `${source.brief.id}-extruded.${i.to === "mesh" ? "mesh.glb" : "vox"}`) : void 0) }, ctx, "extrude", source?.dir);
         return extrudeRun(i.target, { ...into, source }, { depth: i.depth, version: i.version });
       },
       cli: { usage: "       artgen extrude <image.png|asset> [--depth px] [--version v] [--asset id] [--to vox|mesh] [--out file]", text: convertText },
@@ -48771,6 +48858,7 @@ var init_art = __esm({
       roster2,
       rosterRecordOp,
       lineupOp,
+      refsheetOp,
       texture,
       fx,
       ...IMAGE_ART_OPS,
@@ -48878,7 +48966,7 @@ __export(server_exports, {
   serve: () => serve
 });
 import { existsSync as existsSync31, readdirSync as readdirSync16 } from "node:fs";
-import { isAbsolute, join as join36, relative as relative15, resolve as resolve21 } from "node:path";
+import { isAbsolute, join as join37, relative as relative15, resolve as resolve21 } from "node:path";
 function mcpTool(op) {
   const m = mcpOf(op), schema2 = inputSchema(op), known = new Set(Object.keys(schema2.properties));
   return {
@@ -48902,8 +48990,8 @@ function assetPath(p2, arg) {
       return void 0;
     }
   })() : void 0;
-  const kinds = bare && existsSync31(join36(p2.art, "assets")) ? readdirSync16(join36(p2.art, "assets"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join36(p2.art, "assets", d.name, arg)) : [];
-  const cands = [...brief ? [resolve21(p2.art, "assets", brief.kind, brief.id)] : [], ...isAbsolute(arg) ? [arg] : [resolve21(p2.root, arg), resolve21(p2.art, arg)], ...bare ? [join36(p2.art, "assets", arg)] : [], ...kinds];
+  const kinds = bare && existsSync31(join37(p2.art, "assets")) ? readdirSync16(join37(p2.art, "assets"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join37(p2.art, "assets", d.name, arg)) : [];
+  const cands = [...brief ? [resolve21(p2.art, "assets", brief.kind, brief.id)] : [], ...isAbsolute(arg) ? [arg] : [resolve21(p2.root, arg), resolve21(p2.art, arg)], ...bare ? [join37(p2.art, "assets", arg)] : [], ...kinds];
   const inside3 = cands.filter((c) => {
     const r = relative15(p2.art, c);
     return r && !r.startsWith("..") && !isAbsolute(r);
@@ -48992,7 +49080,7 @@ var init_server = __esm({
       direction: (d) => dirOpt(p2, d),
       artMetrics: artMetricsOf
     });
-    dirOpt = (p2, d) => typeof d !== "string" ? void 0 : BENCH_DIRECTIONS[d] ? d : join36(p2.root, d);
+    dirOpt = (p2, d) => typeof d !== "string" ? void 0 : BENCH_DIRECTIONS[d] ? d : join37(p2.root, d);
     TOOLS = OPS.filter((op) => mcpOf(op)).map(mcpTool);
   }
 });

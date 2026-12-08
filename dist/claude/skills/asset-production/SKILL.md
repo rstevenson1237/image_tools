@@ -162,6 +162,9 @@ gated, so the user sees the cheap thing before the expensive one is built on it.
   gear, face, decoration, colour, outline, lighting, composed in that order. When the user's feedback is about one part, pass `--layer <name>` with
   `feedback --route base`; the maker changes only that layer and the review warns if others changed. Sprites of 40 px or less skip the face and decoration
   layers (they do not read at that size); `min-feature` flags named shapes thinner than the direction's `detail.minFeaturePx`.
+- **Reference sheet** (docs/REFSHEET.md). Give each brief a `reads` line (`brief add --reads "blades in both hands"`): what must read at game size.
+  Before a maker starts, and before a blind re-score, run `node tools/artgen/artgen.js refsheet <id>` and hand the same `out/refsheet.png` to both: the anchors and the
+  blockout on one ground line, the reads line, the reference images.
 - **Form and attachments** (docs/FORM.md). For held and worn objects use `ctx.lib.attach(kind, rig.anchors(pose).hand, { size, angle, sx, behind })`
   (blade, staff, shield, pouch, quiver, plume, hat, head): it follows the facing and the animation. For form use `ctx.lib.form`: `loft` (torso through
   width sections), `neck`, `membrane` (wing web), `cloth` (cape or tabard hanging from two points), `head(preset)`, and the scene spec
