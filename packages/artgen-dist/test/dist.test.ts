@@ -248,7 +248,7 @@ describe('maps/ (the maps-only bundle)', () => {
     // well short of the full CLI (the map engines are most of what both hold; the markers below say the pipeline is not in it)
     expect(size(join(OUT, 'maps', 'artgen-maps.js'))).toBeLessThan(size(join(OUT, 'dist/tools/artgen/artgen.js')) * 0.6);
     for (const marker of ['applyFinish', 'Scene3D', 'greedyMesh', 'validateDirection', 'encodeGIF']) expect(js, marker).not.toContain(marker);
-    expect(readFileSync(join(OUT, 'maps', 'VERSION'), 'utf8')).toBe(readFileSync(join(OUT, 'dist/tools/artgen/VERSION'), 'utf8'));
+    expect(readFileSync(join(OUT, 'maps', 'VERSION'), 'utf8').trim()).toBe(MAPGEN_VERSION); // the map engines' own version line, not the CLI's
   });
 
   test('--version prints the release and the commit it was built from; formats --json', () => {

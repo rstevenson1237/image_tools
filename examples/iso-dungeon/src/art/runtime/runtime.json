@@ -1,18 +1,18 @@
 {
-  "runtime": "1.5.0",
-  "generator": "artgen 0.11.0",
+  "runtime": "1.6.0",
+  "generator": "artgen 0.15.0",
   "adapters": [
     "pixi"
   ],
   "files": {
-    "autotile.ts": "57ce853582122c6b",
-    "coords.ts": "b22cbb6bd191bc47",
-    "facing.ts": "fc5d39fdb9824e98",
-    "index.ts": "180481b7218764c7",
-    "light.ts": "d5db67f9611e0864",
-    "pack.ts": "847ad4e8e7b61be9",
-    "stack.ts": "eb46c890fe5079d6",
-    "types.ts": "84714807ed88e688",
-    "adapters/pixi.ts": "4ea1d37aac3fbe86"
+    "autotile.ts": "81b784b9e4d3300f",
+    "coords.ts": "2986d10f10c755db",
+    "facing.ts": "fe872ea20b8dd00d",
+    "index.ts": "5202e603cab9ad48",
+    "light.ts": "865e993a1ca15e9c",
+    "pack.ts": "6139ac7766c54ae6",
+    "stack.ts": "5aed0c43648e2d2b",
+    "types.ts": "aa0fc8f5722d7ba7",
+    "adapters/pixi.ts": "ce452b60542f6010"
   }
 }

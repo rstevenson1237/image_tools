@@ -2,7 +2,22 @@
 
 Releases of the committed install (`artgen-dist`) and its modules, the MCP server, the runtime it vendors, the library package files and the Python client. The map engines (`mapgen`, the `maps` module) have a version line of their own, named in each section.
 
-## Unreleased
+## 0.15.0 — 2026-12-08
+
+mapgen 0.14.0 → 0.14.1
+
+**Generation for games (A1–A6)**
+- `artgen-generate`, a browser-safe library that builds assets from the recipe bundle at run time (A1, docs/GENERATE.md).
+- `export --recipes` (the bundle and typed `recipes.ts`) and `export --models` (each 3D asset's `.glb`) (A2).
+- Vary briefs, `artgen sweep`, approval of variants and the library's refusals (A3).
+- Articulated models (`.parts.glb`), kits of modular dungeon pieces (`.kit.glb`), rigged creature templates (quadruped,
+  flyer, serpent) and vehicle, building and plant kinds with their templates (A4, docs/BREADTH3D.md).
+- Game data in the output: collision, clip speed and events, `socket_<name>` nodes, static LODs (A5).
+- Speed: decimation, a bucketed field, level reuse, `scene(ctx)`, arrays a worker can transfer (A6).
+- Runtime 1.6.0: `articulatedModel` and `staticModel` in the three.js adapter.
+
+**0.14.0 report fixes (#61–#68)**: dungeon renders (arch stubs, curved walls, exit notes, `--fit` legend bands),
+settlement cavern walls and layouts round placed buildings, and the shape-gate redraw after a reject (#68).
 
 **Spend (Phase 0 of the December 2026 critical review from megadungeon; issues #79, #80, #81)**
 - `review.scoring: "blind-only"` (#79): a fresh reviewer's blind score is a version's only score, for the passes, the final,
@@ -58,6 +73,59 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - `px.outline.selout` and `px.light.rim` are gate-aware: they stop before turning a passing `line` or `light` check
   into a failure (`force: true` for the old behaviour).
 - `approve` warns when more than half of four or more approved assets scored exactly `review.approveMin`.
+
+### Commits
+
+- Phase 4: artgen refsheet; gate-aware selout and rim; the at-the-bar warning
+- Phase 3: attachments on rig anchors and form primitives
+- Phase 2: layered asset modules, layer-scoped revisions, the size tier and min-feature
+- Phase 1: the size gate — a primitive blockout approved from a lineup before drawing
+- Phase 0: skills and agents for --per-agent, blind-only and artgen tokens; changelog; regenerated ops, goldens and example installs
+- Phase 0: blind-only scoring (#79), artgen tokens + fast status + whole --json in pipes (#80), make --per-agent, directions: 2 (#81)
+- A6: speed (decimation, bucketed field, level reuse, scene(ctx), arrays a worker can transfer)
+- A5: test expectations for levels and game data; billboard-crawler art code under 20 lines; no -0 in game data
+- A5: game data in the output (collision, clip speed and events, sockets, levels for every form)
+- A4c: vehicle, building and plant kinds; fp/vehicle, building, plant and prop templates; _SWAY weights; bench apc, hall, oak, cask
+- A4b: accept tests, bench rig hashes, docs and skills for the rigged creatures
+- A4b: rigged quadruped, flyer and serpent templates; part-lost check; 3D serpent keeps bone lengths
+- settlement layout: streets lined round what is placed (fill), and crossings as junctions (crosses) (#67)
+- fixtures: a-kept-buildings' underlay resolves inside the fixture
+- dungeon render --fit: a band that cannot fit beside the map moves to its other side, with a warning (#64)
+- fixtures: setting_builder's reports #61–#63 and #67, with their facts
+- workflow: after a shape reject the gate follows the redraw, not the rejected base (#68)
+- settlement gen: lay the town out round buildings already placed (#67, part)
+- settlement: a cavern wall, with solid rock beyond it (#66)
+- dungeon: a render's measured size counts the exits' marks, so --fit holds (#65)
+- dungeon: --fit with a legend band beside the map; no render with no size (#64)
+- dungeon: exit notes at print size stay whole, clear of walls, with leaders (#63)
+- dungeon: a corridor meeting a curved wall leaves no gap in the curve (#62)
+- dungeon: an arch flush with a room wall gets a wall stub, so the passage reads apart (#61)
+- A4d: kits of modular dungeon pieces — kit layout, .kit.glb, kit checks, the fp/kit template, the bench crypt kit, the Chromium room test
+- buildArticulated: make no lower level a part would vanish from
+- parts3d: refuse joint names a glTF loader would rename (spaces, . : / [ ])
+- A4a: articulated models (rigid parts on pivots) as .parts.glb
+- artgen sweep and reviewed variants: vary briefs, sweep, approval, library refusals (A3)
+- artgen export --recipes and --models: the recipe bundle and build-time models (A2)
+- artgen-generate: the browser-safe generation library (A1)
+
+### mapgen 0.14.1
+
+- Phase 3: attachments on rig anchors and form primitives
+- Phase 1: the size gate — a primitive blockout approved from a lineup before drawing
+- Phase 0: blind-only scoring (#79), artgen tokens + fast status + whole --json in pipes (#80), make --per-agent, directions: 2 (#81)
+- A5: game data in the output (collision, clip speed and events, sockets, levels for every form)
+- settlement layout: streets lined round what is placed (fill), and crossings as junctions (crosses) (#67)
+- dungeon render --fit: a band that cannot fit beside the map moves to its other side, with a warning (#64)
+- settlement gen: lay the town out round buildings already placed (#67, part)
+- settlement: a cavern wall, with solid rock beyond it (#66)
+- dungeon: a render's measured size counts the exits' marks, so --fit holds (#65)
+- dungeon: --fit with a legend band beside the map; no render with no size (#64)
+- dungeon: exit notes at print size stay whole, clear of walls, with leaders (#63)
+- dungeon: a corridor meeting a curved wall leaves no gap in the curve (#62)
+- dungeon: an arch flush with a room wall gets a wall stub, so the passage reads apart (#61)
+- A4d: kits of modular dungeon pieces — kit layout, .kit.glb, kit checks, the fp/kit template, the bench crypt kit, the Chromium room test
+- artgen sweep and reviewed variants: vary briefs, sweep, approval, library refusals (A3)
+- artgen export --recipes and --models: the recipe bundle and build-time models (A2)
 
 ## 0.14.0 — 2026-11-09
 
