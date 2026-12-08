@@ -15,7 +15,7 @@
  *
  * Pure over the entries; the CLI (`artgen analytics --across a,b,c [--apply]`) reads the ledgers and writes the patch.
  */
-import type { LedgerEntry } from '../qa/ledger.ts';
+import { isVersionScore, type LedgerEntry } from '../qa/ledger.ts';
 import { passRecords, type AssetMeta, type PassRecord } from './analytics.ts';
 import type { ProjectConfig } from './config.ts';
 
@@ -77,7 +77,7 @@ export function recommend(sets: LedgerSet[], o: RecommendOptions = {}): Recommen
   for (const set of sets) {
     const kindOf = new Map(set.metas.map(m => [m.id, m.kind])), key = (id: string) => `${set.project}\0${id}`;
     const reviewModel = new Map<string, string>();
-    for (const e of set.ledger) if (e.type === 'score' && !e.blind && typeof e.reviewModel === 'string') reviewModel.set(`${e.asset}\0${e.version}`, e.reviewModel);
+    for (const e of set.ledger) if (isVersionScore(e) && typeof e.reviewModel === 'string') reviewModel.set(`${e.asset}\0${e.version}`, e.reviewModel);
     for (const r of passRecords(set.ledger)) {
       const kind = kindOf.get(r.asset);
       if (kind) recs.push({ ...r, key: key(r.asset), kind, reviewModel: reviewModel.get(`${r.asset}\0${r.version}`) });
@@ -88,7 +88,7 @@ export function recommend(sets: LedgerSet[], o: RecommendOptions = {}): Recommen
     }
     // blind gaps: latest blind score vs the latest own score of the same version
     const own = new Map<string, number>(), bl = new Map<string, number>();
-    for (const e of set.ledger) if (e.type === 'score' && typeof e.score === 'number' && e.version && kindOf.has(e.asset)) (e.blind ? bl : own).set(`${e.asset}\0${e.version}`, e.score);
+    for (const e of set.ledger) if (e.type === 'score' && typeof e.score === 'number' && e.version && kindOf.has(e.asset) && !e.sole && !e.advisory) (e.blind ? bl : own).set(`${e.asset}\0${e.version}`, e.score);
     for (const [k, b] of bl) if (own.has(k)) { const id = k.split('\0')[0]; blind.push({ key: key(id), kind: kindOf.get(id)!, gap: own.get(k)! - b }); }
     if (set.config) for (const m of set.metas) {
       const c = set.config.budget, v = c.perKind?.[m.kind]?.revisionPasses ?? (m.importance && c.tiers?.[m.importance]?.revisionPasses) ?? c.revisionPasses;

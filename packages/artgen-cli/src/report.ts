@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { contactSheet, iso, latestScores, type Grid } from 'artgen-core';
+import { contactSheet, isVersionScore, iso, latestScores, type Grid } from 'artgen-core';
 import { ledgerFor, openAsset, passState, renderVersion, type AssetDir } from './asset.ts';
 import { readGrid, writeGrid } from './node.ts';
 
@@ -39,7 +39,7 @@ export async function report(root: string, opts: { title?: string; out?: string 
   const summaries: AssetSummary[] = [];
   for (const a of assets) {
     const ledger = ledgerFor(a), scores = latestScores(ledger), st = await passState(a);
-    const entries = st.rows.map(row => ({ row, e: [...ledger].reverse().find(e => e.type === 'score' && !e.blind && e.version === row.version) }));
+    const entries = st.rows.map(row => ({ row, e: [...ledger].reverse().find(e => isVersionScore(e) && e.version === row.version) }));
     let prev: number | undefined, out = 0, inp = 0;
     for (const { row, e } of entries) {
       const tk = (e?.tokens ?? {}) as { code?: number; edit?: number };

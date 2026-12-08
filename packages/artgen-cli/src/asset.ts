@@ -5,7 +5,7 @@
  * directory name) over the directory's own `brief.json` (template review settings); bench and probe assets keep
  * the whole brief in `brief.json`. Budgets come from `art/artgen.config.json` (D19).
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -14,12 +14,14 @@ import {
   defaultPlaceholder, gatesFor, parsePlaceholder, placeholderKey, stageCheckLabels, stageReport,
   type AssetBudget, type AssetModule, type BriefEntry, type GateStage, type ConformanceReport, type FeedbackOpen, type Direction, type FinishModule, type LedgerEntry, type PassState, type PlanInput,
   type PatchRecord, type Placeholder, type RenderResult, type SheetDetail, type StageKeys, type StageReport,
+  isVersionScore,
 } from 'artgen-core';
 import { BENCH_DIRECTIONS } from 'artgen-core/bench';
 import { strip } from './bench.ts';
 import { appendLedger, initNodeSvg, readGrid, writeGrid } from './node.ts';
 import { findProject, isPlaceholderDirection, projectConfig, type Project } from './project.ts';
 import { loadRefs } from './workflow.ts';
+import { VERSION_LINE } from './version.ts';
 
 export interface AssetBrief extends BriefEntry {
   /** Template the asset started from (`topdown/character`), recorded for analytics. */
@@ -47,12 +49,20 @@ export interface AssetDir {
 export { budgetFor };
 
 /** The brief for `id` in the project's `art/briefs.yaml`, if any (throws on an invalid file). */
+/** `art/briefs.yaml` parsed once per text (opening each of 146 assets parsed the whole file again, #80). */
+let briefsCache: { text: string; r: ReturnType<typeof parseBriefs> } | undefined;
+export function parseBriefsText(text: string): ReturnType<typeof parseBriefs> {
+  if (briefsCache?.text !== text) briefsCache = { text, r: parseBriefs(text) };
+  return briefsCache.r;
+}
+
 export function projectBrief(p: Project, id: string): BriefEntry | undefined {
   const f = join(p.art, 'briefs.yaml');
   if (!existsSync(f)) return undefined;
-  const r = parseBriefs(readFileSync(f, 'utf8'));
+  const r = parseBriefsText(readFileSync(f, 'utf8'));
   if (!r.ok) throw new Error(`art/briefs.yaml:\n  ${r.errors.join('\n  ')}`);
-  return r.briefs.find(b => b.id === id);
+  const b = r.briefs.find(b => b.id === id);
+  return b && structuredClone(b);
 }
 
 const CHARS_PER_TOKEN = 3.5;
@@ -132,8 +142,23 @@ export const gatesOf = (a: AssetDir): GateStage[] => gatesFor(a.project ? projec
 
 export const sourceOf = (a: AssetDir, version: string): string => readFileSync(join(a.path, `${version}.js`), 'utf8');
 
+/**
+ * The ledger parsed once per change of the file (size and mtime), with its lines grouped by asset. `status` on a project
+ * of 146 assets read and parsed the whole ledger several times per asset and did not finish in two minutes (#80).
+ */
+let ledgerCache: { path: string; size: number; mtimeMs: number; byAsset: Map<string, LedgerEntry[]> } | undefined;
+function ledgerByAsset(path: string): Map<string, LedgerEntry[]> {
+  const p = resolve(path), st = statSync(p);
+  if (ledgerCache && ledgerCache.path === p && ledgerCache.size === st.size && ledgerCache.mtimeMs === st.mtimeMs) return ledgerCache.byAsset;
+  const byAsset = new Map<string, LedgerEntry[]>();
+  for (const e of parseLedger(readFileSync(p, 'utf8'))) { const xs = byAsset.get(e.asset); if (xs) xs.push(e); else byAsset.set(e.asset, [e]); }
+  ledgerCache = { path: p, size: st.size, mtimeMs: st.mtimeMs, byAsset };
+  return byAsset;
+}
+
+/** The asset's ledger lines, in order (a fresh array each call; the entries are shared, so don't change them). */
 export function ledgerFor(a: AssetDir): LedgerEntry[] {
-  return existsSync(a.ledgerPath) ? parseLedger(readFileSync(a.ledgerPath, 'utf8')).filter(e => e.asset === a.brief.id) : [];
+  return existsSync(a.ledgerPath) ? [...(ledgerByAsset(a.ledgerPath).get(a.brief.id) ?? [])] : [];
 }
 
 /** Import an asset module; the URL carries a content hash so an edited file is never served from the module cache. */
@@ -339,7 +364,7 @@ export async function reviewVersion(a: AssetDir, version: string, o: { blind?: b
     appendLedger(a.ledgerPath, { type: 'review', asset: a.brief.id, version, pass: 'b', blind: true, sheet: relPath(a, path), imageTokens: tokens, detail, by: 'agent' });
     return { path, tokens, render: cur };
   }
-  const scores = new Map(ledgerFor(a).filter(e => e.type === 'score' && !e.blind && e.version).map(e => [e.version!, e.score as number]));
+  const scores = new Map(ledgerFor(a).filter(e => isVersionScore(e) && e.version).map(e => [e.version!, e.score as number]));
   const ctx = (g: Grid) => contextFor(a, g);
   const rows: { label: string; grid: Grid; scale: number; bg?: string; context?: Grid; silhouette?: boolean }[] = [];
   if (a.brief.reference) {
@@ -392,7 +417,10 @@ export const relPath = (a: AssetDir, p: string) => relative(dirname(resolve(a.le
 
 /** Record a visual score for a version, with gate results, metrics and token estimates (analytics, D19). */
 export async function scoreVersion(a: AssetDir, version: string, score: number, note = '', extra: Record<string, unknown> = {}): Promise<LedgerEntry> {
-  const r = await renderVersion(a, version), v = parseVersion(version)!, pass = extra.blind === true ? 'b' : passOf(a, version);
+  // review.scoring: blind-only (#79): a blind score is the version's only score (`sole`, recorded under the version's own
+  // pass), and an own score is kept as a note that decides nothing (`advisory`)
+  const blindOnly = blindOnlyOf(a), sole = blindOnly && extra.blind === true, advisory = blindOnly && extra.blind !== true;
+  const r = await renderVersion(a, version), v = parseVersion(version)!, pass = extra.blind === true && !sole ? 'b' : passOf(a, version);
   const vs = versionsIn(a).filter(x => parseVersion(x)!.kind === v.kind && parseVersion(x)!.n < v.n);
   const prevSrc = v.kind === 'finish' ? undefined : vs.length ? sourceOf(a, vs[vs.length - 1]) : undefined;
   const blind = extra.blind === true, reviews = ledgerFor(a).filter(e => e.type === 'review' && e.version === version && !!e.blind === blind && !e.stage);
@@ -403,17 +431,18 @@ export async function scoreVersion(a: AssetDir, version: string, score: number, 
   }
   // analytics (D19): the stage's model/effort from the config, wall time since the asset's previous record, Δ score
   const ledger = ledgerFor(a), prevTs = ledger.length ? Date.parse(ledger[ledger.length - 1].ts) : NaN;
-  const scores = new Map(ledger.filter(e => e.type === 'score' && !e.blind && e.version).map(e => [e.version!, e.score as number]));
+  const scores = new Map(ledger.filter(e => isVersionScore(e) && e.version).map(e => [e.version!, e.score as number]));
   const prevBase = versionsIn(a).filter(x => parseVersion(x)!.kind === 'base' && parseVersion(x)!.n < v.n && scores.has(x)).pop();
-  const ref = blind ? undefined : v.kind === 'finish' ? r.base : prevBase, delta = ref && scores.has(ref) ? Math.round((score - scores.get(ref)!) * 100) / 100 : undefined;
+  const ref = blind && !sole ? undefined : v.kind === 'finish' ? r.base : prevBase, delta = ref && scores.has(ref) ? Math.round((score - scores.get(ref)!) * 100) / 100 : undefined;
   const entry = {
     type: 'score' as const, asset: a.brief.id, version, pass, score, note, sourceHash: sourceHash(r.source),
     outputHash: r.strip.hash(), direction: { id: a.dir.id, version: a.dir.version }, metrics: r.report.metrics,
     conformance: { pass: r.report.pass, checks: r.report.checks }, stages: r.stages.keys, stageChecks: stageCheckLabels(r.stages.checks), ...(r.base && { base: r.base }),
     tokens: { code: codeTokens(r.source), edit: editTokens(prevSrc, r.source), ...(extra.measured as object | undefined) },
     imageTokens: reviews.length ? (reviews[reviews.length - 1].imageTokens as number) : undefined, by: 'agent' as const,
-    ...stageModel(a, pass), ...(Number.isFinite(prevTs) && { wallMs: Date.now() - prevTs }), ...(delta !== undefined && { delta }),
-    ...(blind && scores.has(version) && { gap: Math.round((scores.get(version)! - score) * 100) / 100 }), ...Object.fromEntries(Object.entries(extra).filter(([k]) => k !== 'measured')),
+    ...stageModel(a, pass), ...(sole && { reviewModel: stageModel(a, 'b').reviewModel, sole: true }), ...(advisory && { advisory: true }),
+    ...(Number.isFinite(prevTs) && { wallMs: Date.now() - prevTs }), ...(delta !== undefined && { delta }),
+    ...(blind && !sole && scores.has(version) && { gap: Math.round((scores.get(version)! - score) * 100) / 100 }), ...Object.fromEntries(Object.entries(extra).filter(([k]) => k !== 'measured')),
   };
   appendLedger(a.ledgerPath, entry);
   return { ts: new Date().toISOString(), ...entry };
@@ -433,10 +462,28 @@ export async function passState(a: AssetDir): Promise<PassState & { stale?: stri
   });
   const lastFinish = versions.filter(v => v.startsWith('finish.')).pop();
   if (lastFinish && existsSync(join(a.path, `${lastFinish}.snapshot.json`))) {
-    const stale = (await renderVersion(a, lastFinish)).stale;
+    const stale = await staleOf(a, lastFinish);
     if (stale?.length) return { ...st, stale };
   }
   return st;
+}
+
+/**
+ * `finish-stale` of a finish (its patches against the snapshot taken when it was scored), cached in `out/stale.json` under
+ * a hash of everything the render reads: the finish and its base, the snapshot, the direction, the brief and the engine
+ * build. `status` rendered every finished asset each time to learn this (#80).
+ */
+async function staleOf(a: AssetDir, version: string): Promise<string[] | undefined> {
+  let key: string;
+  try {
+    const src = sourceOf(a, version), base = finishBaseOf(src);
+    key = sourceHash([VERSION_LINE, src, base ? sourceOf(a, base) : '', readFileSync(join(a.path, `${version}.snapshot.json`), 'utf8'), JSON.stringify(a.dir), JSON.stringify(a.brief)].join('\0'));
+  } catch { return (await renderVersion(a, version)).stale; }
+  const cache = join(outDir(a), 'stale.json');
+  try { const c = JSON.parse(readFileSync(cache, 'utf8')); if (c.version === version && c.key === key) return c.stale ?? undefined; } catch { /* no cache yet */ }
+  const stale = (await renderVersion(a, version)).stale;
+  try { mkdirSync(outDir(a), { recursive: true }); writeFileSync(cache, JSON.stringify({ version, key, stale: stale ?? null }) + '\n'); } catch { /* a read-only checkout: no cache */ }
+  return stale;
 }
 
 /**
@@ -448,8 +495,8 @@ async function gateInputs(a: AssetDir, gates: GateStage[], versions: string[], l
   const out: Pick<PlanInput, 'stageKeys' | 'placeholderKey'> = {};
   if (gates.includes('shape')) {
     const keys: Record<string, StageKeys> = {};
-    for (const e of ledger) if (e.type === 'score' && !e.blind && e.version && e.stages && typeof e.stages === 'object') keys[e.version] = e.stages as StageKeys;
-    for (const v of versions) if (parseVersion(v)!.kind === 'base' && !keys[v] && ledger.some(e => e.type === 'score' && !e.blind && e.version === v)) keys[v] = (await renderVersion(a, v)).stages.keys;
+    for (const e of ledger) if (isVersionScore(e) && e.version && e.stages && typeof e.stages === 'object') keys[e.version] = e.stages as StageKeys;
+    for (const v of versions) if (parseVersion(v)!.kind === 'base' && !keys[v] && ledger.some(e => isVersionScore(e) && e.version === v)) keys[v] = (await renderVersion(a, v)).stages.keys;
     out.stageKeys = keys;
   }
   if (gates.includes('placeholder')) { try { out.placeholderKey = placeholderKey(effectivePlaceholder(a)); } catch { /* no key: the gate stays open */ } }
@@ -457,10 +504,13 @@ async function gateInputs(a: AssetDir, gates: GateStage[], versions: string[], l
 }
 
 /** Review policy for the pass machine: the blind re-score (rev 9), the finishing-pass policy and the blind budget. */
-function blindConfig(p: Project): Pick<PlanInput, 'blind' | 'finish' | 'approveMin' | 'blindRevisions'> {
-  const r = projectConfig(p).review;
-  return { finish: r.finish, approveMin: r.approveMin, blindRevisions: r.blindRevisions, ...(r.blind !== false && { blind: { minScore: r.approveMin, maxGap: r.blindMaxGap } }) };
+function blindConfig(p: Project): Pick<PlanInput, 'blind' | 'finish' | 'approveMin' | 'blindRevisions' | 'blindOnly'> {
+  const r = projectConfig(p).review, only = r.scoring === 'blind-only';
+  return { finish: r.finish, approveMin: r.approveMin, blindRevisions: r.blindRevisions, ...((r.blind !== false || only) && { blind: { minScore: r.approveMin, maxGap: r.blindMaxGap } }), ...(only && { blindOnly: true }) };
 }
+
+/** `review.scoring` is `blind-only` in the asset's project (#79). */
+export const blindOnlyOf = (a: AssetDir): boolean => !!a.project && projectConfig(a.project).review.scoring === 'blind-only';
 
 /** Contact sheet of `n` seeded variants (variant 0 = defaults) and how many are distinct. */
 export async function variantsSheet(a: AssetDir, version: string, n = 8): Promise<{ path: string; distinct: number; hashes: string[] }> {

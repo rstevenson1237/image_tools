@@ -46,7 +46,7 @@ describe('analytics: the finishing pass that loses is reported', () => {
     expect(r.totals).toMatchObject({ agentIn: 50_000, agentInRecords: 1 });
     expect(r.reviewers.map(x => x.model).sort()).toEqual(['small', 'unrecorded']);
     expect(analyticsMarkdown(r)).toMatch(/Agent input \(the context each maker and reviewer read\) is in the cost for 1 of 31/);
-    expect(analyticsMarkdown(analytics(ledger, metas))).toMatch(/score --agent-tokens-in/);
+    expect(analyticsMarkdown(analytics(ledger, metas))).toMatch(/artgen tokens <ids>/);
   });
 });
 

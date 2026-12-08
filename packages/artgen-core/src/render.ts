@@ -43,7 +43,7 @@ export interface Brief {
   /** Direction scale key or [w, h]. */
   size?: string | Size;
   states?: string[];
-  directions?: 1 | 4 | 8 | 16;
+  directions?: 1 | 2 | 4 | 8 | 16;
   /** Per state: frame count, playback rate, loop, and optional per-frame durations in ms (hold a contact frame longer). */
   /**
    * Per state: logical frame count, playback rate, loop, optional per-frame durations in ms (hold a contact frame
@@ -278,8 +278,14 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
   };
 }
 
+/**
+ * Facings by `directions`. `2` (#81) is two drawn facings for engine-rig figures in iso and three-quarter games: the
+ * front and back three-quarter views on the east side, `se` and `ne`. The runtime shows the other two (`sw`, `nw`) by
+ * mirroring them (`chooseFacing`), so nothing is drawn that the game cannot show.
+ */
 export const FACINGS: Record<number, string[]> = {
   1: ['s'],
+  2: ['se', 'ne'],
   4: ['s', 'w', 'n', 'e'],
   8: ['s', 'sw', 'w', 'nw', 'n', 'ne', 'e', 'se'],
   16: ['s', 'ssw', 'sw', 'wsw', 'w', 'wnw', 'nw', 'nnw', 'n', 'nne', 'ne', 'ene', 'e', 'ese', 'se', 'sse'],
@@ -354,7 +360,7 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
   const dc = dirContext(dir), size = resolveSize(dir, brief.size, brief.kind);
   const states = brief.states?.length ? brief.states : ['idle'];
   const facings = FACINGS[brief.directions ?? 1];
-  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 4, 8 or 16`);
+  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 2, 4, 8 or 16`);
   const frames: Record<string, number> = {}, timing: Record<string, { n: number; sub: number; durations: number[] }> = {};
   for (const s of states) {
     const a = brief.anims?.[s], n = a?.frames ?? 1, sub = Math.max(1, Math.floor(a?.sub ?? 1));

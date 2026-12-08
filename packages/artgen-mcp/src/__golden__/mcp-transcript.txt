@@ -1219,7 +1219,7 @@ text: # torchdeep: pipeline analytics
 
 Totals: 14818 output tok, 45725 review-image tok, est. $0.479. Average gain from revisions +1.3, from the finishing pass +0.1.
 
-The cost leaves out what the agents read (skills, direction, rigs): pass `score --agent-tokens-in <n>` to count it.
+The cost leaves out what the agents read (skills, direction, rigs): record each spawn with `artgen tokens <ids> --tokens <n> --phase make|review` to count it.
 
 ## Per pass
 

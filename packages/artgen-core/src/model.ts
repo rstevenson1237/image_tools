@@ -50,7 +50,7 @@ export const bindBrief = (brief: BriefEntry): BriefEntry => ({ ...brief, states:
 /** The first cell of a brief, as a full render orders them. */
 export function firstCell(brief: BriefEntry): string {
   const states = brief.states?.length ? brief.states : ['idle'], facings = FACINGS[brief.directions ?? 1];
-  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 4, 8 or 16`);
+  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 2, 4, 8 or 16`);
   return `${states[0]}/${facings[0]}/0`;
 }
 

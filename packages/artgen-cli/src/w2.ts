@@ -16,13 +16,15 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import { dirname, join, relative, resolve } from 'node:path';
 import {
   analytics, analyticsMarkdown, assetDataSheet, budgetFor, dataSheetMarkdown, encodePNG, generatorMetrics, renderDataSheet, generatorsMarkdown, isSubjectKey, SUBJECT_KINDS, subjectKey, assetsTs, assetStatus, blindScores, briefContract, effectObjectIssues, briefDir, briefOrder, buildPack, contactSheet, contractOf, diffContract,
-  editOps, Grid, imageTokens, mirrorFacing, pxPerMetre, roster, drawnHeight, standFrames, rosterIssues, TILE_KINDS, type RosterItem, type RosterPair, type RosterReview, type RosterSize, parseBriefs, parseLedger, parseVersion, removeBrief, restyleDiff, restyleSheet, tokenDiffMask, upsertBrief,
+  editOps, Grid, imageTokens, mirrorFacing, pxPerMetre, roster, drawnHeight, standFrames, rosterIssues, TILE_KINDS, type RosterItem, type RosterPair, type RosterReview, type RosterSize, parseLedger, parseVersion, removeBrief, restyleDiff, restyleSheet, tokenDiffMask, upsertBrief,
   applyRecommendations, briefMaterialIssues, gatesFor, mergeConfig, recommend, recommendMarkdown, type LedgerSet,
   diffStageKeys, placeholderKey, placeholderModule, renderAsset, STAGES, type StageId,
   type AnimContract, type AssetMeta, type AssetStatus, type BriefEntry, type Direction, type LedgerEntry, type NextStep, type PackInput, type RenderResult,
+  isVersionScore,
 } from 'artgen-core';
 import {
   effectivePlaceholder, feedbackOf, finalHash, gatesOf, ledgerFor, openAsset, passState, renderVersion, versionsIn, type AssetBrief, type AssetDir,
+  parseBriefsText,
 } from './asset.ts';
 import { strip } from './bench.ts';
 import { RUNTIME_VERSION } from 'artgen-runtime';
@@ -41,9 +43,9 @@ const rel = (p: Project, f: string) => relative(p.root, f).split('\\').join('/')
 
 export function readBriefs(p: Project): BriefEntry[] {
   if (!existsSync(briefsFile(p))) return [];
-  const r = parseBriefs(readFileSync(briefsFile(p), 'utf8'));
+  const r = parseBriefsText(readFileSync(briefsFile(p), 'utf8'));
   if (!r.ok) throw new Error(`art/briefs.yaml:\n  ${r.errors.join('\n  ')}`);
-  return r.briefs;
+  return structuredClone(r.briefs);
 }
 
 const contractFile = (p: Project, id: string) => join(p.art, 'contracts', `${id}.json`);
@@ -170,7 +172,7 @@ export async function assetRow(p: Project, b: BriefEntry): Promise<AssetRow> {
   if (!ledger.length && st.next.action === 'review' && st.next.version === 'base.v1') return { ...base, status: 'in-pipeline', next: st.next, why: 'base.v1 from the template: adapt it to the brief, then review', imageTokens };
   const fh = st.next.action === 'ready' ? finalHash(a, st.next.final) : undefined;
   const s = assetStatus({ ledger, next: st.next, direction: { id: a.dir.id, version: a.dir.version }, finalHash: fh });
-  const sc = s.final ? [...ledger].reverse().find(e => e.type === 'score' && !e.blind && e.version === s.final) : undefined;
+  const sc = s.final ? [...ledger].reverse().find(e => isVersionScore(e) && e.version === s.final) : undefined;
   // roster findings (rev 9) stand while the final they were made on is still the final
   const ro = s.final ? [...ledger].reverse().find(e => e.type === 'roster' && e.version === s.final && Array.isArray(e.issues)) : undefined;
   const issues = [...effectObjectIssues(b).map(x => `brief: ${x}`), ...s.issues, ...(st.stale ?? []).map(x => `finish-stale ${x}`), ...((ro?.issues as string[] | undefined) ?? [])];
@@ -224,8 +226,19 @@ export interface MakeResult {
    * With `parallel`: makers for this round (up to `parallel`), makers that wait for the next round (or, with `wave`, for
    * the assets ahead of them to reach final), and the main agent's steps.
    */
-  work?: { makers: WorkPacket[]; queued: WorkPacket[]; main: WorkPacket[] };
+  work?: { makers: WorkPacket[]; queued: WorkPacket[]; main: WorkPacket[]; /** With `perAgent` over 1: the round grouped into subagents. */ agents?: AgentGroup[] };
 }
+
+/**
+ * One subagent's share of a round with `make --parallel n --per-agent k` (#80, the critical review's F4): a spawn costs
+ * about 45k tokens before it reads anything, so k assets per maker or reviewer cost about 1.4 times one asset, not k
+ * times. `maker` groups carry maker packets; `reviewer` groups the review steps; `blind` groups the blind re-scores (a
+ * blind reviewer only ever gets blind sheets, so the two kinds never share an agent). Each asset is in one group only.
+ */
+export interface AgentGroup { role: 'maker' | 'reviewer' | 'blind'; ids: string[]; packets: WorkPacket[] }
+
+const chunk = <T>(xs: T[], k: number): T[][] => Array.from({ length: Math.ceil(xs.length / k) }, (_, i) => xs.slice(i * k, i * k + k));
+const groups = (role: AgentGroup['role'], xs: WorkPacket[], k: number): AgentGroup[] => chunk(xs, k).map(packets => ({ role, ids: packets.map(x => x.id), packets }));
 
 /** The work packet for an asset's next step (none when it is ready). `reviewed`: the version's review sheet exists. */
 export function workPacket(row: AssetRow, reviewed = true): WorkPacket | undefined {
@@ -247,7 +260,7 @@ const DONE: AssetStatus[] = ['final', 'approved', 'exported'];
  * step and calls make again. Everything is derived from the files and the ledger, so a respawned agent resumes where
  * the last one stopped.
  */
-export async function make(p: Project, ids?: string[], o: { parallel?: number; wave?: number } = {}): Promise<MakeResult> {
+export async function make(p: Project, ids?: string[], o: { parallel?: number; wave?: number; perAgent?: number } = {}): Promise<MakeResult> {
   const dir = requireLocked(p), briefs = briefOrder(readBriefs(p)).filter(b => !ids?.length || ids.includes(b.id) || ids.includes('all'));
   if (ids?.length && !ids.includes('all')) for (const id of ids) if (!briefs.some(b => b.id === id)) throw new Error(`no brief ${id} in art/briefs.yaml`);
   const scaffolded: string[] = [], finals: string[] = [], overBudget: string[] = [], rows: AssetRow[] = [], reviewed = new Map<string, boolean>();
@@ -287,7 +300,14 @@ export async function make(p: Project, ids?: string[], o: { parallel?: number; w
   if (!o.parallel) return res;
   const packets = pending.map(r => workPacket(r, reviewed.get(r.id) ?? true)).filter((x): x is WorkPacket => !!x), makers = packets.filter(x => x.role === 'maker');
   const waiting = rows.filter(r => !active.has(r.id) && !DONE.includes(r.status) && !r.why.startsWith('over budget')).map(r => workPacket(r, reviewed.get(r.id) ?? true)).filter((x): x is WorkPacket => !!x && x.role === 'maker');
-  return { ...res, work: { makers: makers.slice(0, o.parallel), queued: [...makers.slice(o.parallel), ...waiting], main: packets.filter(x => x.role === 'main') } };
+  // --per-agent k: `parallel` counts maker subagents, so a round holds up to parallel × k maker packets
+  const k = Math.max(1, Math.floor(o.perAgent ?? 1)), n = o.parallel * k, main = packets.filter(x => x.role === 'main'), round = makers.slice(0, n);
+  const agents = k > 1 ? [
+    ...groups('maker', round, k),
+    ...groups('reviewer', main.filter(x => x.step.action === 'review'), k),
+    ...groups('blind', main.filter(x => x.step.action === 'blind-review'), k),
+  ] : undefined;
+  return { ...res, work: { makers: round, queued: [...makers.slice(n), ...waiting], main, ...(agents && { agents }) } };
 }
 
 /**
@@ -318,7 +338,7 @@ export interface GalleryResult { sheets: string[]; tokens: number; assets: { id:
 
 /** Who scored a final and its blind re-score, from the asset's ledger (rev 9). */
 function reviewOf(a: AssetDir, final: string): { reviewer?: string; blind?: number } {
-  const ledger = ledgerFor(a), own = [...ledger].reverse().find(e => e.type === 'score' && !e.blind && e.version === final);
+  const ledger = ledgerFor(a), own = [...ledger].reverse().find(e => isVersionScore(e) && e.version === final);
   return { reviewer: typeof own?.reviewer === 'string' ? own.reviewer : undefined, blind: blindScores(ledger).get(final)?.score };
 }
 
@@ -361,7 +381,7 @@ export function v1Rows(p: Project, rows: AssetRow[]): AssetRow[] {
     if (TILE_KINDS.has(r.kind) || r.status === 'brief') continue;
     const a = openAsset(join(p.root, r.path)), vs = versionsIn(a);
     if (!vs.includes('base.v1') || vs.includes('base.v2') || (a.budget?.revisionPasses ?? 3) < 2) continue;
-    if (ledgerFor(a).some(e => e.type === 'score' && !e.blind && e.version === 'base.v1')) out.push(r);
+    if (ledgerFor(a).some(e => isVersionScore(e) && e.version === 'base.v1')) out.push(r);
   }
   return out;
 }
@@ -470,7 +490,7 @@ export async function approve(p: Project, id: string, note = '', via?: string): 
   warnings.push(...row.issues.filter(x => x.startsWith('blind re-score')));
   if (rv.blind !== undefined && rv.blind < cfg.approveMin && !warnings.some(x => x.startsWith('blind re-score'))) warnings.push(`blind re-score ${rv.blind} is under ${cfg.approveMin}`);
   // the keys of the stages the user approved: copied from the final's latest score entry (no new render)
-  const stages = [...ledgerFor(a)].reverse().find(x => x.type === 'score' && !x.blind && x.version === row.final)?.stages;
+  const stages = [...ledgerFor(a)].reverse().find(x => isVersionScore(x) && x.version === row.final)?.stages;
   const e = { type: 'approve' as const, asset: id, version: row.final, sourceHash: finalHash(a, row.final!), outputHash: r.strip.hash(), ...(stages && typeof stages === 'object' ? { stages: stages as object } : {}), sheet: existsSync(kept) ? relative(p.art, kept).split('\\').join('/') : sheet, direction: { id: dir.id, version: dir.version }, note, ...(warnings.length && { warnings }), by: 'user' as const, ...(via && { via }) };
   appendLedger(ledgerFile(p), e);
   const vary = b.vary ? await approveVary(openAsset(assetPathOf(p, b)), { note, via }) : undefined;
@@ -675,6 +695,32 @@ function crop(g: Grid, x0: number, y0: number, w: number, h: number): Grid {
 }
 
 /** Analytics over the project's ledger with brief metadata (kind, view, size, template, importance). */
+/** What a spawn was for, in `tokens` lines (#80). */
+export const TOKEN_PHASES = ['make', 'review', 'blind', 'roster', 'other'] as const;
+export type TokenPhase = (typeof TOKEN_PHASES)[number];
+
+/**
+ * Record what a maker or reviewer agent cost (#80): the orchestrating agent reads the total from the harness when the
+ * spawn returns and records it here, one `tokens` line per asset. An agent that worked on several assets has its total
+ * split evenly between them (`spawnTokens` keeps the whole, `shared` the count). `analytics` counts these per asset
+ * and per phase.
+ */
+export function recordTokens(p: Project, ids: string[], o: { tokens: number; phase: TokenPhase; agent?: string; version?: string; model?: string }): LedgerEntry[] {
+  if (!ids.length) throw new Error('tokens: name the asset(s) the agent worked on');
+  if (!(Number.isFinite(o.tokens) && o.tokens >= 0)) throw new Error('tokens --tokens <n>: the total tokens the agent reported');
+  if (!TOKEN_PHASES.includes(o.phase)) throw new Error(`tokens --phase ${TOKEN_PHASES.join('|')}`);
+  if (o.version && ids.length > 1) throw new Error('tokens --version names one asset\'s version: give one id with it');
+  const known = new Set(readBriefs(p).map(b => b.id));
+  for (const id of ids) if (!known.has(id)) throw new Error(`no brief ${id} in art/briefs.yaml`);
+  const k = ids.length, each = Math.floor(o.tokens / k), ts = new Date().toISOString();
+  const out = ids.map((id, i): LedgerEntry => ({
+    ts, type: 'tokens', asset: id, ...(o.version && { version: o.version }), phase: o.phase, tokens: each + (i === 0 ? o.tokens - each * k : 0),
+    ...(k > 1 && { spawnTokens: o.tokens, shared: k }), ...(o.agent && { agent: o.agent }), ...(o.model && { model: o.model }), by: 'agent',
+  }));
+  for (const e of out) appendLedger(ledgerFile(p), e);
+  return out;
+}
+
 export function projectAnalytics(p: Project, title?: string) {
   const dir = requireLocked(p), all = parseAll(ledgerFile(p)), metas = projectMetas(p, dir);
   const ids = new Set(metas.map(m => m.id)), analysed = analytics(all.filter(e => ids.has(e.asset) || e.asset === 'gallery'), metas);

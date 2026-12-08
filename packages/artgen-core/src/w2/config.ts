@@ -23,6 +23,8 @@ export type SheetDetail = 'low' | 'full';
  * characters and creatures drawn further than that from their brief height; `sheetDetail` per pass (`r1: low`).
  * `gates` (R6a, docs/STAGES.md): per kind (or `*`) the stages the user approves before the pipeline goes on —
  * `placeholder`, `shape`; a brief's own `gates` replace them. None by default: existing projects behave as before.
+ * `scoring` (#79): `own+blind` (the default) scores every version, then re-scores the final blind; `blind-only` makes a
+ * fresh reviewer's blind score the version's only score, for finals, gates and `approve` (own scores are kept as notes).
  */
 export interface ReviewPolicy {
   blind: boolean;
@@ -35,6 +37,7 @@ export interface ReviewPolicy {
   heightFail: number;
   sheetDetail: Record<string, SheetDetail>;
   gates: Record<string, GateStage[]>;
+  scoring?: 'own+blind' | 'blind-only';
 }
 
 export interface ProjectConfig {

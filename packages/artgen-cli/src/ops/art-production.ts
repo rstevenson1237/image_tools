@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { IMPORTANCE, type BriefEntry, type Importance, type OpenValues } from 'artgen-core';
 import { VERSION } from '../version.ts';
 import { lockedDirection } from '../w1.ts';
-import { addBrief, approve, briefWarnings, exportPacks, feedback, gallery, importEdit, make, pooledAnalytics, projectAnalytics, projectStatus, readBriefs, removeBriefFile, requireLocked, restyle, rosterRecord, rosterRun, writeAssetSheet, type WorkPacket } from '../w2.ts';
+import { addBrief, approve, recordTokens, TOKEN_PHASES, type AgentGroup, type TokenPhase, briefWarnings, exportPacks, feedback, gallery, importEdit, make, pooledAnalytics, projectAnalytics, projectStatus, readBriefs, removeBriefFile, requireLocked, restyle, rosterRecord, rosterRun, writeAssetSheet, type WorkPacket } from '../w2.ts';
 import { assetOf, assetParam, directionParam, idsParam, ledgerParam, packetLine, projectPng, sizeKey, statusTable, stepName, text, type Inp } from './art-shared.ts';
 import { sweepAsset } from '../sweep.ts';
 import { defineOp, p } from './registry.ts';
@@ -34,7 +34,7 @@ export const briefAdd = defineOp({
   description: 'Add a brief to art/briefs.yaml (the asset to make: id, kind, view, size, states, directions, animations, swaps, importance, notes, and vary: the variants a game may generate), as `artgen brief add` does. Returns the brief and warnings about materials its kind can\'t colour. An effect needs `object`, the drawable thing.',
   params: {
     id: p.str('the asset id', { positional: true, required: true }), kind: p.str('character, creature, prop, tile, effect, kit (modular 3D dungeon pieces), vehicle, building, plant (3D models), …', { required: 'brief add: --kind is required' }),
-    view: p.str('topdown or iso (default: the locked direction\'s view)'), size: p.str('a size key or WxH'), states: p.list('string', 'animation states, a,b'), directions: p.num('facings (4 or 8)'),
+    view: p.str('topdown or iso (default: the locked direction\'s view)'), size: p.str('a size key or WxH'), states: p.list('string', 'animation states, a,b'), directions: p.num('facings: 2 (se and ne drawn, the runtime mirrors them), 4 or 8'),
     anims: p.list('string', 'animations as state:frames[:fps], walk:4,attack:3'), durations: p.list('string', 'frame durations as state=ms/ms/…, attack=80/80/200/80'), variants: p.num('how many variants to make'),
     swaps: p.list('string', 'colour swaps as name:from=to, red:cloth=accent'), importance: p.oneOf(IMPORTANCE, 'hero, standard or filler', { error: IMPORTANCE.join(' | ') }), priority: p.num('make order; lower is first'),
     height: p.num('the thing\'s height in metres (checked against the drawn size by the roster)'), body: p.str('quadruped, serpent, flyer or large (non-humanoid rigs)'), object: p.str('the drawable thing, for an effect: "ice lance", "ring of fire"'),
@@ -128,6 +128,7 @@ export const makeOp = defineOp({
     // text on the command line, numbers on MCP: the check below reads both and says what it always has
     parallel: p.str('maker subagents per round', { schema: { type: 'number', description: 'maker subagents per round' } }),
     wave: p.str('assets in flight at once; the rest wait until those reach final', { schema: { type: 'number', description: 'assets in flight at once; the rest wait until those reach final' } }),
+    per_agent: p.str('assets per maker or reviewer subagent (with parallel; default 1)', { schema: { type: 'number', description: 'assets per maker or reviewer subagent (with parallel; default 1)' } }),
   },
   async run(i: Inp, ctx) {
     const cli = ctx.surface === 'cli', pick = (v: unknown, msg: string) => {
@@ -135,16 +136,23 @@ export const makeOp = defineOp({
       return typeof v === 'number' && v >= 1 ? v : undefined;
     };
     const parallel = pick(i.parallel, 'make --parallel <n>: how many maker subagents to run at once (e.g. 4)'), wave = pick(i.wave, 'make --wave <n>: how many assets to finish before starting more (e.g. 10)');
-    return make(ctx.project(), Array.isArray(i.ids) ? (i.ids as string[]) : undefined, { parallel, wave });
+    const perAgent = pick(i.per_agent, 'make --per-agent <n>: how many assets each maker or reviewer subagent takes (e.g. 3)');
+    if (perAgent !== undefined && parallel === undefined) throw new Error('make --per-agent <n> goes with --parallel <agents>');
+    return make(ctx.project(), Array.isArray(i.ids) ? (i.ids as string[]) : undefined, { parallel, wave, ...(perAgent !== undefined && { perAgent }) });
   },
   cli: {
-    usage: '       artgen make [ids|all] [--parallel n] [--wave n]',
+    usage: '       artgen make [ids|all] [--parallel n [--per-agent k]] [--wave n]',
     text: r => {
       const pk = packetLine, counts = Object.entries(r.rows.reduce((m: Record<string, number>, x: any) => ({ ...m, [x.status]: (m[x.status] ?? 0) + 1 }), {} as Record<string, number>)).map(([k, v]) => `${v} ${k}`).join(', ');
       return [
         ...(r.scaffolded.length ? [`scaffolded from templates:\n  ${r.scaffolded.join('\n  ')}`] : []), ...(r.finals.length ? [`marked final: ${r.finals.join(', ')}`] : []),
         ...(r.overBudget.length ? [`over budget, finished as is: ${r.overBudget.join(', ')}`] : []), statusTable(r.rows), `(${counts})`,
-        ...(r.work ? [
+        ...(r.work?.agents ? [
+          `parallel round: ${r.work.agents.length} subagent(s), up to ${Math.max(...r.work.agents.map((g: AgentGroup) => g.ids.length))} assets each; makers write only their assets' file(s), then run artgen render + artgen review on each`,
+          ...r.work.agents.flatMap((g: AgentGroup, j: number) => [`  agent ${j + 1} (${g.role === 'blind' ? 'blind reviewer' : g.role}): ${g.ids.join(', ')}`, ...g.packets.map(x => `  ${pk(x)}`)]),
+          ...(r.work.queued.length ? [`queued for the next round (${r.work.queued.length}):`, ...r.work.queued.map(pk)] : []),
+          ...(r.work.main.filter((x: WorkPacket) => x.step.action !== 'review' && x.step.action !== 'blind-review').length ? ['main agent:', ...r.work.main.filter((x: WorkPacket) => x.step.action !== 'review' && x.step.action !== 'blind-review').map((x: WorkPacket) => pk(x))] : []),
+        ] : r.work ? [
           `parallel round: ${r.work.makers.length} maker subagent(s), one per asset; each writes only its own file(s), then runs artgen render + artgen review on its asset`,
           ...r.work.makers.map(pk), ...(r.work.queued.length ? [`queued for the next round (${r.work.queued.length}):`, ...r.work.queued.map(pk)] : []),
           ...(r.work.main.length ? ['main agent (reviews, blind re-scores — fresh art-reviewer per sheet):', ...r.work.main.map((x: WorkPacket) => pk(x))] : []),
@@ -156,6 +164,24 @@ export const makeOp = defineOp({
           : 'next: nothing left in the pipeline — show the gallery to the user (artgen gallery)',
       ].join('\n');
     },
+  },
+  mcp: {}, python: {},
+});
+
+export const tokensOp = defineOp({
+  name: 'tokens', module: 'art', effect: 'write', summary: 'Record the tokens a maker or reviewer agent used, for analytics (one spawn, split over its assets).',
+  description: 'Record what a maker or reviewer subagent cost, as the harness reported it to the orchestrating agent when the spawn returned (#80). An agent that worked on several assets has its total split evenly between them. phase: make, review, blind, roster or other. analytics then counts real agent tokens per asset and per phase.',
+  params: {
+    ids: idsParam('the brief ids the agent worked on'), tokens: p.num('the total tokens the agent reported', { required: true }),
+    phase: p.str('what the spawn did', { required: true, schema: { type: 'string', enum: [...TOKEN_PHASES] } }), agent: p.str('the agent\'s name or id'),
+    version: p.str('the version it made or scored (one id only)'), model: p.str('the model the agent ran on'),
+  },
+  run: (i: Inp, ctx) => recordTokens(ctx.project(), Array.isArray(i.ids) ? (i.ids as string[]) : [], {
+    tokens: +i.tokens, phase: i.phase as TokenPhase, ...(typeof i.agent === 'string' && { agent: i.agent }), ...(typeof i.version === 'string' && { version: i.version }), ...(typeof i.model === 'string' && { model: i.model }),
+  }),
+  cli: {
+    usage: '       artgen tokens <ids> --tokens n --phase make|review|blind|roster|other [--agent name] [--version v] [--model m]',
+    text: (rows: any[]) => `recorded ${rows.reduce((n, r) => n + r.tokens, 0)} ${rows[0]?.phase} tokens over ${rows.map(r => `${r.asset} ${r.tokens}`).join(', ')}`,
   },
   mcp: {}, python: {},
 });

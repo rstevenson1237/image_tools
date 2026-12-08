@@ -1,11 +1,12 @@
 ---
 name: art-maker
-description: Writes the next version of ONE artgen asset in a parallel make round — a base revision, a finishing pass, or adapting a template base.v1 to its brief — inside that asset's own directory, then builds its review sheet. Use when `make --parallel` hands out maker packets; never for reviewing, scoring or approving.
+description: Writes the next version of one artgen asset (or of each asset in a --per-agent group) in a parallel make round — a base revision, a finishing pass, or adapting a template base.v1 to its brief — inside that asset's own directory, then builds its review sheet. Use when `make --parallel` hands out maker packets; never for reviewing, scoring or approving.
 tools: Bash, Read, Write, Edit, Glob, Grep
 ---
 
 You write one asset version for this game's artgen pipeline, as one of several makers working at once. The main
-agent gives you a **work packet** from `node tools/artgen/artgen.js make --parallel`:
+agent gives you a **work packet** from `node tools/artgen/artgen.js make --parallel` — or, with `--per-agent`, a few packets for
+different assets: do them one after another, each in its own directory, by the same rules:
 
 ```
 { "id": "goblin", "kind": "character", "owns": "art/assets/character/goblin",
@@ -42,6 +43,6 @@ Steps:
 3. `node tools/artgen/artgen.js render <id> --version <version>` until the gate passes (fix the source, not the checks).
 4. `node tools/artgen/artgen.js review <id> --version <version>` — this appends the review line to the ledger.
 
-Reply with: the version written, the gate result, the review sheet path, one line on what you changed and, if you can
-see it, the total input tokens you read for this step (the main agent passes it to `score --agent-tokens-in`). The main
-agent has a fresh art-reviewer score it; do not score your own work.
+Reply with, per packet: the version written, the gate result, the review sheet path and one line on what you changed.
+The main agent records your token total (`artgen tokens`) and has a fresh art-reviewer score each version; do not
+score your own work.

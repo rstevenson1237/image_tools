@@ -285,3 +285,32 @@ describe('stage gates (docs/STAGES.md §5.4)', () => {
     expect(gated([...bases, 'finish.v1'], s, { finishBase: { 'finish.v1': 'base.v2' } })).toMatchObject({ action: 'ready', final: 'finish.v1' });
   });
 });
+
+describe('blind-only scoring (#79)', () => {
+  const blind = { minScore: 6.5, maxGap: 1 }, fb = { 'finish.v1': 'base.v2' };
+  const sole = (version: string, n: number): LedgerEntry => ({ ...score(version, n), blind: true, sole: true, reviewer: 'fresh' });
+  const advisory = (version: string, n: number): LedgerEntry => ({ ...score(version, n), advisory: true });
+  const go = (versions: string[], ledger: LedgerEntry[], extra: Partial<PlanInput> = {}) =>
+    planPasses({ asset: 'a', versions, ledger, revisionPasses: 3, finishPass: true, finishBase: fb, feedback: [], extraRevisions: 1, blind, blindOnly: true, ...extra }).next;
+
+  test('a sole blind score is the version\'s score: the pipeline walks on it and the final needs no second review', () => {
+    expect(go(['base.v1'], [])).toMatchObject({ action: 'review', version: 'base.v1', pass: 'r1' });
+    expect((go(['base.v1'], []) as { why: string }).why).toMatch(/review --blind/);
+    expect(go(['base.v1'], [sole('base.v1', 5)])).toMatchObject({ action: 'write-base', version: 'base.v2', from: 'base.v1' });
+    const v = ['base.v1', 'base.v2', 'base.v3', 'finish.v1'], l = [sole('base.v1', 5), sole('base.v2', 7), sole('base.v3', 6), sole('finish.v1', 7)];
+    expect(go(v, l)).toMatchObject({ action: 'ready', final: 'finish.v1', issues: [] });
+    expect(latestScores(l).get('base.v2')?.score).toBe(7);
+  });
+
+  test('advisory own scores decide nothing; a plain blind re-score still does not replace an own score', () => {
+    expect(go(['base.v1'], [advisory('base.v1', 9)])).toMatchObject({ action: 'review', version: 'base.v1' });
+    expect(latestScores([advisory('base.v1', 9)]).size).toBe(0);
+    expect(latestScores([{ ...score('base.v1', 4), blind: true }]).size).toBe(0);
+  });
+
+  test('a low sole blind score is an open issue, and spends the extra revision as before', () => {
+    const v = ['base.v1', 'base.v2', 'base.v3', 'finish.v1'], l = [sole('base.v1', 5), sole('base.v2', 6), sole('base.v3', 5.5), sole('finish.v1', 6)];
+    expect(go(v, l)).toMatchObject({ action: 'write-base', version: 'base.v4' });
+    expect(go([...v, 'base.v4'], [...l, sole('base.v4', 5)])).toMatchObject({ action: 'ready', final: 'finish.v1', issues: ['blind re-score 6 is under 6.5'] });
+  });
+});

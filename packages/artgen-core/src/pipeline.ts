@@ -6,7 +6,7 @@
  * approved stays final until something newer is written. Pure logic over the files present and the ledger; the CLI
  * does the I/O.
  */
-import type { LedgerEntry } from './qa/ledger.ts';
+import { isVersionScore, type LedgerEntry } from './qa/ledger.ts';
 import { stageState, stageVerdicts, type GateStage, type StageKeys } from 'artgen-workflow/stages.ts';
 
 export interface Version { name: string; kind: 'base' | 'finish'; n: number }
@@ -125,6 +125,11 @@ export interface PlanInput {
   stageKeys?: Record<string, StageKeys>;
   /** Key of the current placeholder (the file, else the defaults). */
   placeholderKey?: string;
+  /**
+   * `review.scoring: "blind-only"` (#79): a fresh reviewer's blind score is a version's only score (the ledger marks it
+   * `sole`, so `latestScores` reads it). Only the wording of the review step changes here: it asks for the blind sheet.
+   */
+  blindOnly?: boolean;
 }
 
 /** Latest blind score per version (`score --blind` records). */
@@ -147,7 +152,7 @@ export function blindIssues(own: number, blind: { score: number; note?: string }
 /** Latest score (and gate result, failing checks) per version from the ledger. */
 export function latestScores(ledger: LedgerEntry[]): Map<string, { score: number; gate?: boolean; failing?: string[]; note?: string }> {
   const m = new Map<string, { score: number; gate?: boolean; failing?: string[]; note?: string }>();
-  for (const e of ledger) if (e.type === 'score' && !e.blind && e.version && typeof e.score === 'number')
+  for (const e of ledger) if (isVersionScore(e) && e.version && typeof e.score === 'number')
     m.set(e.version, { score: e.score, gate: e.conformance?.pass, failing: e.conformance?.checks?.filter(c => c.status === 'fail').map(c => `${c.id}: ${c.detail}`), ...(typeof e.note === 'string' && e.note && { note: e.note }) });
   return m;
 }
@@ -204,7 +209,7 @@ export function planPasses(input: PlanInput): PassState {
     const sh = stageState(input.ledger, 'shape'), key = input.stageKeys?.[cand]?.shape;
     if (key !== undefined && sh.approvedKey === key) return undefined;
     const iReject = sh.latest?.verdict === 'reject' ? lastIdx(input.ledger, e => e.type === 'stage' && e.stage === 'shape' && e.verdict === 'reject') : -1;
-    if (iReject >= 0 && iReject > lastIdx(input.ledger, e => e.type === 'score' && !e.blind && e.version === cand))
+    if (iReject >= 0 && iReject > lastIdx(input.ledger, e => isVersionScore(e) && e.version === cand))
       return { action: 'write-base', version: next, pass: nextPass, from: cand, why: `the user rejected the shape of ${cand}${sh.latest?.note ? `: "${sh.latest.note}"` : ''} — redraw the silhouette and form before any decoration` };
     const old = [...input.ledger].reverse().find(e => e.type === 'stage' && e.stage === 'shape' && e.verdict === 'approve');
     return {
@@ -215,7 +220,9 @@ export function planPasses(input: PlanInput): PassState {
 
   // any written but unscored version is reviewed first
   const unscored = [...bases, ...finishes].find(v => !scores.has(v.name));
-  if (unscored) return state({ action: 'review', version: unscored.name, pass: pid(unscored.name), why: 'render it, build the review sheet (v(n−1) beside v(n)), score it' });
+  if (unscored) return state({ action: 'review', version: unscored.name, pass: pid(unscored.name), why: input.blindOnly
+    ? 'render it, build the blind sheet (`review --blind`) and have a fresh reviewer score it from that sheet alone (`score --blind --reviewer <name>`): blind-only scoring, so that is its only score'
+    : 'render it, build the review sheet (v(n−1) beside v(n)), score it' });
   for (let i = 1; i <= N; i++) {
     if (bases.some(b => b.n === i)) continue;
     const from = bestOf(i - 1);
@@ -239,7 +246,7 @@ export function planPasses(input: PlanInput): PassState {
   // a final the user approved stays the final until something newer is written (new defaults never reopen it)
   const iApprove = input.ledger.map(e => e.type === 'approve' && e.by === 'user').lastIndexOf(true);
   const approved = iApprove >= 0 ? input.ledger[iApprove].version : undefined;
-  if (approved && vs.some(v => v.name === approved) && !input.ledger.slice(iApprove + 1).some(e => e.type === 'score' && !e.blind && e.version !== approved)) {
+  if (approved && vs.some(v => v.name === approved) && !input.ledger.slice(iApprove + 1).some(e => isVersionScore(e) && e.version !== approved)) {
     const a = scores.get(approved)!;
     return state({ action: 'ready', final: approved, best: best.version, issues: a.gate === false ? a.failing ?? ['gate failed'] : [], why: 'approved by the user; nothing newer since' });
   }

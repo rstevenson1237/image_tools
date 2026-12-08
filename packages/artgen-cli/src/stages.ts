@@ -9,7 +9,7 @@ import {
   defaultPlaceholder, imageTokens, parseVersion, placeholderChecks, placeholderKey, placeholderModule, renderAsset, shapeSheet, STAGES, stageState, stageVerdicts,
   type BriefEntry, type Placeholder, type StageCheck, type StageKeys, type StageId,
 } from 'artgen-core';
-import type { GateStage } from 'artgen-core';
+import { isVersionScore, type GateStage } from 'artgen-core';
 import { effectivePlaceholder, gatesOf, ledgerFor, outDir, passOf, passState, placeholderPath, readPlaceholder, relPath, renderVersion, type AssetDir } from './asset.ts';
 import { strip } from './bench.ts';
 import { appendLedger, writeGrid } from './node.ts';
@@ -89,7 +89,7 @@ export async function stageVerdict(a: AssetDir, stage: GateStage, verdict: 'appr
       const next = (await passState(a)).next;
       version = next.action === 'stage-gate' && next.stage === stage ? next.version : undefined;
       if (!version) {
-        const scored = ledgerFor(a).filter(e => e.type === 'score' && !e.blind && e.version && parseVersion(e.version)?.kind === 'base').map(e => parseVersion(e.version!)!);
+        const scored = ledgerFor(a).filter(e => isVersionScore(e) && e.version && parseVersion(e.version)?.kind === 'base').map(e => parseVersion(e.version!)!);
         version = scored.sort((x, y) => x.n - y.n).pop()?.name;
       }
       if (!version) throw new Error(`${a.brief.id}: no scored base to ${verdict} the ${stage} of — pass --version`);
