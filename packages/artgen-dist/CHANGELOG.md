@@ -20,6 +20,17 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - `directions: 2` (#81): two drawn facings, `se` and `ne`; the runtime already shows `sw` and `nw` by mirroring them.
   RotSprite still needs 4, 8 or 16.
 
+**The size gate (Phase 1)**
+- New stage `size`, after `shape`, gateable per kind or brief. `init` now gates characters and creatures on `size`
+  instead of `shape` (existing configs keep theirs). Under it `base.v1` is a blockout of primitive shapes that goes to
+  the user unscored; a reject changes v1 itself, an approve opens v2 drawn on it (docs/STAGES.md §14).
+- The size key is readable (`s1;se:24x14@31p1;…;rig=…`) and matched with a tolerance (height ±10 %, width ±25 %, 1 px
+  on the ground row and bones, same pieces), so gear, decoration and the outline never reopen the gate (the #68
+  deadlock).
+- `artgen lineup [ids] [--anchors n]`: one sheet of every blockout waiting at the size gate beside finished assets,
+  with drawn heights against the briefs. `review --stage size`, and PR answers `approve <id> size` / `<id>: size: …`.
+- New shape check `shape-connected`: more big pieces than the brief's `pieces` (default 1) fails.
+
 ## 0.14.0 — 2026-11-09
 
 mapgen 0.13.0 → 0.14.0

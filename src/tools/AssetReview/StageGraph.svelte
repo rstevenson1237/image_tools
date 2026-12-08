@@ -26,10 +26,10 @@
   let { view, sheet = null, versions, against, busy = false, onagainst, onverdict }: Props = $props();
 
   const WHY: Record<StageId, string> = {
-    placeholder: 'flat boxes at the right size, pivot and footprint', shape: 'the silhouette of every cell', rig: 'bones and their lengths (rigged assets)', decorate: 'the colours: materials, layers, shading',
+    placeholder: 'flat boxes at the right size, pivot and footprint', shape: 'the silhouette of every cell', size: 'the blockout: height, width, ground line and pieces, within a tolerance', rig: 'bones and their lengths (rigged assets)', decorate: 'the colours: materials, layers, shading',
     decal: 'marks kept on their own layer', lighting: 'normal maps and the light direction', rotation: 'how the facings are made', animation: 'the animation contract and every cell\'s anchors',
   };
-  const isGate = (s: StageId): s is GateStage => s === 'placeholder' || s === 'shape';
+  const isGate = (s: StageId): s is GateStage => s === 'placeholder' || s === 'shape' || s === 'size';
 
   let picked = $state<StageId | null>(null);
   /** The open stage: the one you picked, else the first gated stage that waits for you, else shape. */
@@ -83,14 +83,14 @@
   <div class="detail" data-testid="stage-detail">
     <h4>{open}{view.keys[open] ? ` · ${view.keys[open]}` : ''}</h4>
     <p class="dim small">{WHY[open]}.{view.keys[open] === undefined ? ' It does not apply to this asset.' : ''}</p>
-    {#if open === 'shape' && sheet}
+    {#if (open === 'shape' || open === 'size') && sheet}
       <div class="sheet" aria-label="shape sheet"><PixelPreview img={sheet} scale={Math.max(1, Math.min(2, Math.floor(900 / sheet.w)))} background="#202028" /></div>
     {/if}
     {#if checks.length}
       <ul class="checks">
         {#each checks as c (c.id)}<li class={c.status}><b>{c.id}</b> {c.status}{c.detail ? `: ${c.detail}` : ''}</li>{/each}
       </ul>
-    {:else if open === 'shape' || open === 'placeholder'}
+    {:else if isGate(open)}
       <p class="dim small">No check of this stage failed or was flagged.</p>
     {/if}
 
@@ -105,7 +105,7 @@
         {#if op}
           {#key `${verdict}:${open}:${view.version}`}
             <OperationForm {op} {busy} hide={['via', 'ledger', 'direction', 'user_approved']}
-              fixed={{ asset: view.id, stage: open, ...(open === 'shape' && { version: view.version }) }}
+              fixed={{ asset: view.id, stage: open, ...(open !== 'placeholder' && { version: view.version }) }}
               submit={verdict === 'approve' ? `Record: approve ${open}` : `Record: reject ${open}`} onsubmit={(values) => onverdict(open as GateStage, verdict, values)} />
           {/key}
         {/if}

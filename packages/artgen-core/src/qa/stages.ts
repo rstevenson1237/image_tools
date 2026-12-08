@@ -86,6 +86,7 @@ export function stageKeys(r: RenderResult, dir: Direction, o: { placeholder?: Pl
     if (c.normal) { lit = true; light.str(c.normal.hash()); } else light.str('-');
   }
   keys.shape = shape.hex();
+  keys.size = sizeKey(r, dir);
   const rig = rigKey(r);
   if (rig) keys.rig = rig;
   keys.decorate = look.hex();
@@ -96,6 +97,103 @@ export function stageKeys(r: RenderResult, dir: Direction, o: { placeholder?: Pl
   if (rotate) keys.rotation = new Digest().str(`${r.facings.join(',')}|${rotate}|${r.brief.rotateFrom ?? 'e'}`).hex();
   keys.animation = anim.str(canonicalJson({ ...briefContract(r.brief as BriefEntry, dir), anchors: [] })).hex();
   return keys;
+}
+
+// ---- the size stage (the blockout gate, docs/STAGES.md §14)
+
+/** A detached piece counts when it has at least this share of the largest piece's pixels (a held blade's tip does not). */
+export const PIECE_MIN_SHARE = 0.1;
+
+/** Sizes (pixel counts) of the 8-connected pieces of a mask, largest first. */
+export function maskPieces(m: Uint8Array, w: number, h: number): number[] {
+  const seen = new Uint8Array(w * h), st: number[] = [], out: number[] = [];
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] || !m[i]) continue;
+    let n = 0; seen[i] = 1; st.push(i);
+    while (st.length) {
+      const j = st.pop()!, x = j % w, y = (j - x) / w; n++;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy, k = ny * w + nx;
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && !seen[k] && m[k]) { seen[k] = 1; st.push(k); }
+      }
+    }
+    out.push(n);
+  }
+  return out.sort((a, b) => b - a);
+}
+
+/** Pieces that count (`PIECE_MIN_SHARE` of the largest or more). */
+export const bigPieces = (sizes: number[]): number => sizes.filter(s => s >= sizes[0] * PIECE_MIN_SHARE).length;
+
+/** What the size gate approves, per drawn facing of the stand frame: height, width, lowest row and pieces of the silhouette; and the rig's bone lengths. */
+export interface SizeMeasures { facings: Record<string, { h: number; w: number; low: number; pieces: number }>; rig?: { plan: string; lengths: Record<string, number> } }
+
+function standCells(r: RenderResult): Cell[] {
+  const st = r.cells.filter(c => c.state === r.states[0] && c.frame === 0 && !c.mirrored && !c.rotated);
+  return st.length ? st : r.cells.slice(0, 1);
+}
+
+export function sizeMeasures(r: RenderResult, dir: Direction): SizeMeasures {
+  const [w, h] = r.size, facings: SizeMeasures['facings'] = {};
+  for (const c of standCells(r)) {
+    const m = shapeMask(c.grid, dir);
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    facings[c.facing] = x1 < 0 ? { h: 0, w: 0, low: -1, pieces: 0 } : { h: y1 - y0 + 1, w: x1 - x0 + 1, low: y1, pieces: bigPieces(maskPieces(m, w, h)) };
+  }
+  const g = r.rigs && Object.values(r.rigs)[0]?.[0];
+  return { facings, ...(g && { rig: { plan: g.plan, lengths: Object.fromEntries(Object.keys(g.lengths).sort().map(b => [b, Math.round(g.lengths[b])])) } }) };
+}
+
+/**
+ * The size key: the measures written out (not a digest), so the gate can compare an approved key with a later one
+ * within a tolerance (`sizeMatches`). `s1;se:24x14@31p1;ne:23x14@31p1;rig=quadruped:arm_up=5,…`.
+ */
+export function sizeKey(r: RenderResult, dir: Direction): string {
+  const m = sizeMeasures(r, dir);
+  const f = Object.entries(m.facings).map(([k, v]) => `${k}:${v.h}x${v.w}@${v.low}p${v.pieces}`);
+  return ['s1', ...f, ...(m.rig ? [`rig=${m.rig.plan}:${Object.entries(m.rig.lengths).map(([b, n]) => `${b}=${n}`).join(',')}`] : [])].join(';');
+}
+
+export function parseSizeKey(key: string): SizeMeasures | undefined {
+  const parts = key.split(';');
+  if (parts[0] !== 's1') return undefined;
+  const out: SizeMeasures = { facings: {} };
+  for (const p of parts.slice(1)) {
+    if (p.startsWith('rig=')) {
+      const [plan, ls = ''] = p.slice(4).split(':');
+      out.rig = { plan, lengths: Object.fromEntries(ls.split(',').filter(Boolean).map(x => { const [b, n] = x.split('='); return [b, +n]; })) };
+      continue;
+    }
+    const m = p.match(/^([a-z]+):(\d+)x(\d+)@(-?\d+)p(\d+)$/);
+    if (!m) return undefined;
+    out.facings[m[1]] = { h: +m[2], w: +m[3], low: +m[4], pieces: +m[5] };
+  }
+  return out;
+}
+
+/**
+ * Does `key` still hold what the user approved in `approved`? Same facings and pieces, the same rig plan with every bone
+ * within 1 px, the lowest row within 1 px, the height within 10 % (at least 2 px) and the width within 25 % (at least
+ * 3 px: held gear and a cloak widen a figure without changing its size). A non-size key compares as text.
+ */
+export function sizeMatches(approved: string, key: string): boolean {
+  const a = parseSizeKey(approved), b = parseSizeKey(key);
+  if (!a || !b) return approved === key;
+  const fa = Object.keys(a.facings), fb = Object.keys(b.facings);
+  if (fa.length !== fb.length || fa.some(f => !b.facings[f])) return false;
+  for (const f of fa) {
+    const x = a.facings[f], y = b.facings[f];
+    if (x.pieces !== y.pieces || Math.abs(x.low - y.low) > 1) return false;
+    if (Math.abs(x.h - y.h) > Math.max(2, 0.1 * x.h) || Math.abs(x.w - y.w) > Math.max(3, 0.25 * x.w)) return false;
+  }
+  if (!a.rig !== !b.rig) return false;
+  if (a.rig && b.rig) {
+    if (a.rig.plan !== b.rig.plan) return false;
+    const bones = new Set([...Object.keys(a.rig.lengths), ...Object.keys(b.rig.lengths)]);
+    for (const k of bones) if (Math.abs((a.rig.lengths[k] ?? -99) - (b.rig.lengths[k] ?? 99)) > 1) return false;
+  }
+  return true;
 }
 
 /** The rig stage key (§4.2): plan, bone names and rig-space lengths (0.01 px) of every distinct rig the cells report, in render order; absent when no cell is rigged. */
@@ -309,6 +407,15 @@ export function shapeChecks(r: RenderResult, dir: Direction, o: { brief: BriefEn
   const comp = cells0.map(x => compactness(masks.get(x)!, w, h)).filter(v => v > 0);
   out.push(!comp.length || FILLS.has(o.brief.kind) ? c('shape-read', 'skip', FILLS.has(o.brief.kind) ? 'fills its frame on purpose' : 'no shape')
     : c('shape-read', Math.max(...comp) > SHAPE_READ_MAX ? 'flag' : 'pass', `compactness ${Math.max(...comp).toFixed(2)} (a blob reads above ${SHAPE_READ_MAX})`));
+  // a part cut loose from the body (the gate caught a leg detached in 8 of 40 cells of one approved shape): fail
+  if (FILLS.has(o.brief.kind) || o.brief.kind === 'effect') out.push(c('shape-connected', 'skip', o.brief.kind === 'effect' ? 'effects are often in pieces' : 'fills its frame on purpose'));
+  else {
+    const allow = Math.max(1, Math.floor(o.brief.pieces ?? 1));
+    const loose = r.cells.filter(x => !x.mirrored).map(x => ({ x, n: bigPieces(maskPieces(masks.get(x)!, w, h)) })).filter(p => p.n > allow);
+    out.push(loose.length
+      ? c('shape-connected', 'fail', `${loose.length} cell${loose.length > 1 ? 's' : ''} in ${Math.max(...loose.map(p => p.n))} pieces (allowed ${allow}): ${loose.slice(0, 3).map(p => cellId(p.x)).join(', ')} — join the part to the body, or set the brief's pieces`)
+      : c('shape-connected', 'pass', allow > 1 ? `at most ${allow} pieces, as the brief allows` : 'one piece in every cell'));
+  }
   if (r.facings.length < 2) out.push(c('shape-facings', 'skip', 'one facing'));
   else {
     const first = new Map<string, Uint8Array>();

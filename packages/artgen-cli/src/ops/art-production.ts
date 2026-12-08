@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { IMPORTANCE, type BriefEntry, type Importance, type OpenValues } from 'artgen-core';
 import { VERSION } from '../version.ts';
 import { lockedDirection } from '../w1.ts';
-import { addBrief, approve, recordTokens, TOKEN_PHASES, type AgentGroup, type TokenPhase, briefWarnings, exportPacks, feedback, gallery, importEdit, make, pooledAnalytics, projectAnalytics, projectStatus, readBriefs, removeBriefFile, requireLocked, restyle, rosterRecord, rosterRun, writeAssetSheet, type WorkPacket } from '../w2.ts';
+import { addBrief, approve, recordTokens, TOKEN_PHASES, type AgentGroup, type TokenPhase, briefWarnings, exportPacks, feedback, gallery, importEdit, make, pooledAnalytics, projectAnalytics, projectStatus, readBriefs, removeBriefFile, requireLocked, restyle, lineupRun, rosterRecord, rosterRun, writeAssetSheet, type WorkPacket } from '../w2.ts';
 import { assetOf, assetParam, directionParam, idsParam, ledgerParam, packetLine, projectPng, sizeKey, statusTable, stepName, text, type Inp } from './art-shared.ts';
 import { sweepAsset } from '../sweep.ts';
 import { defineOp, p } from './registry.ts';
@@ -311,6 +311,21 @@ export const roster = defineOp({
     ].join('\n'),
   },
   mcp: { exclude: ROSTER_SKILL }, python: {},
+});
+
+export const lineupOp = defineOp({
+  name: 'lineup', module: 'art', effect: 'render', summary: 'One sheet of the blockouts waiting at the size gate beside finished assets, with drawn heights against the briefs.',
+  params: { ids: idsParam('brief ids; default every asset at the size gate'), anchors: p.num('finished assets shown for scale (default 4)') },
+  run: (i: Inp, ctx) => lineupRun(ctx.project(), { ids: i.ids, anchors: i.anchors }),
+  cli: {
+    usage: '       artgen lineup [ids] [--anchors n]',
+    text: r => [
+      `lineup: ${r.sheets.join(', ')} (~${r.tokens} image tokens): ${r.waiting.length} at the size gate (${r.waiting.join(', ')})${r.anchors.length ? `, anchors ${r.anchors.join(', ')}` : ''}`,
+      ...r.sizes.map((x: any) => `  ${(r.waiting.includes(x.id) ? '* ' : '  ') + x.id.padEnd(16)} ${String(x.drawn).padStart(3)} px${x.expected !== undefined ? `, expected ${x.expected} px for ${x.height} m (${x.dev! >= 0 ? '+' : ''}${Math.round(x.dev! * 100)} %)${x.flag ? ' FLAG' : ''}` : ''}`),
+      'next: show the sheet to the user; per asset, artgen review --stage size <id> --approve, or --reject "<what to change>"',
+    ].join('\n'),
+  },
+  mcp: {}, python: {},
 });
 
 export const rosterRecordOp = defineOp({

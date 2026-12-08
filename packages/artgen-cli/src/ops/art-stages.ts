@@ -33,7 +33,7 @@ export const placeholderOp = defineOp({
 
 export const stagesOp = defineOp({
   name: 'stages', module: 'art', effect: 'read', summary: 'The stages of a version: each key, whether the user approved it as it is, and the stage checks.',
-  description: 'The stages of a version (placeholder, shape, rig, decorate, decal, lighting, rotation, animation): each stage\'s key (a digest of its result) and its state (approved, changed since the approval, new, n/a), the stage checks (placeholder and shape) and the asset\'s gates.',
+  description: 'The stages of a version (placeholder, shape, size, rig, decorate, decal, lighting, rotation, animation): each stage\'s key (a digest of its result) and its state (approved, changed since the approval, new, n/a), the stage checks (placeholder and shape) and the asset\'s gates.',
   params: { asset: assetParam('the asset: a brief id or an asset directory'), version: versionParam(), direction: directionParam(), ledger: ledgerParam() },
   async run(i: Inp, ctx) { const a = assetOf(ctx, i); return stagesRun(a, versionOf(ctx, a, i)); },
   cli: {
@@ -47,11 +47,11 @@ export const stagesOp = defineOp({
   mcp: { content: r => [text(r)] }, python: {},
 });
 
-const stageParam = () => p.oneOf(GATEABLE, 'the stage: placeholder or shape', { positional: true, required: true, error: GATEABLE.join(' | ') });
+const stageParam = () => p.oneOf(GATEABLE, 'the stage: placeholder, shape or size', { positional: true, required: true, error: GATEABLE.join(' | ') });
 
 export const stageApprove = defineOp({
-  name: 'stage.approve', module: 'art', effect: 'write', summary: 'Record the user\'s approval of a stage (placeholder or shape) as it is now.',
-  description: 'Record the USER\'s approval of a stage gate (placeholder or shape) as it is now: the stage key is recorded, so a later revision that keeps it passes the gate without asking again. Call only after the user said so in this conversation; user_approved must be true and note should quote them. Refused while a check of that stage fails, unless force.',
+  name: 'stage.approve', module: 'art', effect: 'write', summary: 'Record the user\'s approval of a stage (placeholder, shape or size) as it is now.',
+  description: 'Record the USER\'s approval of a stage gate (placeholder, shape or size) as it is now: the stage key is recorded, so a later revision that keeps it passes the gate without asking again. Call only after the user said so in this conversation; user_approved must be true and note should quote them. Refused while a check of that stage fails, unless force.',
   params: {
     asset: assetParam('the asset: a brief id or an asset directory'), stage: stageParam(), version: versionParam('the version approved; default the one the gate names, else the latest scored base'),
     note: p.str('the user\'s words'), force: p.bool('approve although a check of the stage fails (recorded as forced)'),
@@ -63,7 +63,7 @@ export const stageApprove = defineOp({
     return stageVerdict(assetOf(ctx, i), i.stage, 'approve', { version: i.version, note: i.note, via: i.via, force: i.force === true });
   },
   cli: {
-    usage: '       artgen stage approve <id> <placeholder|shape> [--version v] [--note "..."] [--via pr] [--force]   user approval of a gate',
+    usage: '       artgen stage approve <id> <placeholder|shape|size> [--version v] [--note "..."] [--via pr] [--force]   user approval of a gate',
     text: ({ entry }) => `approved the ${entry.stage} of ${entry.asset}${entry.version ? ` ${entry.version}` : ''} (key ${entry.key})${entry.forced ? ' - forced past failing checks' : ''}`,
     json: ({ entry }) => entry,
   },
@@ -71,8 +71,8 @@ export const stageApprove = defineOp({
 });
 
 export const stageReject = defineOp({
-  name: 'stage.reject', module: 'art', effect: 'write', summary: 'Record the user\'s rejection of a stage (placeholder or shape), with what to change.',
-  description: 'Record the USER\'s rejection of a stage gate (placeholder or shape), with their words. The pass machine then asks for a new base that redraws the silhouette and form (shape) before any decoration. Call only after the user said so in this conversation; user_approved must be true and note must be their words.',
+  name: 'stage.reject', module: 'art', effect: 'write', summary: 'Record the user\'s rejection of a stage (placeholder, shape or size), with what to change.',
+  description: 'Record the USER\'s rejection of a stage gate (placeholder, shape or size), with their words. The pass machine then asks for a new base that redraws the silhouette and form (shape) before any decoration. Call only after the user said so in this conversation; user_approved must be true and note must be their words.',
   params: {
     asset: assetParam('the asset: a brief id or an asset directory'), stage: stageParam(), version: versionParam('the version rejected; default the one the gate names, else the latest scored base'),
     note: p.str('what the user asked for', { required: 'stage reject: --note "<what the user asked for>" is required' }),
@@ -85,7 +85,7 @@ export const stageReject = defineOp({
     return stageVerdict(assetOf(ctx, i), i.stage, 'reject', { version: i.version, note: i.note, via: i.via });
   },
   cli: {
-    usage: '       artgen stage reject <id> <placeholder|shape> --note "..." [--version v] [--via pr]   user rejection of a gate',
+    usage: '       artgen stage reject <id> <placeholder|shape|size> --note "..." [--version v] [--via pr]   user rejection of a gate',
     text: ({ entry }) => `rejected the ${entry.stage} of ${entry.asset}${entry.version ? ` ${entry.version}` : ''}: ${entry.note}`,
     json: ({ entry }) => entry,
   },

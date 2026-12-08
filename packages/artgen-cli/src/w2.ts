@@ -425,6 +425,36 @@ export async function rosterRun(p: Project, o: { ids?: string[]; seed?: number; 
   return { lineup: sheets[0], silhouettes: sheets[1], sheets, assets: rel(p, f('roster-assets.json')), tokens, seed, stage, sizes: res.sizes, pairs: res.pairs, skipped };
 }
 
+export interface LineupRun { sheets: string[]; tokens: number; waiting: string[]; anchors: string[]; sizes: RosterSize[] }
+
+/**
+ * The size gate's lineup (STAGES.md §14): every blockout waiting at the size gate (its gate version), beside up to
+ * `anchors` finished assets for scale, on one ground line, with drawn heights against the briefs' heights. One sheet
+ * the user approves sizes from at once (`artgen review --stage size <id> --approve` per asset). Writes
+ * `sheets/lineup.png` (`lineup-1.png`… past one page); no ledger entry: it is a view, not a review.
+ */
+export async function lineupRun(p: Project, o: { ids?: string[]; anchors?: number } = {}): Promise<LineupRun> {
+  const dir = requireLocked(p), briefs = readBriefs(p), all = await projectStatus(p, o.ids?.length ? o.ids : undefined);
+  const waiting = all.filter(r => r.next?.action === 'stage-gate' && r.next.stage === 'size' && r.next.version);
+  if (!waiting.length) throw new Error(`lineup: no asset is waiting at the size gate${o.ids?.length ? ` among ${o.ids.join(', ')}` : ''}`);
+  const anchorRows = (o.ids?.length ? await projectStatus(p) : all).filter(r => r.final && !TILE_KINDS.has(r.kind) && !waiting.includes(r)).slice(0, o.anchors ?? 4);
+  const items: RosterItem[] = [];
+  for (const [r, version] of [...waiting.map(r => [r, (r.next as { version: string }).version] as const), ...anchorRows.map(r => [r, r.final!] as const)]) {
+    const b = briefs.find(x => x.id === r.id)!, v = await renderVersion(openAsset(join(p.root, r.path)), version);
+    items.push({ id: r.id, kind: b.kind, grid: v.render.cells[0].grid, drawn: drawnHeight(standFrames(v.render)), notes: b.notes, height: b.height });
+  }
+  const res = roster(items, { bg: dir.background ?? '#202020', pxPerMetre: pxPerMetre(dir), heightFail: projectConfig(p).review.heightFail });
+  const many = res.pages.length > 1, sheets: string[] = [];
+  let tokens = 0;
+  res.pages.forEach((pg, i) => {
+    const f = join(p.art, 'sheets', `lineup${many ? `-${i + 1}` : ''}.png`);
+    writeGrid(f, pg.lineup);
+    sheets.push(rel(p, f));
+    tokens += imageTokens(pg.lineup.w, pg.lineup.h);
+  });
+  return { sheets, tokens, waiting: waiting.map(r => r.id), anchors: anchorRows.map(r => r.id), sizes: res.sizes };
+}
+
 /** Record a roster review (`RosterReview` JSON from a fresh reviewer): per-asset open issues on the finals it saw. */
 export function rosterRecord(p: Project, file: string, reviewer = 'self'): { issues: Record<string, string[]>; notes: string[] } {
   const ledgerAll = parseLedger(existsSync(ledgerFile(p)) ? readFileSync(ledgerFile(p), 'utf8') : '');
@@ -617,8 +647,8 @@ export async function restyle(p: Project, o: { from?: number } = {}): Promise<Re
     const d = restyleDiff(before.strip, after.strip, from, to);
     // which stages' keys moved (docs/STAGES.md §5.6); the sheet says so only for assets that use gates, so other sheets stay as they were
     const diff = diffStageKeys(before.stages.keys, after.stages.keys), stages = { same: STAGES.filter(k => diff[k] === 'same'), changed: STAGES.filter(k => diff[k] !== 'same' && diff[k] !== 'n/a') };
-    const gated = gatesOf(a).includes('shape');
-    sheetRows.push({ label: `${r.id} ${r.final}: ${d.changedPct}% px changed, tokens kept ${Math.round(d.tokenSame * 100)}%${gated ? (diff.shape === 'same' ? ' shape kept' : ' SHAPE CHANGED') : ''}${after.report.pass ? '' : ' GATE FAIL'}${after.stale?.length ? ' FINISH-STALE' : ''}`, before: thumb(before.render), after: thumb(after.render), mask: tokenDiffMask(thumb(before.render), thumb(after.render), from, to), bg: to.background });
+    const gated = gatesOf(a).includes('shape') ? 'shape' : gatesOf(a).includes('size') ? 'size' : undefined;
+    sheetRows.push({ label: `${r.id} ${r.final}: ${d.changedPct}% px changed, tokens kept ${Math.round(d.tokenSame * 100)}%${gated ? (diff[gated] === 'same' ? ` ${gated} kept` : ` ${gated.toUpperCase()} CHANGED`) : ''}${after.report.pass ? '' : ' GATE FAIL'}${after.stale?.length ? ' FINISH-STALE' : ''}`, before: thumb(before.render), after: thumb(after.render), mask: tokenDiffMask(thumb(before.render), thumb(after.render), from, to), bg: to.background });
     assets.push({ id: r.id, final: r.final!, changedPct: d.changedPct, tokenSame: d.tokenSame, consistent: d.consistent, gate: after.report.pass, stale: after.stale ?? [], stages });
     appendLedger(ledgerFile(p), { type: 'restyle', asset: r.id, version: r.final, from: { id: from.id, version: from.version }, direction: { id: to.id, version: to.version }, changedPct: d.changedPct, tokenSame: d.tokenSame, consistent: d.consistent, gate: after.report.pass, outputHash: after.strip.hash(), stages, ...(after.stale?.length && { stale: after.stale }), by: 'agent' });
   }

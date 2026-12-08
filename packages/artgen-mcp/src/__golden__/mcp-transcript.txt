@@ -1494,6 +1494,7 @@ text: {
   "stages": {
     "placeholder": "171fda3f",
     "shape": "16392f5c",
+    "size": "s1;s:30x20@29p1",
     "decorate": "19728dce",
     "animation": "07842618"
   },
@@ -1589,6 +1590,7 @@ text: {
         "same": [
           "placeholder",
           "shape",
+          "size",
           "lighting",
           "animation"
         ],
@@ -1609,6 +1611,7 @@ text: {
         "same": [
           "placeholder",
           "shape",
+          "size",
           "decorate",
           "lighting",
           "animation"
@@ -1628,6 +1631,7 @@ text: {
         "same": [
           "placeholder",
           "shape",
+          "size",
           "lighting",
           "animation"
         ],
@@ -1648,6 +1652,7 @@ text: {
         "same": [
           "placeholder",
           "shape",
+          "size",
           "animation"
         ],
         "changed": [
@@ -1667,6 +1672,7 @@ text: {
         "same": [
           "placeholder",
           "shape",
+          "size",
           "animation"
         ],
         "changed": [
@@ -1686,6 +1692,7 @@ text: {
         "same": [
           "placeholder",
           "shape",
+          "size",
           "animation"
         ],
         "changed": [
@@ -1705,6 +1712,7 @@ text: {
         "same": [
           "placeholder",
           "shape",
+          "size",
           "animation"
         ],
         "changed": [
@@ -1724,6 +1732,7 @@ text: {
         "same": [
           "placeholder",
           "shape",
+          "size",
           "lighting",
           "animation"
         ],
