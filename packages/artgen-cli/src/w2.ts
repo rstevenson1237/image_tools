@@ -340,6 +340,23 @@ function thumb(r: RenderResult): Grid {
 export interface GalleryResult { sheets: string[]; tokens: number; assets: { id: string; final: string; score?: number; blind?: number; reviewer?: string; issues: string[]; belowBar?: boolean; top?: { version: string; score: number } }[] }
 
 /** Who scored a final and its blind re-score, from the asset's ledger (rev 9). */
+/**
+ * A warning when more than half of the approved assets (four or more) scored exactly `approveMin`: scores that sit on
+ * the bar say the bar is being reached by retrying through score noise, not by better art (review F3: change the
+ * approach after two attempts, measure test-retest before moving the bar). The score is the blind one where there is one.
+ */
+export function atTheBar(p: Project, approveMin: number, also?: [string, string]): string | undefined {
+  const ledger = parseLedger(existsSync(ledgerFile(p)) ? readFileSync(ledgerFile(p), 'utf8') : ''), approved = new Map<string, string>();
+  // asset approvals only: not the direction's lock, nor a map's or dungeon's (`kind:id` subjects)
+  for (const e of ledger) if (e.type === 'approve' && e.by === 'user' && typeof e.version === 'string' && e.asset !== 'direction' && !isSubjectKey(e.asset)) approved.set(e.asset, e.version);
+  if (also) approved.set(also[0], also[1]);
+  if (approved.size < 4) return undefined;
+  const own = new Map<string, number>(), blind = new Map<string, number>();
+  for (const e of ledger) if (e.type === 'score' && typeof e.score === 'number' && e.version) (e.blind ? blind : own).set(`${e.asset}@${e.version}`, e.score);
+  const at = [...approved].filter(([id, v]) => (blind.get(`${id}@${v}`) ?? own.get(`${id}@${v}`)) === approveMin).length;
+  return at * 2 > approved.size ? `${at} of ${approved.size} approved assets scored exactly ${approveMin} (review.approveMin): the bar is likely being reached through score noise — after two attempts change the approach rather than retry` : undefined;
+}
+
 function reviewOf(a: AssetDir, final: string): { reviewer?: string; blind?: number } {
   const ledger = ledgerFor(a), own = [...ledger].reverse().find(e => isVersionScore(e) && e.version === final);
   return { reviewer: typeof own?.reviewer === 'string' ? own.reviewer : undefined, blind: blindScores(ledger).get(final)?.score };
@@ -528,6 +545,9 @@ export async function approve(p: Project, id: string, note = '', via?: string): 
   if (rv.blind === undefined) warnings.push(rv.reviewer === 'self' || !rv.reviewer ? 'scored only by the agent that made it, with no blind re-score' : 'no blind re-score of the final');
   warnings.push(...row.issues.filter(x => x.startsWith('blind re-score')));
   if (rv.blind !== undefined && rv.blind < cfg.approveMin && !warnings.some(x => x.startsWith('blind re-score'))) warnings.push(`blind re-score ${rv.blind} is under ${cfg.approveMin}`);
+  // the megadungeon review (F3): 62 % of its shipped assets sat at exactly 6.5 — the bar was being chased through noise
+  const bar = atTheBar(p, cfg.approveMin, [id, row.final!]);
+  if (bar) warnings.push(bar);
   // the keys of the stages the user approved: copied from the final's latest score entry (no new render)
   const stages = [...ledgerFor(a)].reverse().find(x => isVersionScore(x) && x.version === row.final)?.stages;
   const e = { type: 'approve' as const, asset: id, version: row.final, sourceHash: finalHash(a, row.final!), outputHash: r.strip.hash(), ...(stages && typeof stages === 'object' ? { stages: stages as object } : {}), sheet: existsSync(kept) ? relative(p.art, kept).split('\\').join('/') : sheet, direction: { id: dir.id, version: dir.version }, note, ...(warnings.length && { warnings }), by: 'user' as const, ...(via && { via }) };

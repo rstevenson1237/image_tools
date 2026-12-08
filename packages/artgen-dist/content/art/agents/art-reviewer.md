@@ -26,6 +26,9 @@ asset's score lean on another's.
    those words (outline, banding, clusters, jaggies, stray pixels, pillow shading): with `review.finish: auto` the
    finishing pass only runs when a note names one, or when the base already clears the approval bar.
 
+**Reference sheet**: when given `out/refsheet.png`, read it before the review sheet. Its title is what must read at game size; score
+whether that reads.
+
 **Shape sheet** (asked to review a shape: `{{ARTGEN}} review <assetDir> --version <version> --stage shape`): the sheet
 shows each facing's silhouette in one flat colour at 1× and 3×, the placeholder body box and pivot in pink, and the shape
 checks. Score the silhouette only — does it read at 1×, the pose, the proportions, the facings telling apart, the feet on

@@ -14,6 +14,7 @@
  * west facings are the flipped finished east cells. Each patch records the pixels it covered; after a re-render,
  * `finishStale` reports patches whose underlying pixels changed (the asset goes back for review).
  */
+import { conformance } from './qa/conformance.ts';
 import { dirContext, type DirContext, type Direction } from 'artgen-scene/direction.ts';
 import { normHex } from 'artgen-primitives/lib/color.ts';
 import { Grid } from 'artgen-primitives/lib/grid.ts';
@@ -126,6 +127,20 @@ export function makePx(dc: DirContext, record: (p: Omit<PatchRecord, 'cell'>) =>
   const batch = (g: Grid, writes: [number, number, string | null][]) => {
     for (const [x, y, c] of writes) if (c === null) g.clear(x, y); else g.set(x, y, c);
     return g;
+  };
+  /**
+   * Gate-aware writes (selout, rim): an op that would turn a passing `line` or `light` check into a failure on this cell
+   * writes only the longest prefix of its pixels that keeps them passing (the megadungeon review: under a dark outer
+   * line both ops failed the gate). `force` writes them all.
+   */
+  const gateOf = (g: Grid) => { const c = conformance({ frames: [g], dir: dc }).checks; return { line: c.find(x => x.id === 'line')?.status, light: c.find(x => x.id === 'light')?.status }; };
+  const gated = (g: Grid, writes: [number, number, string | null][], force?: boolean) => {
+    if (force || !writes.length) return batch(g, writes);
+    const before = gateOf(g), broke = (k: number) => { const a = gateOf(batch(g.clone(), writes.slice(0, k))); return (before.line !== 'fail' && a.line === 'fail') || (before.light !== 'fail' && a.light === 'fail'); };
+    if (!broke(writes.length)) return batch(g, writes);
+    let lo = 0, hi = writes.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (broke(mid)) hi = mid - 1; else lo = mid; }
+    return batch(g, writes.slice(0, lo));
   };
   const plot = (g: Grid, x: number, y: number, c: string) => { if (!guard.has(`${x},${y}`)) g.set(x, y, c); };
 
@@ -272,15 +287,15 @@ export function makePx(dc: DirContext, record: (p: Omit<PatchRecord, 'cell'>) =>
     },
 
     light: {
-      /** Edges facing the light → lightest step (`side: 'away'`: edges facing away step one lighter). */
-      rim(g: Grid, o: OpOptions & { side?: 'lit' | 'away' } = {}): Grid {
+      /** Edges facing the light → lightest step (`side: 'away'`: edges facing away step one lighter). Gate-aware: stops before it would fail `line` or `light` (`force` to write all). */
+      rim(g: Grid, o: OpOptions & { side?: 'lit' | 'away'; force?: boolean } = {}): Grid {
         const w: [number, number, string][] = [], s = o.side === 'away' ? -1 : 1;
         each(g, o, (x, y) => {
           if (!fill(g, x, y)) return;
           const c = g.get(x, y)!;
           if ((lx && open(g, x + lx * s, y)) || (ly && open(g, x, y + ly * s))) w.push([x, y, s > 0 ? step(c, -99) : step(c, -1)]);
         });
-        return batch(g, w);
+        return gated(g, w, o.force);
       },
       /** Set one pixel to the lightest step of its ramp (or a token). */
       highlight(g: Grid, at: Pt, token?: string): Grid {
@@ -306,8 +321,8 @@ export function makePx(dc: DirContext, record: (p: Omit<PatchRecord, 'cell'>) =>
     },
 
     outline: {
-      /** Selective outline: outline pixels on the lit side take the darkest step of the fill they border. */
-      selout(g: Grid, o: OpOptions & { side?: 'lit' | 'all' } = {}): Grid {
+      /** Selective outline: outline pixels on the lit side take the darkest step of the fill they border. Gate-aware: stops before it would fail `line` or `light` (`force` to write all). */
+      selout(g: Grid, o: OpOptions & { side?: 'lit' | 'all'; force?: boolean } = {}): Grid {
         const w: [number, number, string][] = [];
         each(g, { region: o.region }, (x, y) => {
           if (!opaque(g, x, y) || g.get(x, y) !== outline) return;
@@ -320,7 +335,7 @@ export function makePx(dc: DirContext, record: (p: Omit<PatchRecord, 'cell'>) =>
             if (r.length > 1 && hit[1] < r.length - 1) { w.push([x, y, r[r.length - 1]]); break; }
           }
         });
-        return batch(g, w);
+        return gated(g, w, o.force);
       },
       /** Inner line where ramp `between[0]` meets `between[1]`: the first ramp's pixels there take `color` (default its darkest step). */
       inner(g: Grid, o: OpOptions & { between: [string, string]; color?: string }): Grid {

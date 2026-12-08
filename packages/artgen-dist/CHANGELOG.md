@@ -51,6 +51,14 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - New scene spec type `smooth` (`{ type: 'smooth', r, shapes }`): a union with the creases filled; `Mask.erode` and
   `Mask.close` in the primitives.
 
+**Reference sheets and the review's leftovers (Phase 4)**
+- `artgen refsheet <id> [--version v] [--images …]`: the anchors and the blockout on one ground line at 1x and 3x, the
+  brief's new `reads` line (`brief add --reads`) as the title, the reference images; `out/refsheet.png`, read by the
+  maker and the blind reviewer alike (docs/REFSHEET.md).
+- `px.outline.selout` and `px.light.rim` are gate-aware: they stop before turning a passing `line` or `light` check
+  into a failure (`force: true` for the old behaviour).
+- `approve` warns when more than half of four or more approved assets scored exactly `review.approveMin`.
+
 ## 0.14.0 — 2026-11-09
 
 mapgen 0.13.0 → 0.14.0

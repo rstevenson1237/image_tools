@@ -1,4 +1,5 @@
 /** The production operations (W2): briefs, `make`, `status`, `gallery`, `feedback`, `sweep` (A3), `approve`, `roster`, `export`, `restyle`, `import-edit`, `analytics`. Implementations moved here from `cli.ts` and the MCP server. */
+import { refsheet } from '../refsheet.ts';
 import { writeFileSync } from 'node:fs';
 import { IMPORTANCE, type BriefEntry, type Importance, type OpenValues } from 'artgen-core';
 import { VERSION } from '../version.ts';
@@ -41,6 +42,7 @@ export const briefAdd = defineOp({
     notes: p.str('notes for the maker'), gates: p.list('string', 'stages the user approves before the pipeline goes on: placeholder, shape, size (replaces review.gates for this brief)'),
     rotate: p.oneOf(['rotsprite'] as const, 'make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8', { error: 'rotsprite' }),
     rotate_from: p.str('the facing a rotated asset draws (default e)'),
+    reads: p.str('what must read at game size, in a line ("three heads"): the reference sheet\'s title'),
     layered: p.bool('start from the layered template (docs/LAYERS.md): named layers a revision changes one at a time'),
     pieces: p.num('separate pieces the silhouette may have (default 1): a floating shield, a swarm (shape-connected)'),
     rigged: p.bool('a rigged 3D figure built along the 3D body rig of its body (humanoid, or with --body quadruped, large, flyer or serpent); artgen rig exports its skinned .glb'),
@@ -63,7 +65,7 @@ export const briefAdd = defineOp({
       ...(i.notes && { notes: i.notes }), ...(i.height !== undefined && { height: i.height }),
       ...(i.object && { object: i.object }), ...(i.body && { body: i.body as BriefEntry['body'] }), ...(i.gates && { gates: i.gates as BriefEntry['gates'] }),
       ...(i.rotate && { rotate: i.rotate as BriefEntry['rotate'] }), ...(i.rotate_from && { rotateFrom: i.rotate_from }),
-      ...(i.rigged && { rigged: true }), ...(i.layered && { layered: true }), ...(i.pieces !== undefined && { pieces: i.pieces }),
+      ...(i.rigged && { rigged: true }), ...(i.layered && { layered: true }), ...(i.reads && { reads: i.reads }), ...(i.pieces !== undefined && { pieces: i.pieces }),
       ...(i.footprint && { building: { footprint: footprintOf(i.footprint as string) } }), ...(i.form && { plant: { form: i.form as NonNullable<BriefEntry['plant']>['form'] } }),
       ...(i.vary !== undefined && { vary: { variants: i.vary, ...(i.open && { open: openValues(i.open as string[]) }) } }),
     };
@@ -326,6 +328,17 @@ export const lineupOp = defineOp({
       ...r.sizes.map((x: any) => `  ${(r.waiting.includes(x.id) ? '* ' : '  ') + x.id.padEnd(16)} ${String(x.drawn).padStart(3)} px${x.expected !== undefined ? `, expected ${x.expected} px for ${x.height} m (${x.dev! >= 0 ? '+' : ''}${Math.round(x.dev! * 100)} %)${x.flag ? ' FLAG' : ''}` : ''}`),
       'next: show the sheet to the user; per asset, artgen review --stage size <id> --approve, or --reject "<what to change>"',
     ].join('\n'),
+  },
+  mcp: {}, python: {},
+});
+
+export const refsheetOp = defineOp({
+  name: 'refsheet', module: 'art', effect: 'render', summary: 'The reference sheet a maker and a blind reviewer read first: anchors and the blockout on one ground line, what must read, the reference images.',
+  params: { id: p.str('the brief id', { positional: true, required: true }), version: p.str('the version to show (default the blockout, base.v1)'), images: p.list('string', 'more reference PNGs, paths under art/') },
+  run: (i: Inp, ctx) => refsheet(ctx.project(), i.id, { version: i.version, images: i.images as string[] | undefined }),
+  cli: {
+    usage: '       artgen refsheet <id> [--version v] [--images a.png,b.png]',
+    text: r => [`reference sheet ${r.path} (~${r.tokens} image tokens): ${r.version ?? 'no version yet'} beside ${r.anchors.length ? r.anchors.join(', ') : 'no anchors'}; ${r.refs} reference image${r.refs === 1 ? '' : 's'}${r.reads ? `; must read: ${r.reads}` : '; no reads line in the brief (brief add --reads)'}`, ...r.warnings.map((w: string) => `  warning: ${w}`), 'next: give the same sheet to the maker and to the blind reviewer'].join('\n'),
   },
   mcp: {}, python: {},
 });

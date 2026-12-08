@@ -313,10 +313,24 @@ describe('finishing ops', () => {
     const px = makePx(dc);
     const t = block(); px.light.tone(t, { region: [2, 2, 3, 3] }); expect(t.get(2, 2)).toBe(lt); expect(t.get(6, 6)).toBe(mid);
     const r = block(); px.light.rim(r); expect(r.get(2, 4)).toBe(lt); expect(r.get(7, 4)).toBe(mid);
-    const s = block(); px.outline.selout(s); expect(s.get(1, 4)).toBe(RAMPS.stone[3]); expect(s.get(8, 4)).toBe(O);
+    const s = block(); px.outline.selout(s, { force: true }); expect(s.get(1, 4)).toBe(RAMPS.stone[3]); expect(s.get(8, 4)).toBe(O);
     const w = block(); px.outline.weight(w); expect(w.get(0, 4)).toBe(O);
     const gl = block(); px.fx.glint(gl, [4, 4], 'gold.0', { shape: 'plus' }); expect(gl.get(4, 4)).toBe(RAMPS.gold[0]); expect(gl.get(5, 4)).toBe(lt);
     expect(() => px.set(block(), [0, 0], 'nope.1')).toThrow('unknown colour token');
+  });
+
+  test('selout and rim are gate-aware: under a dark outer line they stop before line or light would fail (force writes all)', () => {
+    const px = makePx(dc), status = (g: Grid, id: string) => conformance({ frames: [g], dir: dc }).checks.find(c => c.id === id)!.status;
+    expect(status(block(), 'line')).toBe('pass');
+    const s = block(); px.outline.selout(s);
+    expect(status(s, 'line')).toBe('pass'); // stopped short: a full selout would take the dark line under its minimum share
+    const all = block(); px.outline.selout(all, { force: true });
+    expect(status(all, 'line')).toBe('fail');
+    expect(s.diffCount(block())).toBeLessThan(all.diffCount(block()));
+    // rim on the side away from the light: lit edges must not end up darker than shaded ones
+    const away = (g: Grid) => { px.light.rim(g, { side: 'away' }); px.light.rim(g, { side: 'away' }); return g; };
+    const lit = block().fill(2, 2, 6, 6, RAMPS.stone[2]);
+    expect(status(away(lit.clone()), 'light')).not.toBe('fail');
   });
 
   test('with a selout direction the silhouette is the line: fill ops leave it alone', () => {

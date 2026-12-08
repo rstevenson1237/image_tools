@@ -30,6 +30,8 @@ export interface BriefEntry extends Brief {
   gates?: GateStage[];
   /** Separate pieces the silhouette may have (default 1): a figure with a floating orb or a swarm sets more (`shape-connected`). */
   pieces?: number;
+  /** What must read at game size, in a line ("three heads", "blades in both hands"): the reference sheet's title (`artgen refsheet`). */
+  reads?: string;
   /** Start from a layered template (docs/LAYERS.md) where the kind has one: named layers a revision can change one at a time. */
   layered?: boolean;
   /** Draw the face and decoration layers at any size (true) or never (false); default: only above 40 px (the size tier). */
@@ -251,6 +253,7 @@ export function validateBrief(b: unknown, where = 'brief'): string[] {
   if (b.size !== undefined && typeof b.size !== 'string' && !(Array.isArray(b.size) && b.size.length === 2 && b.size.every(n => Number.isInteger(n) && n > 0))) e.push(`${at}: size must be a direction scale key or [w, h]`);
   if (b.states !== undefined && !(Array.isArray(b.states) && b.states.length && b.states.every(s => typeof s === 'string' && ID.test(s)))) e.push(`${at}: states must be a non-empty list of names`);
   if (b.pieces !== undefined && !(Number.isInteger(b.pieces) && (b.pieces as number) >= 1)) e.push(`${at}: pieces must be a whole number, 1 or more`);
+  if (b.reads !== undefined && (typeof b.reads !== 'string' || !b.reads.trim())) e.push(`${at}: reads must be a line of text`);
   for (const k of ['layered', 'detailLayers'] as const) if (b[k] !== undefined && typeof b[k] !== 'boolean') e.push(`${at}: ${k} must be true or false`);
   if (b.directions !== undefined && ![1, 2, 4, 8, 16].includes(b.directions as number)) e.push(`${at}: directions must be 1, 2, 4, 8 or 16`);
   if (b.anims !== undefined) {
