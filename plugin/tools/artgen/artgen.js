@@ -10743,8 +10743,8 @@ var STAGES, GATEABLE, isGateStage;
 var init_stages = __esm({
   "../artgen-workflow/src/stages.ts"() {
     "use strict";
-    STAGES = ["placeholder", "shape", "rig", "decorate", "decal", "lighting", "rotation", "animation"];
-    GATEABLE = ["placeholder", "shape"];
+    STAGES = ["placeholder", "shape", "size", "rig", "decorate", "decal", "lighting", "rotation", "animation"];
+    GATEABLE = ["placeholder", "shape", "size"];
     isGateStage = (s2) => GATEABLE.includes(s2);
   }
 });
@@ -26887,6 +26887,7 @@ function stageKeys(r, dir, o = {}) {
     } else light.str("-");
   }
   keys.shape = shape2.hex();
+  keys.size = sizeKey(r, dir);
   const rig3 = rigKey(r);
   if (rig3) keys.rig = rig3;
   keys.decorate = look.hex();
@@ -26897,6 +26898,90 @@ function stageKeys(r, dir, o = {}) {
   if (rotate3) keys.rotation = new Digest().str(`${r.facings.join(",")}|${rotate3}|${r.brief.rotateFrom ?? "e"}`).hex();
   keys.animation = anim2.str(canonicalJson({ ...briefContract(r.brief, dir), anchors: [] })).hex();
   return keys;
+}
+function maskPieces(m, w, h) {
+  const seen = new Uint8Array(w * h), st = [], out = [];
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] || !m[i]) continue;
+    let n = 0;
+    seen[i] = 1;
+    st.push(i);
+    while (st.length) {
+      const j = st.pop(), x = j % w, y = (j - x) / w;
+      n++;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy, k = ny * w + nx;
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && !seen[k] && m[k]) {
+          seen[k] = 1;
+          st.push(k);
+        }
+      }
+    }
+    out.push(n);
+  }
+  return out.sort((a, b) => b - a);
+}
+function standCells(r) {
+  const st = r.cells.filter((c) => c.state === r.states[0] && c.frame === 0 && !c.mirrored && !c.rotated);
+  return st.length ? st : r.cells.slice(0, 1);
+}
+function sizeMeasures(r, dir) {
+  const [w, h] = r.size, facings = {};
+  for (const c of standCells(r)) {
+    const m = shapeMask(c.grid, dir);
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) {
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    facings[c.facing] = x1 < 0 ? { h: 0, w: 0, low: -1, pieces: 0 } : { h: y1 - y0 + 1, w: x1 - x0 + 1, low: y1, pieces: bigPieces(maskPieces(m, w, h)) };
+  }
+  const g = r.rigs && Object.values(r.rigs)[0]?.[0];
+  return { facings, ...g && { rig: { plan: g.plan, lengths: Object.fromEntries(Object.keys(g.lengths).sort().map((b) => [b, Math.round(g.lengths[b])])) } } };
+}
+function sizeKey(r, dir) {
+  const m = sizeMeasures(r, dir);
+  const f = Object.entries(m.facings).map(([k, v]) => `${k}:${v.h}x${v.w}@${v.low}p${v.pieces}`);
+  return ["s1", ...f, ...m.rig ? [`rig=${m.rig.plan}:${Object.entries(m.rig.lengths).map(([b, n]) => `${b}=${n}`).join(",")}`] : []].join(";");
+}
+function parseSizeKey(key3) {
+  const parts = key3.split(";");
+  if (parts[0] !== "s1") return void 0;
+  const out = { facings: {} };
+  for (const p2 of parts.slice(1)) {
+    if (p2.startsWith("rig=")) {
+      const [plan2, ls = ""] = p2.slice(4).split(":");
+      out.rig = { plan: plan2, lengths: Object.fromEntries(ls.split(",").filter(Boolean).map((x) => {
+        const [b, n] = x.split("=");
+        return [b, +n];
+      })) };
+      continue;
+    }
+    const m = p2.match(/^([a-z]+):(\d+)x(\d+)@(-?\d+)p(\d+)$/);
+    if (!m) return void 0;
+    out.facings[m[1]] = { h: +m[2], w: +m[3], low: +m[4], pieces: +m[5] };
+  }
+  return out;
+}
+function sizeMatches(approved, key3) {
+  const a = parseSizeKey(approved), b = parseSizeKey(key3);
+  if (!a || !b) return approved === key3;
+  const fa = Object.keys(a.facings), fb = Object.keys(b.facings);
+  if (fa.length !== fb.length || fa.some((f) => !b.facings[f])) return false;
+  for (const f of fa) {
+    const x = a.facings[f], y = b.facings[f];
+    if (x.pieces !== y.pieces || Math.abs(x.low - y.low) > 1) return false;
+    if (Math.abs(x.h - y.h) > Math.max(2, 0.1 * x.h) || Math.abs(x.w - y.w) > Math.max(3, 0.25 * x.w)) return false;
+  }
+  if (!a.rig !== !b.rig) return false;
+  if (a.rig && b.rig) {
+    if (a.rig.plan !== b.rig.plan) return false;
+    const bones = /* @__PURE__ */ new Set([...Object.keys(a.rig.lengths), ...Object.keys(b.rig.lengths)]);
+    for (const k of bones) if (Math.abs((a.rig.lengths[k] ?? -99) - (b.rig.lengths[k] ?? 99)) > 1) return false;
+  }
+  return true;
 }
 function rigKey(r) {
   if (!r.rigs) return void 0;
@@ -27065,6 +27150,12 @@ function shapeChecks(r, dir, o) {
   }
   const comp = cells0.map((x) => compactness(masks.get(x), w, h)).filter((v) => v > 0);
   out.push(!comp.length || FILLS.has(o.brief.kind) ? c("shape-read", "skip", FILLS.has(o.brief.kind) ? "fills its frame on purpose" : "no shape") : c("shape-read", Math.max(...comp) > SHAPE_READ_MAX ? "flag" : "pass", `compactness ${Math.max(...comp).toFixed(2)} (a blob reads above ${SHAPE_READ_MAX})`));
+  if (FILLS.has(o.brief.kind) || o.brief.kind === "effect") out.push(c("shape-connected", "skip", o.brief.kind === "effect" ? "effects are often in pieces" : "fills its frame on purpose"));
+  else {
+    const allow = Math.max(1, Math.floor(o.brief.pieces ?? 1));
+    const loose = r.cells.filter((x) => !x.mirrored).map((x) => ({ x, n: bigPieces(maskPieces(masks.get(x), w, h)) })).filter((p2) => p2.n > allow);
+    out.push(loose.length ? c("shape-connected", "fail", `${loose.length} cell${loose.length > 1 ? "s" : ""} in ${Math.max(...loose.map((p2) => p2.n))} pieces (allowed ${allow}): ${loose.slice(0, 3).map((p2) => cellId(p2.x)).join(", ")} \u2014 join the part to the body, or set the brief's pieces`) : c("shape-connected", "pass", allow > 1 ? `at most ${allow} pieces, as the brief allows` : "one piece in every cell"));
+  }
   if (r.facings.length < 2) out.push(c("shape-facings", "skip", "one facing"));
   else {
     const first = /* @__PURE__ */ new Map();
@@ -27137,7 +27228,7 @@ function shapeSheet(r, dir, o) {
   }
   return g;
 }
-var Digest, N46, cellId, r25, RIG_LENGTH_TOL, ROTATION_CLIP_MAX, ROTATION_AREA_MAX, countOpaque, SHAPE_READ_MAX, FILLS, stageCheckLabels, placeholderKey, SHAPE_BG, SHAPE_INK, GUIDE, SHEET_BG, SHEET_FG;
+var Digest, N46, cellId, r25, PIECE_MIN_SHARE, bigPieces, RIG_LENGTH_TOL, ROTATION_CLIP_MAX, ROTATION_AREA_MAX, countOpaque, SHAPE_READ_MAX, FILLS, stageCheckLabels, placeholderKey, SHAPE_BG, SHAPE_INK, GUIDE, SHEET_BG, SHEET_FG;
 var init_stages2 = __esm({
   "../artgen-core/src/qa/stages.ts"() {
     "use strict";
@@ -27177,6 +27268,8 @@ var init_stages2 = __esm({
     N46 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     cellId = (c) => `${c.state}/${c.facing}/${c.frame}`;
     r25 = (n) => (Math.round(n * 100) / 100).toFixed(2);
+    PIECE_MIN_SHARE = 0.1;
+    bigPieces = (sizes) => sizes.filter((s2) => s2 >= sizes[0] * PIECE_MIN_SHARE).length;
     RIG_LENGTH_TOL = 0.5;
     ROTATION_CLIP_MAX = 0.02;
     ROTATION_AREA_MAX = 0.1;
@@ -27261,12 +27354,16 @@ function planPasses(input) {
     gate: scores.get(v.name)?.gate,
     ...v.kind === "finish" && input.finishBase?.[v.name] && { base: input.finishBase[v.name] }
   }));
-  const sh = gates.includes("shape") ? stageState(input.ledger, "shape") : void 0;
-  const rejectedShapes = new Set(sh ? stageVerdicts(input.ledger, "shape").filter((v) => v.verdict === "reject" && v.key !== sh.approvedKey).map((v) => v.key) : []);
+  const sil = gates.includes("size") ? "size" : gates.includes("shape") ? "shape" : void 0;
+  const same4 = (a, b) => a !== void 0 && b !== void 0 && (sil === "size" ? sizeMatches(a, b) : a === b);
+  const keyOf2 = (v) => sil ? input.stageKeys?.[v]?.[sil] : void 0;
+  const sh = sil ? stageState(input.ledger, sil) : void 0;
+  const rejectedShapes = sh ? stageVerdicts(input.ledger, sil).filter((v) => v.verdict === "reject" && !same4(v.key, sh.approvedKey)).map((v) => v.key) : [];
   const shapeRejected = (v) => {
-    const k = input.stageKeys?.[v]?.shape;
-    return k !== void 0 && rejectedShapes.has(k);
+    const k = keyOf2(v);
+    return k !== void 0 && rejectedShapes.some((r) => same4(r, k));
   };
+  const blockout = sil === "size" && bases[0]?.n === 1 && !scores.has("base.v1");
   const bestOf = (upTo) => {
     let best2;
     const skip = bases.some((b) => b.n <= upTo && scores.has(b.name) && !shapeRejected(b.name));
@@ -27295,27 +27392,45 @@ function planPasses(input) {
       });
   }
   const shapeGate = (cand, next4, nextPass) => {
-    const sh2 = stageState(input.ledger, "shape"), key3 = input.stageKeys?.[cand]?.shape;
-    if (key3 !== void 0 && sh2.approvedKey === key3) return void 0;
-    const iReject = sh2.latest?.verdict === "reject" ? lastIdx(input.ledger, (e) => e.type === "stage" && e.stage === "shape" && e.verdict === "reject") : -1;
-    if (iReject >= 0 && iReject > lastIdx(input.ledger, (e) => isVersionScore(e) && e.version === cand))
-      return { action: "write-base", version: next4, pass: nextPass, from: cand, why: `the user rejected the shape of ${cand}${sh2.latest?.note ? `: "${sh2.latest.note}"` : ""} \u2014 redraw the silhouette and form before any decoration` };
-    const old = [...input.ledger].reverse().find((e) => e.type === "stage" && e.stage === "shape" && e.verdict === "approve");
+    const st = sil, sv = stageState(input.ledger, st), key3 = keyOf2(cand);
+    if (same4(sv.approvedKey, key3)) return void 0;
+    const iReject = sv.latest?.verdict === "reject" ? lastIdx(input.ledger, (e) => e.type === "stage" && e.stage === st && e.verdict === "reject") : -1;
+    if (iReject >= 0 && st === "size" && blockout && cand === "base.v1" && same4(sv.latest.key, key3))
+      return { action: "write-base", version: "base.v1", pass: "r1", from: "base.v1", why: `the user rejected the size of the blockout${sv.latest?.note ? `: "${sv.latest.note}"` : ""} \u2014 change base.v1 itself (it has no score yet): size, proportion and pieces only` };
+    if (iReject >= 0 && iReject > lastIdx(input.ledger, (e) => isVersionScore(e) && e.version === cand) && (st === "shape" || same4(sv.latest.key, key3)))
+      return { action: "write-base", version: next4, pass: nextPass, from: cand, why: `the user rejected the ${st} of ${cand}${sv.latest?.note ? `: "${sv.latest.note}"` : ""} \u2014 redraw the ${st === "size" ? "blockout: size, proportion and pieces" : "silhouette and form"} before any decoration` };
+    const old = [...input.ledger].reverse().find((e) => e.type === "stage" && e.stage === st && e.verdict === "approve");
+    const sheet = st === "size" ? `the size sheet (\`artgen review ${asset} --version ${cand} --stage size\`; \`artgen lineup\` shows every blockout waiting beside the anchors)` : `the shape sheet (\`artgen review ${asset} --version ${cand} --stage shape\`)`;
     return {
       action: "stage-gate",
-      stage: "shape",
+      stage: st,
       version: cand,
       pass: "g",
       ...key3 && { key: key3 },
-      why: `waiting for the user: shape gate on ${cand}: build the shape sheet (\`artgen review ${asset} --version ${cand} --stage shape\`), show it to the user, wait for \`artgen stage approve ${asset} shape\` or \`artgen stage reject ${asset} shape --note \u2026\`${old && key3 !== void 0 && old.key !== key3 ? `; the silhouette changed since the approved one (${String(old.version ?? "earlier version")})` : ""}`
+      why: `waiting for the user: ${st} gate on ${cand}: build ${sheet}, show it to the user, wait for \`artgen stage approve ${asset} ${st}\` or \`artgen stage reject ${asset} ${st} --note \u2026\`${old && key3 !== void 0 && !same4(String(old.key), key3) ? `; the ${st === "size" ? "size" : "silhouette"} changed since the approved one (${String(old.version ?? "earlier version")})` : ""}`
     };
   };
-  const unscored = [...bases, ...finishes].find((v) => !scores.has(v.name));
+  if (blockout && bases.length === 1 && !finishes.length) {
+    const iSheet = lastIdx(input.ledger, (e) => e.type === "review" && e.stage === "size" && e.version === "base.v1");
+    const iRej = lastIdx(input.ledger, (e) => e.type === "stage" && e.stage === "size" && e.verdict === "reject");
+    if (iSheet < 0 || iSheet < iRej) {
+      const rej = iRej >= 0 ? input.ledger[iRej] : void 0;
+      return state({ action: "write-base", version: "base.v1", pass: "r1", from: rej ? "base.v1" : void 0, why: `${rej ? `the user rejected the size of the blockout${rej.note ? `: "${String(rej.note)}"` : ""}: change base.v1 itself (size, proportion and pieces only)` : BLOCKOUT_WHY}, then build its size sheet (\`artgen review ${asset} --version base.v1 --stage size\`): that sends it to the size gate` });
+    }
+    const g = shapeGate("base.v1", "base.v2", "r2");
+    if (g) return state(g);
+  }
+  const unscored = [...bases, ...finishes].find((v) => !scores.has(v.name) && !(blockout && v.name === "base.v1"));
   if (unscored) return state({ action: "review", version: unscored.name, pass: pid(unscored.name), why: input.blindOnly ? "render it, build the blind sheet (`review --blind`) and have a fresh reviewer score it from that sheet alone (`score --blind --reviewer <name>`): blind-only scoring, so that is its only score" : "render it, build the review sheet (v(n\u22121) beside v(n)), score it" });
   for (let i = 1; i <= N3; i++) {
     if (bases.some((b) => b.n === i)) continue;
     const from = bestOf(i - 1);
-    if (from && gates.includes("shape") && i >= 2) {
+    if (!from && blockout && i === 2) {
+      const g = shapeGate("base.v1", "base.v2", "r2");
+      if (g) return state(g);
+      return state({ action: "write-base", version: "base.v2", pass: "r2", from: "base.v1", why: "draw the asset on the approved blockout (base.v1): keep its size, proportions and pieces (the size gate allows \xB110 % height, \xB125 % width, 1 px on bones and the ground row); form, materials, gear, then the outline" });
+    }
+    if (from && sil && i >= 2) {
       const g = shapeGate(from.version, `base.v${i}`, `r${i}`);
       if (g) return state(g);
     }
@@ -27324,7 +27439,7 @@ function planPasses(input) {
       version: `base.v${i}`,
       pass: `r${i}`,
       from: from?.version,
-      why: (from ? `revise from the best-scoring version so far, ${from.version} (${from.score}) \u2014 R12` : "first build: T2+ base + procedural pass from the brief and direction") + roster3(from?.version)
+      why: (from ? `revise from the best-scoring version so far, ${from.version} (${from.score}) \u2014 R12` : sil === "size" && i === 1 ? `${BLOCKOUT_WHY}, then build its size sheet (\`artgen review ${asset} --version base.v1 --stage size\`)` : "first build: T2+ base + procedural pass from the brief and direction") + roster3(from?.version)
     });
   }
   const best = bestOf(Infinity);
@@ -27347,7 +27462,7 @@ function planPasses(input) {
   const iteration = lastUserBase ? bases.filter((b) => b.n >= lastUserBase.n) : [], kept = iteration.filter((b) => !shapeRejected(b.name));
   const head = kept[kept.length - 1] ?? lastUserBase;
   const target = head ? { version: head.name, score: scores.get(head.name).score } : best;
-  if (gates.includes("shape")) {
+  if (sil) {
     const g = shapeGate(target.version, nextBase, pid(nextBase));
     if (g) return state(g);
   }
@@ -27365,6 +27480,7 @@ function planPasses(input) {
     cands = [...line3, ...finishes.filter((f) => line3.has(input.finishBase?.[f.name] ?? "")).map((f) => f.name)];
   } else if (lastUser) cands = finishes.filter((f) => f.n >= parseVersion(lastUser).n && input.finishBase?.[f.name] === input.finishBase?.[lastUser]).map((f) => f.name);
   else cands = [...bases, ...finishes].map((v) => v.name);
+  cands = cands.filter((v) => scores.has(v));
   if (cands.some((v) => !shapeRejected(v))) cands = cands.filter((v) => !shapeRejected(v));
   const passing = cands.filter((v) => scores.get(v).gate !== false), pool2 = passing.length ? passing : cands;
   const order = (v) => {
@@ -27389,7 +27505,7 @@ function planPasses(input) {
       return state({ action: "write-base", version: nextBase, pass: pid(nextBase), from: best.version, why: `${blindOpen.join("; ")}: one extra autonomous revision from ${best.version} that fixes what the blind reviewer named (budget)` });
   }
   const fin = scores.get(final), issues = [...fin.gate === false ? fin.failing ?? ["gate failed"] : [], ...blindOpen];
-  const top = rank(own)([...bases, ...finishes].map((v) => v.name));
+  const top = rank(own)([...bases, ...finishes].map((v) => v.name).filter((v) => scores.has(v)));
   return state({
     action: "ready",
     final,
@@ -27399,12 +27515,14 @@ function planPasses(input) {
     why: issues.length ? "pipeline complete with open issues: mark it final and list them for the user" : "pipeline complete: show the finished asset to the user (approve or give feedback)"
   });
 }
-var userWords, FINISH_WORDS, lastIdx;
+var BLOCKOUT_WHY, userWords, FINISH_WORDS, lastIdx;
 var init_pipeline = __esm({
   "../artgen-core/src/pipeline.ts"() {
     "use strict";
     init_ledger2();
     init_stages();
+    init_stages2();
+    BLOCKOUT_WHY = "first build, the blockout: flat primitive shapes (boxes, ellipses, capsules) on the rig at the brief's size, one colour per piece, no outline, shading or detail; it goes to the size gate unscored (docs/STAGES.md \xA714)";
     userWords = (f) => {
       if (!f.note) return "";
       const where = f.region ? ` (region x,y,w,h ${f.region.join(",")}${f.cell ? ` of ${f.cell}` : ""})` : f.cell ? ` (${f.cell})` : "";
@@ -35825,6 +35943,7 @@ function validateBrief(b, where = "brief") {
   if (b.view !== void 0 && !VIEWS.includes(b.view)) e.push(`${at4}: view must be one of ${VIEWS.join(", ")}`);
   if (b.size !== void 0 && typeof b.size !== "string" && !(Array.isArray(b.size) && b.size.length === 2 && b.size.every((n) => Number.isInteger(n) && n > 0))) e.push(`${at4}: size must be a direction scale key or [w, h]`);
   if (b.states !== void 0 && !(Array.isArray(b.states) && b.states.length && b.states.every((s2) => typeof s2 === "string" && ID.test(s2)))) e.push(`${at4}: states must be a non-empty list of names`);
+  if (b.pieces !== void 0 && !(Number.isInteger(b.pieces) && b.pieces >= 1)) e.push(`${at4}: pieces must be a whole number, 1 or more`);
   if (b.directions !== void 0 && ![1, 2, 4, 8, 16].includes(b.directions)) e.push(`${at4}: directions must be 1, 2, 4, 8 or 16`);
   if (b.anims !== void 0) {
     if (!isObj4(b.anims)) e.push(`${at4}: anims must map state \u2192 { frames, fps, loop, durations }`);
@@ -36479,8 +36598,9 @@ var init_config = __esm({
     INIT_CONFIG = {
       ...DEFAULT_CONFIG,
       budget: { ...DEFAULT_CONFIG.budget, perKind: { texture: { revisionPasses: 2 }, prop: { revisionPasses: 4 } } },
-      // new projects gate the shape of figures: v1 is a silhouette draft the user approves before decoration (STAGES.md §3)
-      review: { ...DEFAULT_CONFIG.review, gates: { character: ["shape"], creature: ["shape"] } }
+      // new projects gate the size of figures: v1 is a primitive blockout (boxes on the rig, no outline) the user approves
+      // from a lineup before drawing; decoration, gear and outline never reopen it (STAGES.md §14)
+      review: { ...DEFAULT_CONFIG.review, gates: { character: ["size"], creature: ["size"] } }
     };
     isPlaceholderDirection = (d) => typeof d === "object" && d !== null && d.status === "draft" && !d.palette;
     finishBaseOf = (src) => src.match(/export\s+const\s+base\s*=\s*['"]([^'"]+)['"]/)?.[1];
@@ -38143,7 +38263,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "7dce5c6" : void 0;
+    BUILD_SHA = true ? "f0f0f58" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -38524,10 +38644,11 @@ async function staleOf(a, version) {
 }
 async function gateInputs(a, gates, versions, ledger) {
   const out = {};
-  if (gates.includes("shape")) {
-    const keys = {};
+  if (gates.includes("shape") || gates.includes("size")) {
+    const keys = {}, size2 = gates.includes("size");
     for (const e of ledger) if (isVersionScore(e) && e.version && e.stages && typeof e.stages === "object") keys[e.version] = e.stages;
-    for (const v of versions) if (parseVersion(v).kind === "base" && !keys[v] && ledger.some((e) => isVersionScore(e) && e.version === v)) keys[v] = (await renderVersion(a, v)).stages.keys;
+    const want2 = (v) => parseVersion(v).kind === "base" && (ledger.some((e) => isVersionScore(e) && e.version === v) || size2 && v === "base.v1");
+    for (const v of versions) if (want2(v) && (!keys[v] || size2 && keys[v].size === void 0)) keys[v] = (await renderVersion(a, v)).stages.keys;
     out.stageKeys = keys;
   }
   if (gates.includes("placeholder")) {
@@ -40409,6 +40530,27 @@ async function rosterRun(p2, o = {}) {
   appendLedger(ledgerFile(p2), { type: "roster", asset: "roster", stage, key: res.key, versions, seed, sizes: res.sizes, pairs: res.pairs, sheet: sheets.map((x) => relative10(p2.art, join15(p2.root, x)).split("\\").join("/")).join(","), imageTokens: tokens, by: "agent" });
   return { lineup: sheets[0], silhouettes: sheets[1], sheets, assets: rel4(p2, f("roster-assets.json")), tokens, seed, stage, sizes: res.sizes, pairs: res.pairs, skipped };
 }
+async function lineupRun(p2, o = {}) {
+  const dir = requireLocked(p2), briefs = readBriefs(p2), all = await projectStatus(p2, o.ids?.length ? o.ids : void 0);
+  const waiting = all.filter((r) => r.next?.action === "stage-gate" && r.next.stage === "size" && r.next.version);
+  if (!waiting.length) throw new Error(`lineup: no asset is waiting at the size gate${o.ids?.length ? ` among ${o.ids.join(", ")}` : ""}`);
+  const anchorRows = (o.ids?.length ? await projectStatus(p2) : all).filter((r) => r.final && !TILE_KINDS.has(r.kind) && !waiting.includes(r)).slice(0, o.anchors ?? 4);
+  const items = [];
+  for (const [r, version] of [...waiting.map((r5) => [r5, r5.next.version]), ...anchorRows.map((r5) => [r5, r5.final])]) {
+    const b = briefs.find((x) => x.id === r.id), v = await renderVersion(openAsset(join15(p2.root, r.path)), version);
+    items.push({ id: r.id, kind: b.kind, grid: v.render.cells[0].grid, drawn: drawnHeight(standFrames(v.render)), notes: b.notes, height: b.height });
+  }
+  const res = roster(items, { bg: dir.background ?? "#202020", pxPerMetre: pxPerMetre(dir), heightFail: projectConfig(p2).review.heightFail });
+  const many = res.pages.length > 1, sheets = [];
+  let tokens = 0;
+  res.pages.forEach((pg, i) => {
+    const f = join15(p2.art, "sheets", `lineup${many ? `-${i + 1}` : ""}.png`);
+    writeGrid(f, pg.lineup);
+    sheets.push(rel4(p2, f));
+    tokens += imageTokens(pg.lineup.w, pg.lineup.h);
+  });
+  return { sheets, tokens, waiting: waiting.map((r) => r.id), anchors: anchorRows.map((r) => r.id), sizes: res.sizes };
+}
 function rosterRecord(p2, file, reviewer = "self") {
   const ledgerAll = parseLedger(existsSync15(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : "");
   const run3 = [...ledgerAll].reverse().find((e) => e.type === "roster" && e.asset === "roster" && e.key);
@@ -40571,8 +40713,8 @@ async function restyle(p2, o = {}) {
     const [before, after] = [await renderVersion(old, r.final), await renderVersion(a, r.final)];
     const d = restyleDiff(before.strip, after.strip, from, to);
     const diff2 = diffStageKeys(before.stages.keys, after.stages.keys), stages = { same: STAGES.filter((k) => diff2[k] === "same"), changed: STAGES.filter((k) => diff2[k] !== "same" && diff2[k] !== "n/a") };
-    const gated = gatesOf(a).includes("shape");
-    sheetRows.push({ label: `${r.id} ${r.final}: ${d.changedPct}% px changed, tokens kept ${Math.round(d.tokenSame * 100)}%${gated ? diff2.shape === "same" ? " shape kept" : " SHAPE CHANGED" : ""}${after.report.pass ? "" : " GATE FAIL"}${after.stale?.length ? " FINISH-STALE" : ""}`, before: thumb(before.render), after: thumb(after.render), mask: tokenDiffMask(thumb(before.render), thumb(after.render), from, to), bg: to.background });
+    const gated = gatesOf(a).includes("shape") ? "shape" : gatesOf(a).includes("size") ? "size" : void 0;
+    sheetRows.push({ label: `${r.id} ${r.final}: ${d.changedPct}% px changed, tokens kept ${Math.round(d.tokenSame * 100)}%${gated ? diff2[gated] === "same" ? ` ${gated} kept` : ` ${gated.toUpperCase()} CHANGED` : ""}${after.report.pass ? "" : " GATE FAIL"}${after.stale?.length ? " FINISH-STALE" : ""}`, before: thumb(before.render), after: thumb(after.render), mask: tokenDiffMask(thumb(before.render), thumb(after.render), from, to), bg: to.background });
     assets.push({ id: r.id, final: r.final, changedPct: d.changedPct, tokenSame: d.tokenSame, consistent: d.consistent, gate: after.report.pass, stale: after.stale ?? [], stages });
     appendLedger(ledgerFile(p2), { type: "restyle", asset: r.id, version: r.final, from: { id: from.id, version: from.version }, direction: { id: to.id, version: to.version }, changedPct: d.changedPct, tokenSame: d.tokenSame, consistent: d.consistent, gate: after.report.pass, outputHash: after.strip.hash(), stages, ...after.stale?.length && { stale: after.stale }, by: "agent" });
   }
@@ -46381,9 +46523,9 @@ async function stagesRun(a, version) {
   const states2 = Object.fromEntries(STAGES.map((s2) => {
     const key3 = keys[s2];
     if (key3 === void 0) return [s2, "n/a"];
-    if (s2 === "placeholder" || s2 === "shape") {
-      const sv = stageState(ledger, s2);
-      if (sv.latest?.key === key3) return [s2, sv.latest.verdict === "approve" ? "approved" : "rejected"];
+    if (s2 === "placeholder" || s2 === "shape" || s2 === "size") {
+      const sv = stageState(ledger, s2), same4 = (k) => k !== void 0 && (s2 === "size" ? sizeMatches(k, key3) : k === key3);
+      if (same4(sv.latest?.key)) return [s2, sv.latest.verdict === "approve" ? "approved" : "rejected"];
       return [s2, stageVerdicts(ledger, s2).some((v) => v.verdict === "approve") ? "changed" : "new"];
     }
     const was = approval?.stages?.[s2];
@@ -46402,6 +46544,7 @@ async function stageVerdict(a, stage, verdict2, o = {}) {
     if (!version) {
       const next4 = (await passState(a)).next;
       version = next4.action === "stage-gate" && next4.stage === stage ? next4.version : void 0;
+      if (!version && stage === "size" && existsSync26(join29(a.path, "base.v1.js"))) version = "base.v1";
       if (!version) {
         const scored = ledgerFor(a).filter((e) => isVersionScore(e) && e.version && parseVersion(e.version)?.kind === "base").map((e) => parseVersion(e.version));
         version = scored.sort((x, y) => x.n - y.n).pop()?.name;
@@ -46409,7 +46552,7 @@ async function stageVerdict(a, stage, verdict2, o = {}) {
       if (!version) throw new Error(`${a.brief.id}: no scored base to ${verdict2} the ${stage} of \u2014 pass --version`);
     }
     const r = await renderVersion(a, version);
-    key3 = r.stages.keys.shape;
+    key3 = r.stages.keys[stage];
     checks = r.stages.checks.filter((c) => c.stage === "shape");
   }
   const failing = checks.filter((c) => c.status === "fail");
@@ -46429,7 +46572,7 @@ async function stageVerdict(a, stage, verdict2, o = {}) {
   appendLedger(a.ledgerPath, entry2);
   return { entry: entry2, checks };
 }
-async function shapeReview(a, version) {
+async function shapeReview(a, version, stage = "shape") {
   const cur = await renderVersion(a, version), cfg = a.project ? projectConfig(a.project) : void 0;
   let placeholder;
   try {
@@ -46437,12 +46580,17 @@ async function shapeReview(a, version) {
   } catch {
   }
   const checks = cur.stages.checks.filter((c) => c.stage === "shape"), R3 = a.brief.review ?? {};
-  const sheet = shapeSheet(cur.render, a.dir, { title: `${R3.label ?? a.brief.id} - ${version} shape`, placeholder, checks, maxEdge: cfg?.budget?.maxSheetEdge });
-  const path = join29(outDir(a), `shape-${version}.png`), tokens = imageTokens(sheet.w, sheet.h);
+  const title = stage === "size" ? `${R3.label ?? a.brief.id} - ${version} size: ${sizeLine(cur.stages.keys.size)}` : `${R3.label ?? a.brief.id} - ${version} shape`;
+  const sheet = shapeSheet(cur.render, a.dir, { title, placeholder, checks, maxEdge: cfg?.budget?.maxSheetEdge });
+  const path = join29(outDir(a), `${stage}-${version}.png`), tokens = imageTokens(sheet.w, sheet.h);
   mkdirSync23(dirname23(path), { recursive: true });
   writeGrid(path, sheet);
-  appendLedger(a.ledgerPath, { type: "review", asset: a.brief.id, version, pass: passOf(a, version), stage: "shape", sheet: relPath(a, path), imageTokens: tokens, by: "agent" });
-  return { path, tokens, render: cur, stage: "shape", checks };
+  appendLedger(a.ledgerPath, { type: "review", asset: a.brief.id, version, pass: passOf(a, version), stage, sheet: relPath(a, path), imageTokens: tokens, by: "agent" });
+  return { path, tokens, render: cur, stage, checks };
+}
+function sizeLine(key3) {
+  const m = key3 ? parseSizeKey(key3) : void 0;
+  return m ? Object.entries(m.facings).map(([f, v]) => `${f} ${v.h}x${v.w} px`).join(", ") : "no shape";
 }
 var WHY_NA, whyNotApplicable;
 var init_stages3 = __esm({
@@ -46458,6 +46606,7 @@ var init_stages3 = __esm({
     WHY_NA = {
       placeholder: "no placeholder",
       shape: "no shape",
+      size: "no shape",
       rig: "not rigged",
       decorate: "",
       decal: "no decals",
@@ -46490,7 +46639,7 @@ function toolDirection(cmd, project2, override) {
   ${v.errors.join("\n  ")}`);
   return { p: project2, dir: parseDirection(raw) };
 }
-var image, W1, BY_PATH2, STR_LIST2, assetParam, directionParam, ledgerParam, idsParam, versionParam, assetOpts, assetOf, sizeOf2, sizeKey, stepName, statusTable, packetLine, projectPng;
+var image, W1, BY_PATH2, STR_LIST2, assetParam, directionParam, ledgerParam, idsParam, versionParam, assetOpts, assetOf, sizeOf2, sizeKey2, stepName, statusTable, packetLine, projectPng;
 var init_art_shared = __esm({
   "../artgen-cli/src/ops/art-shared.ts"() {
     "use strict";
@@ -46516,7 +46665,7 @@ var init_art_shared = __esm({
       const m = typeof v === "string" ? v.match(/^(\d+)x(\d+)$/) : null;
       return m ? [+m[1], +m[2]] : [Number(v ?? d), Number(v ?? d)];
     };
-    sizeKey = (s2) => {
+    sizeKey2 = (s2) => {
       const m = s2?.match(/^(\d+)x(\d+)$/);
       return m ? [+m[1], +m[2]] : s2;
     };
@@ -46622,20 +46771,20 @@ var init_art_asset = __esm({
         blind: p.bool("the version alone, for a fresh reviewer's blind re-score"),
         detail: p.str("low (first facing at 3\xD7, previous version only) or full (every facing, the best so far)", { schema: { type: "string", enum: ["low", "full"] } }),
         scene: p.bool("add the sprite on a floor and beside a wall (contrast check)"),
-        stage: p.str("shape: a small sheet of the silhouettes and the shape checks, for the shape gate, instead of the full review sheet", { schema: { type: "string", enum: ["shape"] } }),
+        stage: p.str("shape: a small sheet of the silhouettes and the shape checks, for the shape gate, instead of the full review sheet; size: the same sheet titled with what the size gate approves", { schema: { type: "string", enum: ["shape", "size"] } }),
         direction: directionParam(),
         ledger: ledgerParam()
       },
       async run(i, ctx) {
         const detail = i.detail;
-        if (i.stage !== void 0 && i.stage !== "shape") throw new Error("review --stage shape: the silhouettes and the shape checks (the only stage with a sheet)");
-        if (i.stage === "shape") return shapeReview(assetOf(ctx, i), versionOf(ctx, assetOf(ctx, i), i));
+        if (i.stage !== void 0 && i.stage !== "shape" && i.stage !== "size") throw new Error("review --stage shape|size: the silhouettes and the shape checks (the only stages with a sheet)");
+        if (i.stage === "shape" || i.stage === "size") return shapeReview(assetOf(ctx, i), versionOf(ctx, assetOf(ctx, i), i), i.stage);
         if (ctx.surface === "cli" && detail !== void 0 && detail !== "low" && detail !== "full") throw new Error("review --detail low (first facing at 3\xD7, previous version only) | full (every facing, the best so far)");
         const a = assetOf(ctx, i), version = versionOf(ctx, a, i);
         return reviewVersion(a, version, { blind: i.blind === true, ...(detail === "low" || detail === "full") && { detail }, scene: i.scene === true });
       },
       cli: {
-        usage: "       artgen review <assetDir> [--version v] [--blind] [--detail low|full] [--scene] [--stage shape]",
+        usage: "       artgen review <assetDir> [--version v] [--blind] [--detail low|full] [--scene] [--stage shape|size]",
         text: (r) => `${r.stage ? "shape sheet" : "review sheet"} ${r.path} (~${r.tokens} image tokens); gate ${r.render.report.pass ? "pass" : "FAIL"}${(r.warnings ?? []).map((w) => `
   warning: ${w}`).join("")}${(r.checks ?? []).map((c) => `
   ${c.id} ${c.status}: ${c.detail}`).join("")}`,
@@ -47171,7 +47320,7 @@ ${Object.entries(r.ramps).map(([k, x]) => `  ${k}: ${x.join(" ")}`).join("\n")}$
           }
         })()) ?? "topdown";
         const path = i.dir ?? (pr ? join32(pr.art, "assets", i.kind, i.id) : i.id);
-        return { id: i.id, path, ...newAsset(path, { id: i.id, kind: i.kind, view, size: sizeKey(i.size), states: i.states, directions: i.directions, notes: i.notes }) };
+        return { id: i.id, path, ...newAsset(path, { id: i.id, kind: i.kind, view, size: sizeKey2(i.size), states: i.states, directions: i.directions, notes: i.notes }) };
       },
       cli: {
         usage: '       artgen new <id> --kind <kind> [--view v] [--size key|WxH] [--states a,b] [--directions n] [--notes "..."] [--dir path]',
@@ -47220,7 +47369,7 @@ function footprintOf(s2) {
   if (!m) throw new Error(`--footprint ${s2}: give grid cells as WxD, e.g. 3x2`);
   return [Number(m[1]), Number(m[2])];
 }
-var ROSTER_SKILL, briefAdd, briefList, briefRm, briefLint, makeOp, tokensOp, status, galleryOp, sheetOp, feedbackOp, sweepOp, approveOp, roster2, rosterRecordOp, exportOp2, restyleOp, importEditOp, analytics2;
+var ROSTER_SKILL, briefAdd, briefList, briefRm, briefLint, makeOp, tokensOp, status, galleryOp, sheetOp, feedbackOp, sweepOp, approveOp, roster2, lineupOp, rosterRecordOp, exportOp2, restyleOp, importEditOp, analytics2;
 var init_art_production = __esm({
   "../artgen-cli/src/ops/art-production.ts"() {
     "use strict";
@@ -47271,7 +47420,7 @@ var init_art_production = __esm({
           id: i.id,
           kind: i.kind,
           ...i.view && { view: i.view },
-          ...i.size && { size: sizeKey(i.size) },
+          ...i.size && { size: sizeKey2(i.size) },
           ...i.states && { states: i.states },
           ...i.directions !== void 0 && { directions: i.directions },
           ...anims && { anims: Object.fromEntries(anims.map((x) => {
@@ -47610,6 +47759,24 @@ note for the user: ${warn.join("; ")}` : ""}`;
       mcp: { exclude: ROSTER_SKILL },
       python: {}
     });
+    lineupOp = defineOp({
+      name: "lineup",
+      module: "art",
+      effect: "render",
+      summary: "One sheet of the blockouts waiting at the size gate beside finished assets, with drawn heights against the briefs.",
+      params: { ids: idsParam("brief ids; default every asset at the size gate"), anchors: p.num("finished assets shown for scale (default 4)") },
+      run: (i, ctx) => lineupRun(ctx.project(), { ids: i.ids, anchors: i.anchors }),
+      cli: {
+        usage: "       artgen lineup [ids] [--anchors n]",
+        text: (r) => [
+          `lineup: ${r.sheets.join(", ")} (~${r.tokens} image tokens): ${r.waiting.length} at the size gate (${r.waiting.join(", ")})${r.anchors.length ? `, anchors ${r.anchors.join(", ")}` : ""}`,
+          ...r.sizes.map((x) => `  ${(r.waiting.includes(x.id) ? "* " : "  ") + x.id.padEnd(16)} ${String(x.drawn).padStart(3)} px${x.expected !== void 0 ? `, expected ${x.expected} px for ${x.height} m (${x.dev >= 0 ? "+" : ""}${Math.round(x.dev * 100)} %)${x.flag ? " FLAG" : ""}` : ""}`),
+          'next: show the sheet to the user; per asset, artgen review --stage size <id> --approve, or --reject "<what to change>"'
+        ].join("\n")
+      },
+      mcp: {},
+      python: {}
+    });
     rosterRecordOp = defineOp({
       name: "roster.record",
       module: "art",
@@ -47793,7 +47960,7 @@ var init_art_stages = __esm({
       module: "art",
       effect: "read",
       summary: "The stages of a version: each key, whether the user approved it as it is, and the stage checks.",
-      description: "The stages of a version (placeholder, shape, rig, decorate, decal, lighting, rotation, animation): each stage's key (a digest of its result) and its state (approved, changed since the approval, new, n/a), the stage checks (placeholder and shape) and the asset's gates.",
+      description: "The stages of a version (placeholder, shape, size, rig, decorate, decal, lighting, rotation, animation): each stage's key (a digest of its result) and its state (approved, changed since the approval, new, n/a), the stage checks (placeholder and shape) and the asset's gates.",
       params: { asset: assetParam("the asset: a brief id or an asset directory"), version: versionParam(), direction: directionParam(), ledger: ledgerParam() },
       async run(i, ctx) {
         const a = assetOf(ctx, i);
@@ -47810,13 +47977,13 @@ var init_art_stages = __esm({
       mcp: { content: (r) => [text(r)] },
       python: {}
     });
-    stageParam = () => p.oneOf(GATEABLE, "the stage: placeholder or shape", { positional: true, required: true, error: GATEABLE.join(" | ") });
+    stageParam = () => p.oneOf(GATEABLE, "the stage: placeholder, shape or size", { positional: true, required: true, error: GATEABLE.join(" | ") });
     stageApprove = defineOp({
       name: "stage.approve",
       module: "art",
       effect: "write",
-      summary: "Record the user's approval of a stage (placeholder or shape) as it is now.",
-      description: "Record the USER's approval of a stage gate (placeholder or shape) as it is now: the stage key is recorded, so a later revision that keeps it passes the gate without asking again. Call only after the user said so in this conversation; user_approved must be true and note should quote them. Refused while a check of that stage fails, unless force.",
+      summary: "Record the user's approval of a stage (placeholder, shape or size) as it is now.",
+      description: "Record the USER's approval of a stage gate (placeholder, shape or size) as it is now: the stage key is recorded, so a later revision that keeps it passes the gate without asking again. Call only after the user said so in this conversation; user_approved must be true and note should quote them. Refused while a check of that stage fails, unless force.",
       params: {
         asset: assetParam("the asset: a brief id or an asset directory"),
         stage: stageParam(),
@@ -47833,7 +48000,7 @@ var init_art_stages = __esm({
         return stageVerdict(assetOf(ctx, i), i.stage, "approve", { version: i.version, note: i.note, via: i.via, force: i.force === true });
       },
       cli: {
-        usage: '       artgen stage approve <id> <placeholder|shape> [--version v] [--note "..."] [--via pr] [--force]   user approval of a gate',
+        usage: '       artgen stage approve <id> <placeholder|shape|size> [--version v] [--note "..."] [--via pr] [--force]   user approval of a gate',
         text: ({ entry: entry2 }) => `approved the ${entry2.stage} of ${entry2.asset}${entry2.version ? ` ${entry2.version}` : ""} (key ${entry2.key})${entry2.forced ? " - forced past failing checks" : ""}`,
         json: ({ entry: entry2 }) => entry2
       },
@@ -47844,8 +48011,8 @@ var init_art_stages = __esm({
       name: "stage.reject",
       module: "art",
       effect: "write",
-      summary: "Record the user's rejection of a stage (placeholder or shape), with what to change.",
-      description: "Record the USER's rejection of a stage gate (placeholder or shape), with their words. The pass machine then asks for a new base that redraws the silhouette and form (shape) before any decoration. Call only after the user said so in this conversation; user_approved must be true and note must be their words.",
+      summary: "Record the user's rejection of a stage (placeholder, shape or size), with what to change.",
+      description: "Record the USER's rejection of a stage gate (placeholder, shape or size), with their words. The pass machine then asks for a new base that redraws the silhouette and form (shape) before any decoration. Call only after the user said so in this conversation; user_approved must be true and note must be their words.",
       params: {
         asset: assetParam("the asset: a brief id or an asset directory"),
         stage: stageParam(),
@@ -47862,7 +48029,7 @@ var init_art_stages = __esm({
         return stageVerdict(assetOf(ctx, i), i.stage, "reject", { version: i.version, note: i.note, via: i.via });
       },
       cli: {
-        usage: '       artgen stage reject <id> <placeholder|shape> --note "..." [--version v] [--via pr]   user rejection of a gate',
+        usage: '       artgen stage reject <id> <placeholder|shape|size> --note "..." [--version v] [--via pr]   user rejection of a gate',
         text: ({ entry: entry2 }) => `rejected the ${entry2.stage} of ${entry2.asset}${entry2.version ? ` ${entry2.version}` : ""}: ${entry2.note}`,
         json: ({ entry: entry2 }) => entry2
       },
@@ -48065,19 +48232,19 @@ async function prepareReview(p2, o = {}) {
   const all = await projectStatus(p2, o.ids), rows3 = all.filter((r) => r.final && (o.ids?.length || r.status === "final"));
   const dir = join34(p2.art, "review");
   if (existsSync30(dir)) {
-    for (const f of readdirSync15(dir)) if (/^[\w-]+-(base|finish)\.v\d+(-shape)?\.png$|^[\w-]+-placeholder\.png$|^REVIEW\.md$/.test(f)) rmSync3(join34(dir, f));
+    for (const f of readdirSync15(dir)) if (/^[\w-]+-(base|finish)\.v\d+(-shape|-size)?\.png$|^[\w-]+-placeholder\.png$|^REVIEW\.md$/.test(f)) rmSync3(join34(dir, f));
   }
   mkdirSync24(dir, { recursive: true });
   const items = [], missing = [], gates = [];
   for (const r of all) if (r.next?.action === "stage-gate") {
-    const g = r.next, id2 = r.id, item = { id: id2, stage: g.stage, ...g.version && { version: g.version }, answer: g.stage === "shape" ? `approve ${id2} shape, or ${id2}: shape: <what to change>` : `approve ${id2} placeholder, or ${id2}: placeholder: <what to change>` };
+    const g = r.next, id2 = r.id, item = { id: id2, stage: g.stage, ...g.version && { version: g.version }, answer: `approve ${id2} ${g.stage}, or ${id2}: ${g.stage}: <what to change>` };
     const a = openAsset(join34(p2.root, r.path));
-    const src = g.stage === "shape" ? (() => {
-      const s2 = [...ledgerFor(a)].reverse().find((e) => e.type === "review" && e.stage === "shape" && e.version === g.version && typeof e.sheet === "string")?.sheet;
+    const src = g.stage === "shape" || g.stage === "size" ? (() => {
+      const s2 = [...ledgerFor(a)].reverse().find((e) => e.type === "review" && e.stage === g.stage && e.version === g.version && typeof e.sheet === "string")?.sheet;
       return s2 ? resolve20(p2.art, String(s2)) : void 0;
     })() : join34(outDir(a), "placeholder.png");
     if (src && existsSync30(src)) {
-      const name = g.stage === "shape" ? `${id2}-${g.version}-shape.png` : `${id2}-placeholder.png`;
+      const name = g.stage === "placeholder" ? `${id2}-placeholder.png` : `${id2}-${g.version}-${g.stage}.png`;
       copyFileSync5(src, join34(dir, name));
       item.sheet = name;
     }
@@ -48123,11 +48290,11 @@ async function prepareReview(p2, o = {}) {
       "",
       "## Waiting for your answer on a gate",
       "",
-      "These assets stop at a gate until you answer: `approve <id> shape` keeps the silhouette as it is, `<id>: shape: <what to change>` sends it back (the same with `placeholder`).",
+      "These assets stop at a gate until you answer: `approve <id> shape` keeps the silhouette as it is, `<id>: shape: <what to change>` sends it back (the same with `size` and `placeholder`).",
       "",
       "| Asset | Gate | Version | Sheet | Answer |",
       "|---|---|---|---|---|",
-      ...gates.map((g) => `| **${g.id}** | ${g.stage} | ${g.version ?? "\u2014"} | ${g.sheet ? img(g.sheet, `${g.id} ${g.stage}`) : `none yet: run \`artgen ${g.stage === "shape" ? `review ${g.id} --stage shape` : `placeholder ${g.id}`}\``} | \`${g.answer}\` |`)
+      ...gates.map((g) => `| **${g.id}** | ${g.stage} | ${g.version ?? "\u2014"} | ${g.sheet ? img(g.sheet, `${g.id} ${g.stage}`) : `none yet: run \`artgen ${g.stage === "placeholder" ? `placeholder ${g.id}` : `review ${g.id} --stage ${g.stage}`}\``} | \`${g.answer}\` |`)
     ] : [],
     ""
   ].join("\n");
@@ -48143,8 +48310,8 @@ function parseReviewComment(text2, ids) {
     }
     const line3 = raw.replace(/^[\s*\-+]+(?=\S)/, "").replace(/^\d+[.)]\s+/, "").replace(/[`*]/g, "").trim();
     if (!line3) continue;
-    const ap = line3.match(/^approve\s+(.+)$/i), fb = line3.match(/^([\w-]+)\s*:\s*(?:(base|finish|shape|placeholder)\s*:\s*)?(.+)$/i);
-    const st = ap?.[1].trim().match(/^([\w-]+)\s+(shape|placeholder)(?:\s+(?:[—–-]\s+|#\s+)(.*))?$/i);
+    const ap = line3.match(/^approve\s+(.+)$/i), fb = line3.match(/^([\w-]+)\s*:\s*(?:(base|finish|shape|size|placeholder)\s*:\s*)?(.+)$/i);
+    const st = ap?.[1].trim().match(/^([\w-]+)\s+(shape|size|placeholder)(?:\s+(?:[—–-]\s+|#\s+)(.*))?$/i);
     if (st && known.has(st[1]) && !known.has(st[2].toLowerCase())) {
       actions.push({ type: "stage-approve", id: st[1], stage: st[2].toLowerCase(), note: (st[3] ?? "").trim() });
       continue;
@@ -48480,6 +48647,7 @@ var init_art = __esm({
       ...STAGE_OPS,
       roster2,
       rosterRecordOp,
+      lineupOp,
       texture,
       fx,
       ...IMAGE_ART_OPS,

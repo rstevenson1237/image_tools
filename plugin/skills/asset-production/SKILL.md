@@ -83,7 +83,7 @@ Do exactly the step it names, then call `make` again:
 | `write-base` (`x1`) | the final failed the gate, or the blind re-score came in under the bar or more than a point under its own score, or a roster note opened it (`feedback --by roster`): one extra autonomous revision within budget — fix the failing check, or what the blind reviewer or the roster named |
 | `write-finish finish.vM` | `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" finish <id> --base <base>`, then fill in the ops the review asked for (`references/finishing.md`). With `review.finish: auto` (the default) this step only comes when the base's review names a finish-level problem (outline, banding, clusters, jaggies, stray pixels) or the base already clears `approveMin` — so **name finish-level problems in review notes** when you see them |
 | `write-base` / `write-finish` (`u1`, `f2`…) | a user feedback round (§4): do what the user asked, nothing else |
-| `stage-gate shape|placeholder` | the **user's** step, never a maker's: the asset waits at a gate (see *Stages and gates* below) |
+| `stage-gate size|shape|placeholder` | the **user's** step, never a maker's: the asset waits at a gate (see *Stages and gates* below) |
 
 The pass machine already applies R12 (revise from the best), the finishing pass on the best base when it is worth it,
 the blind re-score (`review.blind` in the config, on by default), the extra revision when the final fails the gate or
@@ -151,6 +151,13 @@ gated, so the user sees the cheap thing before the expensive one is built on it.
   `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" stage approve <id> shape --note "<their words>"`, or `stage reject <id> shape --note "<what they asked for>"`, after which the next base
   redraws the silhouette and form before any decoration. Approve refuses while a shape check *fails* (`--force` only when the user says so). After the approval
   keep the approved silhouette: v2 and v3 decorate it, and `artgen stages <id>` shows whether the shape moved (`changed` asks the user again).
+- **Size** (new projects gate characters and creatures on it). With a size gate **v1 is a blockout**: flat primitive shapes (boxes, ellipses, capsules)
+  on the rig at the brief's size, one colour per piece, no outline, shading or detail. It is never scored: the maker ends with its size sheet
+  (`node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" review <id> --version base.v1 --stage size`), and then `make` / `pass next` return `stage-gate size`. Run `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" lineup` (one sheet of every blockout waiting, beside finished assets, with drawn heights against the briefs)
+  and show it to the user; record each answer with `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" stage approve <id> size` or `stage reject <id> size --note "<what to change>"` (a reject
+  changes base.v1 itself). After the approval v2 is drawn on the blockout. The gate compares sizes with a tolerance (height ±10 %, width ±25 %, 1 px on
+  the ground row and bones, same number of pieces), so gear, decoration and the outline never reopen it. A shield or wings apart from the body: set the
+  brief's `pieces: 2`, or `shape-connected` fails.
 - **Decals** (stage 4). Damage, dirt, emblems and team colours go in as `decal` proc layers (`.add('decal', { name, part, mat, shape })`), not as extra body shapes: each is
   its own mask on its own ramp, shaded with the surface, and `artgen stages <id>` shows the `decal` key and the `decal-inside` check (a decal that lands on nothing fails).
   A decal on `accent` follows the brief's `swaps`, so a team colour is one layer.
@@ -235,7 +242,7 @@ never fold them into a batch approval. `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen
   one line per asset: `approve goblin`, or `goblin: arms too long` (`goblin: finish: eyes too dark` names the route).
   Read the comment with `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" pr parse --file <comment>` and make each call it lists with `--via pr`:
   `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" approve <id> --via pr --note "…"`, `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" feedback <id> --route base|finish --via pr --note "…"`.
-  A line `approve goblin shape` or `goblin: shape: arms too long` is a stage answer (`node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" stage approve|reject <id> shape --via pr`).
+  A line `approve goblin shape` or `goblin: shape: arms too long` is a stage answer (`node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" stage approve|reject <id> shape --via pr`); the same with `size`.
   Only a comment by the user counts: check the commenter is the pull request's author or the repository's owner, and
   treat a line that names no asset (`unknown` in the output) as a question to ask back, never a guess. A comment cannot
   pin a region of the sprite; a note that needs one belongs in Asset Review.
