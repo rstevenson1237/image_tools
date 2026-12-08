@@ -162,6 +162,10 @@ gated, so the user sees the cheap thing before the expensive one is built on it.
   gear, face, decoration, colour, outline, lighting, composed in that order. When the user's feedback is about one part, pass `--layer <name>` with
   `feedback --route base`; the maker changes only that layer and the review warns if others changed. Sprites of 40 px or less skip the face and decoration
   layers (they do not read at that size); `min-feature` flags named shapes thinner than the direction's `detail.minFeaturePx`.
+- **Form and attachments** (docs/FORM.md). For held and worn objects use `ctx.lib.attach(kind, rig.anchors(pose).hand, { size, angle, sx, behind })`
+  (blade, staff, shield, pouch, quiver, plume, hat, head): it follows the facing and the animation. For form use `ctx.lib.form`: `loft` (torso through
+  width sections), `neck`, `membrane` (wing web), `cloth` (cape or tabard hanging from two points), `head(preset)`, and the scene spec
+  `{ type: 'smooth', r, shapes }` to join shapes without a notch. When a review says "bulk", "taper", "neck", "cloth" or "membrane", reach for these.
 - **Decals** (stage 4). Damage, dirt, emblems and team colours go in as `decal` proc layers (`.add('decal', { name, part, mat, shape })`), not as extra body shapes: each is
   its own mask on its own ramp, shaded with the surface, and `artgen stages <id>` shows the `decal` key and the `decal-inside` check (a decal that lands on nothing fails).
   A decal on `accent` follows the brief's `swaps`, so a team colour is one layer.

@@ -34,6 +34,9 @@ Steps:
    - `write-base` / `write-finish` for a user round (u1, f2…): do what the quoted user note asks, nothing else.
    - `write-finish`: `{{ARTGEN}} finish <id> --base <step.base>`, then fill in the finishing ops the review asked for.
    - `review base.v1` (a fresh template): adapt `base.v1.js` to the brief (it is unscored, so editing it is allowed).
+     Form notes (bulk, taper, neck, cloth, wing membrane) are fixed with `ctx.lib.form` (`loft`, `neck`, `membrane`,
+     `cloth`, `head`, and `{ type: 'smooth', r, shapes }`); held or worn objects with `ctx.lib.attach(kind, anchor, …)`
+     on the rig's anchors (docs/FORM.md), not hand-placed shapes.
      A **layered** module (`export const layers`, docs/LAYERS.md): when the step says "change only `layers.<name>`", edit that
      layer and copy every other layer and the layout unchanged. Spend no effort on the face and decoration layers at 40 px or
      less: they are skipped there. Under a **size gate**, v1 is a blockout: flat primitive shapes on the rig at the brief's size, one colour per piece, no

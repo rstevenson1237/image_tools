@@ -1,6 +1,6 @@
 {
   "version": "0.14.0",
-  "build": "f0f0f58",
+  "build": "67e821d",
   "modules": {
     "core": "0.14.0",
     "art": "0.14.0",
@@ -17,7 +17,7 @@
     "tools/artgen/fonts/OFL.txt": "0677891e6a143f29",
     "tools/artgen/package.json": "e8950ffa1dc35735",
     "tools/artgen/resvg.wasm": "22bf6e9f9a100d97",
-    ".claude/agents/art-maker.md": "4e42a8c72b60f8f9",
+    ".claude/agents/art-maker.md": "bc03726de1e82ec8",
     ".claude/agents/art-reviewer.md": "19bd1e5757a8d3ae",
     ".claude/commands/artgen-approve.md": "3631c7ef04a08642",
     ".claude/commands/artgen-brief.md": "8f2c87b50a5ceba1",
@@ -36,9 +36,9 @@
     ".claude/skills/artgen/references/finishing.md": "097059227028fcfa",
     ".claude/skills/artgen/references/review.md": "a4bd63443013275b",
     ".claude/skills/artgen/references/t2.md": "8c0e8e95a7ab295d",
-    ".claude/skills/asset-production/SKILL.md": "00a86b98989afdbc",
-    "tools/artgen/artgen-mcp.js": "2b7036f9435568d4",
-    "tools/artgen/artgen.js": "99c885a139fa0d42",
+    ".claude/skills/asset-production/SKILL.md": "3c032bd57edf11c0",
+    "tools/artgen/artgen-mcp.js": "609d96e2eade13b3",
+    "tools/artgen/artgen.js": "875a4cf298669480",
     "tools/artgen/runtime/adapters/canvas2d.ts": "e3983c0406cc9757",
     "tools/artgen/runtime/adapters/pixi.ts": "93c562c2f0badb5a",
     "tools/artgen/runtime/adapters/three.ts": "0f5637e2a3cdd620",
@@ -132,7 +132,7 @@
     ".claude/skills/dungeon-map/SKILL.md": "7ed5be250c4d564b",
     ".claude/skills/settlement-map/SKILL.md": "618389ababf994b8",
     ".claude/skills/terrain-map/SKILL.md": "c5510ec0d25d8206",
-    "tools/artgen/artgen-maps.js": "88f4b8f71212e5a3"
+    "tools/artgen/artgen-maps.js": "8550919beb612fbe"
   },
   "sources": {
     ".claude/commands/artgen-image.md": "packages/artgen-dist/content/core/commands/image.md",
