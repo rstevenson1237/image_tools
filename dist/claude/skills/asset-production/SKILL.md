@@ -106,8 +106,15 @@ walk) are reviewed as one row per unique facing; the west facings are mirrors.
 than `default`, run it as a subagent with that model. Recommended: a cheaper, faster model for `reviewEarly` (early
 drafts only need steering), and the strong model for revisions, `blind` and `roster` — they decide what ships. Scores
 record the mapping; pass `--model`, `--effort`, `--tokens-in`, `--tokens-out`, `--ms` to `score` when you have measured
-values, and `--agent-tokens-in <n>` with the total input the maker or reviewer read for the pass (skills, direction,
-rigs) when you know it — without it analytics counts only code and review images, a fraction of the real cost.
+values. **Record every subagent's tokens**: when a maker or reviewer returns, the harness tells you its total; run
+`node tools/artgen/artgen.js tokens <ids> --tokens <n> --phase make|review|blind|roster [--agent <name>]` with the asset(s) it worked on
+(a spawn over three assets is split between them). Without it analytics counts only code and review images, a
+fraction of the real cost.
+
+**Blind-only scoring.** With `review.scoring: "blind-only"` in the config, every version gets one score: a fresh
+art-reviewer's blind score (`review <id> --version v --blind`, then `score … --blind --reviewer art-reviewer`). It is
+the version's score for the passes, the final, the gates and `approve`, so no separate `blind-review` step comes up. An
+own score is still accepted as a note but decides nothing.
 
 **Sheet detail.** `review.sheetDetail` maps passes to `low` or `full` (default `{ "r1": "low" }`); `review --detail
 low|full` overrides it. A low sheet shows the first facing at 3× beside the previous version only — about half the
@@ -154,10 +161,16 @@ gated, so the user sees the cheap thing before the expensive one is built on it.
 - On a pull request the user answers `approve goblin shape` or `goblin: shape: arms too long`; `pr prepare` puts the pending shape sheets in `art/review/`.
 
 ### Parallel make (many assets)
-With several briefs in the pipeline, run them as **rounds** — one maker subagent per asset, all at once:
+With several briefs in the pipeline, run them as **rounds** of maker subagents, all at once:
 ```
-node tools/artgen/artgen.js make [ids|all] --parallel 4 --json   # `work.makers` (this round), `work.queued`, `work.main`
+node tools/artgen/artgen.js make [ids|all] --parallel 4 --json                 # `work.makers` (this round), `work.queued`, `work.main`
+node tools/artgen/artgen.js make [ids|all] --parallel 2 --per-agent 3 --json   # also `work.agents`: the round grouped, 3 assets per subagent
 ```
+- **Batch assets per subagent** (`--per-agent 3`): a subagent costs about 45k tokens before it reads anything, so one
+  agent with three assets costs about 1.4 times one asset, not three times. `--parallel` then counts subagents.
+  `work.agents` lists the groups: start one **art-maker** per `maker` group with all its packets, one fresh
+  **art-reviewer** per `reviewer` group with those versions, and one fresh art-reviewer in blind mode per `blind`
+  group (blind groups only ever hold blind sheets). Record each spawn's tokens with `tokens <its ids>`.
 - Each **maker** packet is an authoring step for one asset (`write-base`, `write-finish`, or adapting a template
   `base.v1`). Start one **art-maker** subagent per packet, in parallel, and hand it the packet (`id`, `owns`, `step`,
   `writes`). It owns that asset's directory: it writes only the file(s) in `writes`, renders and fixes the gate inside

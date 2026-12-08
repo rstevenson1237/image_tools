@@ -1998,22 +1998,22 @@ function medianCut(g, n) {
 function rampsFromColors(colors, { hueGap = 30, greySat = 0.12 } = {}) {
   const hs = colors.map((c) => ({ c, ...toHsl(c) }));
   const greys = hs.filter((x) => x.s < greySat), chroma = hs.filter((x) => x.s >= greySat).sort((a, b) => a.h - b.h);
-  const groups = [];
+  const groups2 = [];
   for (const x of chroma) {
-    const last = groups[groups.length - 1];
+    const last = groups2[groups2.length - 1];
     if (last && x.h - last[last.length - 1].h <= hueGap) last.push(x);
-    else groups.push([x]);
+    else groups2.push([x]);
   }
-  if (groups.length > 1) {
-    const first = groups[0], last = groups[groups.length - 1];
+  if (groups2.length > 1) {
+    const first = groups2[0], last = groups2[groups2.length - 1];
     if (first[0].h + 360 - last[last.length - 1].h <= hueGap) {
       first.unshift(...last);
-      groups.pop();
+      groups2.pop();
     }
   }
-  if (greys.length) groups.push(greys);
+  if (greys.length) groups2.push(greys);
   const ramps = {};
-  groups.forEach((g, i) => {
+  groups2.forEach((g, i) => {
     ramps[`r${i}`] = g.map((x) => x.c).sort((a, b) => lumaOf(b) - lumaOf(a));
   });
   return ramps;
@@ -8275,11 +8275,11 @@ function layoutUvs(m, texels) {
       if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
     }
   }
-  const groups = /* @__PURE__ */ new Map();
+  const groups2 = /* @__PURE__ */ new Map();
   for (let t = 0; t < tris; t++) {
     const r = find(t);
-    let g = groups.get(r);
-    if (!g) groups.set(r, g = []);
+    let g = groups2.get(r);
+    if (!g) groups2.set(r, g = []);
     g.push(t);
   }
   for (let tex = texels; ; tex /= 2) {
@@ -8295,7 +8295,7 @@ function layoutUvs(m, texels) {
       }
       charts.push({ tris: ts, proj: ps, uv, box: [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)] });
     };
-    for (const ts of groups.values()) {
+    for (const ts of groups2.values()) {
       const l = label4[ts[0]], pr = axisProj(Math.abs(l) - 1, Math.sign(l), tex);
       const layers = [];
       for (const t of ts) {
@@ -10554,11 +10554,12 @@ function parseLedger(text3) {
   });
   return out;
 }
-var sourceHash;
+var isVersionScore, sourceHash;
 var init_ledger = __esm({
   "../artgen-workflow/src/ledger.ts"() {
     "use strict";
     init_rng();
+    isVersionScore = (e) => e.type === "score" && !!e.version && (e.blind ? e.sole === true : e.advisory !== true);
     sourceHash = (src) => hashString(src.replace(/\r\n/g, "\n"));
   }
 });
@@ -10709,7 +10710,7 @@ var init_status = __esm({
 // ../artgen-workflow/src/analytics.ts
 function passRecords(ledger) {
   const latest = /* @__PURE__ */ new Map();
-  for (const e of ledger) if (e.type === "score" && !e.blind && e.version && typeof e.score === "number" && e.asset !== "direction" && !isSubjectKey(e.asset)) latest.set(`${e.asset}\0${e.version}`, e);
+  for (const e of ledger) if (isVersionScore(e) && e.version && typeof e.score === "number" && e.asset !== "direction" && !isSubjectKey(e.asset)) latest.set(`${e.asset}\0${e.version}`, e);
   const out = [], lastBase = /* @__PURE__ */ new Map(), baseScore = /* @__PURE__ */ new Map();
   for (const e of latest.values()) {
     const tk = e.tokens ?? {};
@@ -10741,8 +10742,22 @@ function passRecords(ledger) {
   }
   return out;
 }
+function agentTokenLines(ledger) {
+  const lines2 = ledger.filter((e) => e.type === "tokens" && typeof e.tokens === "number" && e.asset !== "direction" && !isSubjectKey(e.asset));
+  if (!lines2.length) return void 0;
+  const byPhase = {}, per = /* @__PURE__ */ new Map();
+  for (const e of lines2) {
+    const ph = typeof e.phase === "string" ? e.phase : "other", n = e.tokens, a = per.get(e.asset) ?? {};
+    byPhase[ph] = (byPhase[ph] ?? 0) + n;
+    a[ph] = (a[ph] ?? 0) + n;
+    per.set(e.asset, a);
+  }
+  return { total: sum(Object.values(byPhase)), lines: lines2.length, byPhase, perAsset: [...per].map(([id2, bp]) => ({ id: id2, total: sum(Object.values(bp)), byPhase: bp })) };
+}
 function analytics(ledger, metas) {
   const recs = passRecords(ledger), ids = [...new Set(recs.map((r) => r.asset))], meta7 = new Map(metas.map((m) => [m.id, m]));
+  const agentTokens = agentTokenLines(ledger), spawnTok = new Map((agentTokens?.perAsset ?? []).map((a) => [a.id, a.total]));
+  const agentOf = (id2, rs) => spawnTok.get(id2) ?? sum(rs.map((r) => r.agentIn));
   const passKey = (p2) => /^f\d*$/.test(p2) ? p2 === "f" ? "f" : "f2+" : /^[xu]\d+$/.test(p2) ? p2[0] : p2;
   const ORDER = ["r1", "r2", "r3", "r4", "r5", "x", "f", "u", "f2+"];
   const passes = [...new Set(recs.map((r) => passKey(r.pass)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)).map((pass) => {
@@ -10763,7 +10778,7 @@ function analytics(ledger, metas) {
     const rs = recs.filter((r) => r.asset === id2), bases = rs.filter((r) => r.version.startsWith("base")), fins = rs.filter((r) => r.stage === "finish");
     const r14 = rs.find((r) => r.pass === "r1")?.score, best = bases.length ? Math.max(...bases.filter((b) => b.stage !== "user").map((b) => b.score)) : void 0;
     const fin = fins[fins.length - 1], finBase = fin && rs.find((r) => r.version === ledger.find((e) => e.type === "score" && e.asset === id2 && e.version === fin.version)?.base);
-    const out = sum(rs.map((r) => r.outTokens + r.inTokens)), img = sum(rs.map((r) => r.imageTokens)), agent = sum(rs.map((r) => r.agentIn));
+    const out = sum(rs.map((r) => r.outTokens + r.inTokens)), img = sum(rs.map((r) => r.imageTokens)), agent = agentOf(id2, rs);
     return {
       id: id2,
       kind: meta7.get(id2)?.kind ?? "?",
@@ -10833,18 +10848,19 @@ function analytics(ledger, metas) {
   const revs = recs.filter((r) => r.stage === "revision" && r.delta !== void 0), regRate = revs.filter((r) => r.delta < 0).length / Math.max(1, revs.length);
   if (recs.length >= 10 && regRate >= 0.3) suggestions.push(`${Math.round(regRate * 100)}% of revisions regressed \u2014 change one thing per revision (R12 keeps the best, but each regression costs a pass)`);
   const byReviewer = {}, own = /* @__PURE__ */ new Map();
-  for (const e of ledger) if (e.type === "score" && !e.blind && e.asset !== "direction" && !isSubjectKey(e.asset) && typeof e.score === "number") {
+  for (const e of ledger) if (isVersionScore(e) && e.asset !== "direction" && !isSubjectKey(e.asset) && typeof e.score === "number") {
     const k = typeof e.reviewer === "string" ? e.reviewer : "unrecorded";
     byReviewer[k] = (byReviewer[k] ?? 0) + 1;
     own.set(`${e.asset}\0${e.version}`, e.score);
   }
   const blindLatest = /* @__PURE__ */ new Map();
-  for (const e of ledger) if (e.type === "score" && e.blind && typeof e.score === "number" && !isSubjectKey(e.asset)) blindLatest.set(`${e.asset}\0${e.version}`, e);
+  for (const e of ledger) if (e.type === "score" && e.blind && !e.sole && typeof e.score === "number" && !isSubjectKey(e.asset)) blindLatest.set(`${e.asset}\0${e.version}`, e);
   const blindRows = [...blindLatest].filter(([k]) => own.has(k)).map(([k, e]) => ({ asset: e.asset, version: e.version, own: own.get(k), blind: e.score, gap: round(own.get(k) - e.score) }));
   const meanGap = mean(blindRows.map((b) => b.gap));
   if (blindRows.length >= 3 && meanGap >= 0.5) suggestions.push(`blind re-scores average ${meanGap} below the pipeline's own scores over ${blindRows.length} finals \u2014 run every review through the art-reviewer subagent, not the authoring agent`);
   const ff = perAsset.map((a) => a.fromFinish).filter((x) => x !== void 0);
-  const totOut = sum(recs.map((r) => r.outTokens)), totIn = sum(recs.map((r) => r.inTokens)), totImg = sum(recs.map((r) => r.imageTokens)), totAgent = sum(recs.map((r) => r.agentIn));
+  const totOut = sum(recs.map((r) => r.outTokens)), totIn = sum(recs.map((r) => r.inTokens)), totImg = sum(recs.map((r) => r.imageTokens));
+  const totAgent = sum(recs.filter((r) => !spawnTok.has(r.asset)).map((r) => r.agentIn)) + (agentTokens?.total ?? 0);
   return {
     assets: ids.length,
     passes,
@@ -10857,6 +10873,7 @@ function analytics(ledger, metas) {
     reviewers,
     review: { byReviewer, blind: { n: blindRows.length, meanGap, over1: blindRows.filter((b) => b.gap > 1).length, assets: blindRows } },
     suggestions,
+    ...agentTokens && { agentTokens },
     totals: {
       outTokens: totOut,
       inTokens: totIn,
@@ -10878,9 +10895,11 @@ ${r.assets} assets. Price basis: $${PRICE.inPerM}/M input (review images, measur
 `;
   md += `Totals: ${r.totals.outTokens} output tok, ${r.totals.imageTokens} review-image tok${r.totals.inTokens ? `, ${r.totals.inTokens} measured input tok` : ""}, est. $${r.totals.cost.toFixed(3)}. Average gain from revisions ${s(r.totals.meanFromRevisions, true)}, from the finishing pass ${s(r.totals.meanFromFinish, true)}.
 
-` + (r.totals.agentInRecords ? `Agent input (the context each maker and reviewer read) is in the cost for ${r.totals.agentInRecords} of ${r.totals.records} score records: ${r.totals.agentIn} tok.
+` + (r.agentTokens ? `Agent tokens recorded per spawn (\`artgen tokens\`): ${r.agentTokens.total} over ${r.agentTokens.perAsset.length} assets (${Object.entries(r.agentTokens.byPhase).map(([k, v]) => `${k} ${v}`).join(", ")}); they are in the cost.
 
-` : "The cost leaves out what the agents read (skills, direction, rigs): pass `score --agent-tokens-in <n>` to count it.\n\n");
+` : "") + (r.agentTokens ? "" : r.totals.agentInRecords ? `Agent input (the context each maker and reviewer read) is in the cost for ${r.totals.agentInRecords} of ${r.totals.records} score records: ${r.totals.agentIn} tok.
+
+` : "The cost leaves out what the agents read (skills, direction, rigs): record each spawn with `artgen tokens <ids> --tokens <n> --phase make|review` to count it.\n\n");
   md += "## Per pass\n\n| Pass | n | Mean score | Mean \u0394 | Regressed | Gate pass | Output tok | Review tok | Mean wall s |\n|---|---|---|---|---|---|---|---|---|\n";
   for (const p2 of r.passes) md += `| ${p2.pass} | ${p2.n} | ${s(p2.meanScore)} | ${s(p2.meanDelta, true)} | ${p2.regressed} | ${p2.gatePass}/${p2.n} | ${p2.outTokens} | ${p2.imageTokens} | ${s(p2.meanWallS)} |
 `;
@@ -10929,6 +10948,19 @@ Scores by reviewer: ${Object.entries(rv.byReviewer).map(([k, v]) => `${k} ${v}`)
     for (const b of rv.blind.assets) md += `| ${b.asset} | ${b.version} | ${b.own} | ${b.blind} | ${s(b.gap, true)} |
 `;
   }
+  if (r.agentTokens) {
+    const phases = Object.keys(r.agentTokens.byPhase);
+    md += `
+## Agent tokens per asset
+
+What each maker and reviewer spawn reported, split evenly over the assets it worked on.
+
+| Asset | ${phases.join(" | ")} | Total |
+|${"---|".repeat(phases.length + 2)}
+`;
+    for (const a of r.agentTokens.perAsset) md += `| ${a.id} | ${phases.map((ph) => a.byPhase[ph] ?? 0).join(" | ")} | ${a.total} |
+`;
+  }
   md += `
 ## Budget suggestions
 
@@ -10940,6 +10972,7 @@ var PRICE, tokenCost, stageOf, round, mean, sum, s;
 var init_analytics = __esm({
   "../artgen-workflow/src/analytics.ts"() {
     "use strict";
+    init_ledger();
     init_subject();
     PRICE = { inPerM: 4, outPerM: 20 };
     tokenCost = (out, inp) => (out * PRICE.outPerM + inp * PRICE.inPerM) / 1e6;
@@ -10954,7 +10987,7 @@ var init_analytics = __esm({
 // ../artgen-workflow/src/metrics.ts
 function latestScores(entries) {
   const latest = /* @__PURE__ */ new Map();
-  for (const e of entries) if (e.type === "score" && !e.blind && e.version) latest.set(e.version, e);
+  for (const e of entries) if (isVersionScore(e) && e.version) latest.set(e.version, e);
   return [...latest.values()];
 }
 function metricsFor(generator, keys, byKey) {
@@ -11039,6 +11072,7 @@ var round2, num;
 var init_metrics = __esm({
   "../artgen-workflow/src/metrics.ts"() {
     "use strict";
+    init_ledger();
     init_status();
     round2 = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
     num = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
@@ -15472,17 +15506,17 @@ function squareStart(g, next4, width) {
   return (Math.abs(dx) >= Math.abs(dy) ? across2 ?? down : down ?? across2) ?? at4;
 }
 function spreadEnds(spec, byId2) {
-  const groups = /* @__PURE__ */ new Map();
+  const groups2 = /* @__PURE__ */ new Map();
   spec.corridors.forEach((c, index) => [c.from, c.to].forEach((e, end) => {
     if (!("room" in e) || !e.side || e.offset !== void 0 || e.port || !byId2.has(e.room)) return;
     const o = end ? c.from : c.to, across2 = e.side === "n" || e.side === "s";
     const there = c.via?.length ? end ? [c.via[c.via.length - 2], c.via[c.via.length - 1]] : [c.via[0], c.via[1]] : "room" in o && byId2.has(o.room) ? [byId2.get(o.room).cx, byId2.get(o.room).cy] : "at" in o ? o.at : [byId2.get(e.room).cx, byId2.get(e.room).cy];
-    const k = `${e.room}|${e.side}`, list6 = groups.get(k) ?? [];
+    const k = `${e.room}|${e.side}`, list6 = groups2.get(k) ?? [];
     list6.push({ key: `${index}:${end}`, toward: across2 ? there[0] : there[1], width: corridorWidth(c, spec) });
-    groups.set(k, list6);
+    groups2.set(k, list6);
   }));
   const out = /* @__PURE__ */ new Map();
-  for (const [k, list6] of groups) {
+  for (const [k, list6] of groups2) {
     if (list6.length < 2) continue;
     const [id2, side2] = k.split("|"), r = byId2.get(id2).room, L2 = side2 === "n" || side2 === "s" ? r.w : r.h, w = Math.max(...list6.map((e) => e.width));
     if (list6.length * w + (list6.length - 1) > L2) continue;
@@ -16994,14 +17028,14 @@ function renderDungeonSvg(file, o = {}) {
   }
   if (spec.bounds) parts.push(`<path id="bounds" d="${pathData([{ pts: spec.bounds, closed: true }], k)}" fill="none" stroke="${INK3}" stroke-width="${n1(1.5 * u)}"/>`);
   const floor4 = (fill2, extra) => (roomD ? `<path d="${roomD}" fill="${fill2}"${extra ? ` stroke="${fill2}" stroke-width="${n1(extra * 2)}" stroke-linejoin="miter"` : ""}/>` : "") + corr.map((c) => `<path d="${c.d}" fill="none" stroke="${fill2}" stroke-width="${n1(c.w + extra * 2)}" stroke-linecap="square" stroke-linejoin="miter"/>`).join("");
-  const groups = /* @__PURE__ */ new Map();
+  const groups2 = /* @__PURE__ */ new Map();
   l.partitions.forEach((p2, i) => {
     const st = l.partitionStyle?.[i] ?? null, weight = st?.weight !== void 0 ? 0.14 * k * st.weight : tp, dashed = !!st?.dashed, key3 = `${n1(weight)}${dashed ? "d" : ""}`;
-    const g = groups.get(key3) ?? { weight, dashed, d: "" };
+    const g = groups2.get(key3) ?? { weight, dashed, d: "" };
     g.d += `M${n1(p2[0] * k)} ${n1(p2[1] * k)}L${n1(p2[2] * k)} ${n1(p2[3] * k)}`;
-    groups.set(key3, g);
+    groups2.set(key3, g);
   });
-  const inner = [...groups.values()].map((g, i) => `<path id="partitions${i ? `-${i}` : ""}" d="${g.d}" stroke="${pal.partition}" stroke-width="${n1(g.weight * 1.1)}" stroke-linecap="${g.dashed ? "butt" : "square"}"${g.dashed ? ` stroke-dasharray="${n1(0.34 * k)} ${n1(0.22 * k)}"` : ""} fill="none"/>`).join("");
+  const inner = [...groups2.values()].map((g, i) => `<path id="partitions${i ? `-${i}` : ""}" d="${g.d}" stroke="${pal.partition}" stroke-width="${n1(g.weight * 1.1)}" stroke-linecap="${g.dashed ? "butt" : "square"}"${g.dashed ? ` stroke-dasharray="${n1(0.34 * k)} ${n1(0.22 * k)}"` : ""} fill="none"/>`).join("");
   if (on.floors) parts.push(`<g id="floors"><g id="walls">${floor4(WALL, t)}</g><g id="floor">${floor4(FLOOR, 0)}</g>${inner}</g>`);
   const ofFill = (f) => l.rooms.filter((g) => fillOf(g.room) === f);
   if (on.buildings && ofFill("building").length) {
@@ -24480,8 +24514,8 @@ function tiledMap(g, sheet, o) {
     visible: true,
     data: Array.from(o.tiles, (t) => t < 0 ? 0 : t + 1)
   }];
-  const groups = [...new Set(g.objects.map((x) => x.layer))];
-  for (const name of groups) layers.push({
+  const groups2 = [...new Set(g.objects.map((x) => x.layer))];
+  for (const name of groups2) layers.push({
     id: layerId++,
     name,
     type: "objectgroup",
@@ -26064,7 +26098,7 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
   const dc = dirContext(dir), size2 = resolveSize(dir, brief.size, brief.kind);
   const states2 = brief.states?.length ? brief.states : ["idle"];
   const facings = FACINGS[brief.directions ?? 1];
-  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 4, 8 or 16`);
+  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 2, 4, 8 or 16`);
   const frames = {}, timing = {};
   for (const s2 of states2) {
     const a = brief.anims?.[s2], n = a?.frames ?? 1, sub6 = Math.max(1, Math.floor(a?.sub ?? 1));
@@ -26256,6 +26290,7 @@ var init_render4 = __esm({
     init_vox();
     FACINGS = {
       1: ["s"],
+      2: ["se", "ne"],
       4: ["s", "w", "n", "e"],
       8: ["s", "sw", "w", "nw", "n", "ne", "e", "se"],
       16: ["s", "ssw", "sw", "wsw", "w", "wnw", "nw", "nnw", "n", "nne", "ne", "ene", "e", "ese", "se", "sse"]
@@ -27784,6 +27819,14 @@ var init_stages2 = __esm({
   }
 });
 
+// ../artgen-core/src/qa/ledger.ts
+var init_ledger2 = __esm({
+  "../artgen-core/src/qa/ledger.ts"() {
+    "use strict";
+    init_ledger();
+  }
+});
+
 // ../artgen-core/src/pipeline.ts
 function parseVersion(s2) {
   const m = s2.match(/^(base|finish)\.v(\d+)(?:\.js)?$/);
@@ -27817,7 +27860,7 @@ function blindIssues(own, blind, o) {
 }
 function latestScores2(ledger) {
   const m = /* @__PURE__ */ new Map();
-  for (const e of ledger) if (e.type === "score" && !e.blind && e.version && typeof e.score === "number")
+  for (const e of ledger) if (isVersionScore(e) && e.version && typeof e.score === "number")
     m.set(e.version, { score: e.score, gate: e.conformance?.pass, failing: e.conformance?.checks?.filter((c) => c.status === "fail").map((c) => `${c.id}: ${c.detail}`), ...typeof e.note === "string" && e.note && { note: e.note } });
   return m;
 }
@@ -27877,7 +27920,7 @@ function planPasses(input) {
     const sh2 = stageState(input.ledger, "shape"), key3 = input.stageKeys?.[cand]?.shape;
     if (key3 !== void 0 && sh2.approvedKey === key3) return void 0;
     const iReject = sh2.latest?.verdict === "reject" ? lastIdx(input.ledger, (e) => e.type === "stage" && e.stage === "shape" && e.verdict === "reject") : -1;
-    if (iReject >= 0 && iReject > lastIdx(input.ledger, (e) => e.type === "score" && !e.blind && e.version === cand))
+    if (iReject >= 0 && iReject > lastIdx(input.ledger, (e) => isVersionScore(e) && e.version === cand))
       return { action: "write-base", version: next4, pass: nextPass, from: cand, why: `the user rejected the shape of ${cand}${sh2.latest?.note ? `: "${sh2.latest.note}"` : ""} \u2014 redraw the silhouette and form before any decoration` };
     const old = [...input.ledger].reverse().find((e) => e.type === "stage" && e.stage === "shape" && e.verdict === "approve");
     return {
@@ -27890,7 +27933,7 @@ function planPasses(input) {
     };
   };
   const unscored = [...bases, ...finishes].find((v) => !scores.has(v.name));
-  if (unscored) return state({ action: "review", version: unscored.name, pass: pid(unscored.name), why: "render it, build the review sheet (v(n\u22121) beside v(n)), score it" });
+  if (unscored) return state({ action: "review", version: unscored.name, pass: pid(unscored.name), why: input.blindOnly ? "render it, build the blind sheet (`review --blind`) and have a fresh reviewer score it from that sheet alone (`score --blind --reviewer <name>`): blind-only scoring, so that is its only score" : "render it, build the review sheet (v(n\u22121) beside v(n)), score it" });
   for (let i = 1; i <= N3; i++) {
     if (bases.some((b) => b.n === i)) continue;
     const from = bestOf(i - 1);
@@ -27918,7 +27961,7 @@ function planPasses(input) {
   }
   const iApprove = input.ledger.map((e) => e.type === "approve" && e.by === "user").lastIndexOf(true);
   const approved = iApprove >= 0 ? input.ledger[iApprove].version : void 0;
-  if (approved && vs.some((v) => v.name === approved) && !input.ledger.slice(iApprove + 1).some((e) => e.type === "score" && !e.blind && e.version !== approved)) {
+  if (approved && vs.some((v) => v.name === approved) && !input.ledger.slice(iApprove + 1).some((e) => isVersionScore(e) && e.version !== approved)) {
     const a = scores.get(approved);
     return state({ action: "ready", final: approved, best: best.version, issues: a.gate === false ? a.failing ?? ["gate failed"] : [], why: "approved by the user; nothing newer since" });
   }
@@ -27982,6 +28025,7 @@ var userWords, FINISH_WORDS, lastIdx;
 var init_pipeline = __esm({
   "../artgen-core/src/pipeline.ts"() {
     "use strict";
+    init_ledger2();
     init_stages();
     userWords = (f) => {
       if (!f.note) return "";
@@ -27999,7 +28043,7 @@ var init_pipeline = __esm({
 // ../artgen-core/src/model.ts
 function firstCell(brief) {
   const states2 = brief.states?.length ? brief.states : ["idle"], facings = FACINGS[brief.directions ?? 1];
-  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 4, 8 or 16`);
+  if (!facings) throw new Error(`brief ${brief.id}: directions must be 1, 2, 4, 8 or 16`);
   return `${states2[0]}/${facings[0]}/0`;
 }
 function modelScene(module, dir, brief, request = {}, o = {}) {
@@ -36403,7 +36447,7 @@ function validateBrief(b, where = "brief") {
   if (b.view !== void 0 && !VIEWS.includes(b.view)) e.push(`${at4}: view must be one of ${VIEWS.join(", ")}`);
   if (b.size !== void 0 && typeof b.size !== "string" && !(Array.isArray(b.size) && b.size.length === 2 && b.size.every((n) => Number.isInteger(n) && n > 0))) e.push(`${at4}: size must be a direction scale key or [w, h]`);
   if (b.states !== void 0 && !(Array.isArray(b.states) && b.states.length && b.states.every((s2) => typeof s2 === "string" && ID.test(s2)))) e.push(`${at4}: states must be a non-empty list of names`);
-  if (b.directions !== void 0 && ![1, 4, 8, 16].includes(b.directions)) e.push(`${at4}: directions must be 1, 4, 8 or 16`);
+  if (b.directions !== void 0 && ![1, 2, 4, 8, 16].includes(b.directions)) e.push(`${at4}: directions must be 1, 2, 4, 8 or 16`);
   if (b.anims !== void 0) {
     if (!isObj4(b.anims)) e.push(`${at4}: anims must map state \u2192 { frames, fps, loop, durations }`);
     else for (const [s2, a] of Object.entries(b.anims)) {
@@ -36458,7 +36502,7 @@ function validateBrief(b, where = "brief") {
   if (b.rotate !== void 0) {
     const facings = FACINGS[b.directions ?? 1] ?? [];
     if (b.rotate !== "rotsprite") e.push(`${at4}: rotate must be rotsprite`);
-    else if (facings.length < 2) e.push(`${at4}: rotate needs directions 4, 8 or 16 (the facings it makes)`);
+    else if (facings.length < 4) e.push(`${at4}: rotate needs directions 4, 8 or 16 (the facings it makes)`);
     else if (b.rotateFrom !== void 0 && !facings.includes(b.rotateFrom)) e.push(`${at4}: rotateFrom must be one of the facings (${facings.join(", ")})`);
   } else if (b.rotateFrom !== void 0) e.push(`${at4}: rotateFrom needs rotate`);
   if (b.swaps !== void 0) {
@@ -36715,7 +36759,7 @@ function recommend(sets, o = {}) {
   for (const set2 of sets) {
     const kindOf2 = new Map(set2.metas.map((m) => [m.id, m.kind])), key3 = (id2) => `${set2.project}\0${id2}`;
     const reviewModel = /* @__PURE__ */ new Map();
-    for (const e of set2.ledger) if (e.type === "score" && !e.blind && typeof e.reviewModel === "string") reviewModel.set(`${e.asset}\0${e.version}`, e.reviewModel);
+    for (const e of set2.ledger) if (isVersionScore(e) && typeof e.reviewModel === "string") reviewModel.set(`${e.asset}\0${e.version}`, e.reviewModel);
     for (const r of passRecords(set2.ledger)) {
       const kind = kindOf2.get(r.asset);
       if (kind) recs.push({ ...r, key: key3(r.asset), kind, reviewModel: reviewModel.get(`${r.asset}\0${r.version}`) });
@@ -36725,7 +36769,7 @@ function recommend(sets, o = {}) {
       if (e.type === "feedback" && e.by === "user" && kindOf2.has(e.asset)) feedback2.add(key3(e.asset));
     }
     const own = /* @__PURE__ */ new Map(), bl = /* @__PURE__ */ new Map();
-    for (const e of set2.ledger) if (e.type === "score" && typeof e.score === "number" && e.version && kindOf2.has(e.asset)) (e.blind ? bl : own).set(`${e.asset}\0${e.version}`, e.score);
+    for (const e of set2.ledger) if (e.type === "score" && typeof e.score === "number" && e.version && kindOf2.has(e.asset) && !e.sole && !e.advisory) (e.blind ? bl : own).set(`${e.asset}\0${e.version}`, e.score);
     for (const [k, b] of bl) if (own.has(k)) {
       const id2 = k.split("\0")[0];
       blind.push({ key: key3(id2), kind: kindOf2.get(id2), gap: own.get(k) - b });
@@ -36891,6 +36935,7 @@ var round4, mean2, pct2, stageOfRec, baseIndex, sg;
 var init_recommend = __esm({
   "../artgen-core/src/w2/recommend.ts"() {
     "use strict";
+    init_ledger2();
     init_analytics2();
     round4 = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
     mean2 = (xs) => round4(xs.reduce((a, b) => a + b, 0) / xs.length);
@@ -38087,17 +38132,33 @@ sheets/*
   }
 });
 
+// ../artgen-cli/src/version.ts
+var VERSION, BUILD_SHA, VERSION_LINE;
+var init_version = __esm({
+  "../artgen-cli/src/version.ts"() {
+    "use strict";
+    VERSION = true ? "0.14.0" : "dev";
+    BUILD_SHA = true ? "7dce5c6" : void 0;
+    VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
+  }
+});
+
 // ../artgen-cli/src/asset.ts
-import { existsSync as existsSync9, readdirSync as readdirSync5, readFileSync as readFileSync9, writeFileSync as writeFileSync9 } from "node:fs";
+import { existsSync as existsSync9, mkdirSync as mkdirSync8, readdirSync as readdirSync5, readFileSync as readFileSync9, statSync, writeFileSync as writeFileSync9 } from "node:fs";
 import { basename as basename2, dirname as dirname8, join as join9, relative as relative5, resolve as resolve6 } from "node:path";
 import { pathToFileURL } from "node:url";
+function parseBriefsText(text3) {
+  if (briefsCache?.text !== text3) briefsCache = { text: text3, r: parseBriefs(text3) };
+  return briefsCache.r;
+}
 function projectBrief(p2, id2) {
   const f = join9(p2.art, "briefs.yaml");
   if (!existsSync9(f)) return void 0;
-  const r = parseBriefs(readFileSync9(f, "utf8"));
+  const r = parseBriefsText(readFileSync9(f, "utf8"));
   if (!r.ok) throw new Error(`art/briefs.yaml:
   ${r.errors.join("\n  ")}`);
-  return r.briefs.find((b) => b.id === id2);
+  const b = r.briefs.find((b2) => b2.id === id2);
+  return b && structuredClone(b);
 }
 function editTokens(prev, src) {
   if (prev === void 0) return codeTokens(src);
@@ -38141,8 +38202,20 @@ function readPlaceholder(a) {
   const f = placeholderPath(a);
   return existsSync9(f) ? parsePlaceholder(JSON.parse(readFileSync9(f, "utf8")), a.brief, a.dir) : void 0;
 }
+function ledgerByAsset(path) {
+  const p2 = resolve6(path), st = statSync(p2);
+  if (ledgerCache && ledgerCache.path === p2 && ledgerCache.size === st.size && ledgerCache.mtimeMs === st.mtimeMs) return ledgerCache.byAsset;
+  const byAsset = /* @__PURE__ */ new Map();
+  for (const e of parseLedger(readFileSync9(p2, "utf8"))) {
+    const xs = byAsset.get(e.asset);
+    if (xs) xs.push(e);
+    else byAsset.set(e.asset, [e]);
+  }
+  ledgerCache = { path: p2, size: st.size, mtimeMs: st.mtimeMs, byAsset };
+  return byAsset;
+}
 function ledgerFor(a) {
-  return existsSync9(a.ledgerPath) ? parseLedger(readFileSync9(a.ledgerPath, "utf8")).filter((e) => e.asset === a.brief.id) : [];
+  return existsSync9(a.ledgerPath) ? [...ledgerByAsset(a.ledgerPath).get(a.brief.id) ?? []] : [];
 }
 async function load(file) {
   return await import(`${pathToFileURL(resolve6(file)).href}?h=${sourceHash(readFileSync9(file, "utf8"))}`);
@@ -38316,7 +38389,7 @@ async function reviewVersion(a, version, o = {}) {
     appendLedger(a.ledgerPath, { type: "review", asset: a.brief.id, version, pass: "b", blind: true, sheet: relPath(a, path2), imageTokens: tokens2, detail, by: "agent" });
     return { path: path2, tokens: tokens2, render: cur };
   }
-  const scores = new Map(ledgerFor(a).filter((e) => e.type === "score" && !e.blind && e.version).map((e) => [e.version, e.score]));
+  const scores = new Map(ledgerFor(a).filter((e) => isVersionScore(e) && e.version).map((e) => [e.version, e.score]));
   const ctx = (g) => contextFor(a, g);
   const rows3 = [];
   if (a.brief.reference) {
@@ -38355,7 +38428,8 @@ function sceneGrid(dir, sprite) {
   return g;
 }
 async function scoreVersion(a, version, score2, note = "", extra = {}) {
-  const r = await renderVersion(a, version), v = parseVersion(version), pass = extra.blind === true ? "b" : passOf(a, version);
+  const blindOnly = blindOnlyOf(a), sole = blindOnly && extra.blind === true, advisory = blindOnly && extra.blind !== true;
+  const r = await renderVersion(a, version), v = parseVersion(version), pass = extra.blind === true && !sole ? "b" : passOf(a, version);
   const vs = versionsIn(a).filter((x) => parseVersion(x).kind === v.kind && parseVersion(x).n < v.n);
   const prevSrc = v.kind === "finish" ? void 0 : vs.length ? sourceOf(a, vs[vs.length - 1]) : void 0;
   const blind = extra.blind === true, reviews = ledgerFor(a).filter((e) => e.type === "review" && e.version === version && !!e.blind === blind && !e.stage);
@@ -38365,9 +38439,9 @@ async function scoreVersion(a, version, score2, note = "", extra = {}) {
     if (!existsSync9(snap2)) writeFileSync9(snap2, JSON.stringify(finishSnapshot(r.patches)) + "\n");
   }
   const ledger = ledgerFor(a), prevTs = ledger.length ? Date.parse(ledger[ledger.length - 1].ts) : NaN;
-  const scores = new Map(ledger.filter((e) => e.type === "score" && !e.blind && e.version).map((e) => [e.version, e.score]));
+  const scores = new Map(ledger.filter((e) => isVersionScore(e) && e.version).map((e) => [e.version, e.score]));
   const prevBase = versionsIn(a).filter((x) => parseVersion(x).kind === "base" && parseVersion(x).n < v.n && scores.has(x)).pop();
-  const ref = blind ? void 0 : v.kind === "finish" ? r.base : prevBase, delta = ref && scores.has(ref) ? Math.round((score2 - scores.get(ref)) * 100) / 100 : void 0;
+  const ref = blind && !sole ? void 0 : v.kind === "finish" ? r.base : prevBase, delta = ref && scores.has(ref) ? Math.round((score2 - scores.get(ref)) * 100) / 100 : void 0;
   const entry2 = {
     type: "score",
     asset: a.brief.id,
@@ -38387,9 +38461,11 @@ async function scoreVersion(a, version, score2, note = "", extra = {}) {
     imageTokens: reviews.length ? reviews[reviews.length - 1].imageTokens : void 0,
     by: "agent",
     ...stageModel(a, pass),
+    ...sole && { reviewModel: stageModel(a, "b").reviewModel, sole: true },
+    ...advisory && { advisory: true },
     ...Number.isFinite(prevTs) && { wallMs: Date.now() - prevTs },
     ...delta !== void 0 && { delta },
-    ...blind && scores.has(version) && { gap: Math.round((scores.get(version) - score2) * 100) / 100 },
+    ...blind && !sole && scores.has(version) && { gap: Math.round((scores.get(version) - score2) * 100) / 100 },
     ...Object.fromEntries(Object.entries(extra).filter(([k]) => k !== "measured"))
   };
   appendLedger(a.ledgerPath, entry2);
@@ -38414,17 +38490,39 @@ async function passState(a) {
   });
   const lastFinish = versions.filter((v) => v.startsWith("finish.")).pop();
   if (lastFinish && existsSync9(join9(a.path, `${lastFinish}.snapshot.json`))) {
-    const stale = (await renderVersion(a, lastFinish)).stale;
+    const stale = await staleOf(a, lastFinish);
     if (stale?.length) return { ...st, stale };
   }
   return st;
+}
+async function staleOf(a, version) {
+  let key3;
+  try {
+    const src = sourceOf(a, version), base = finishBaseOf(src);
+    key3 = sourceHash([VERSION_LINE, src, base ? sourceOf(a, base) : "", readFileSync9(join9(a.path, `${version}.snapshot.json`), "utf8"), JSON.stringify(a.dir), JSON.stringify(a.brief)].join("\0"));
+  } catch {
+    return (await renderVersion(a, version)).stale;
+  }
+  const cache2 = join9(outDir(a), "stale.json");
+  try {
+    const c = JSON.parse(readFileSync9(cache2, "utf8"));
+    if (c.version === version && c.key === key3) return c.stale ?? void 0;
+  } catch {
+  }
+  const stale = (await renderVersion(a, version)).stale;
+  try {
+    mkdirSync8(outDir(a), { recursive: true });
+    writeFileSync9(cache2, JSON.stringify({ version, key: key3, stale: stale ?? null }) + "\n");
+  } catch {
+  }
+  return stale;
 }
 async function gateInputs(a, gates, versions, ledger) {
   const out = {};
   if (gates.includes("shape")) {
     const keys = {};
-    for (const e of ledger) if (e.type === "score" && !e.blind && e.version && e.stages && typeof e.stages === "object") keys[e.version] = e.stages;
-    for (const v of versions) if (parseVersion(v).kind === "base" && !keys[v] && ledger.some((e) => e.type === "score" && !e.blind && e.version === v)) keys[v] = (await renderVersion(a, v)).stages.keys;
+    for (const e of ledger) if (isVersionScore(e) && e.version && e.stages && typeof e.stages === "object") keys[e.version] = e.stages;
+    for (const v of versions) if (parseVersion(v).kind === "base" && !keys[v] && ledger.some((e) => isVersionScore(e) && e.version === v)) keys[v] = (await renderVersion(a, v)).stages.keys;
     out.stageKeys = keys;
   }
   if (gates.includes("placeholder")) {
@@ -38436,8 +38534,8 @@ async function gateInputs(a, gates, versions, ledger) {
   return out;
 }
 function blindConfig(p2) {
-  const r = projectConfig(p2).review;
-  return { finish: r.finish, approveMin: r.approveMin, blindRevisions: r.blindRevisions, ...r.blind !== false && { blind: { minScore: r.approveMin, maxGap: r.blindMaxGap } } };
+  const r = projectConfig(p2).review, only2 = r.scoring === "blind-only";
+  return { finish: r.finish, approveMin: r.approveMin, blindRevisions: r.blindRevisions, ...(r.blind !== false || only2) && { blind: { minScore: r.approveMin, maxGap: r.blindMaxGap } }, ...only2 && { blindOnly: true } };
 }
 async function variantsSheet(a, version, n = 8) {
   const items = [], hashes = [];
@@ -38473,7 +38571,7 @@ function finalHash(a, version) {
   const src = sourceOf(a, version), base = finishBaseOf(src);
   return sourceHash((base ? sourceOf(a, base) + "\n" : "") + src);
 }
-var CHARS_PER_TOKEN, codeTokens, revisionPasses, feedbackOf, passOf, versionsIn, placeholderPath, effectivePlaceholder, gatesOf, sourceOf, rowLabel, relPath, stageKey, reviewKey;
+var briefsCache, CHARS_PER_TOKEN, codeTokens, revisionPasses, feedbackOf, passOf, versionsIn, placeholderPath, effectivePlaceholder, gatesOf, sourceOf, ledgerCache, rowLabel, relPath, blindOnlyOf, stageKey, reviewKey;
 var init_asset = __esm({
   "../artgen-cli/src/asset.ts"() {
     "use strict";
@@ -38483,6 +38581,7 @@ var init_asset = __esm({
     init_node();
     init_project();
     init_workflow2();
+    init_version();
     CHARS_PER_TOKEN = 3.5;
     codeTokens = (src) => Math.ceil(src.length / CHARS_PER_TOKEN);
     revisionPasses = (a) => a.budget?.revisionPasses ?? a.dir.pipeline.revisionPasses;
@@ -38506,6 +38605,7 @@ var init_asset = __esm({
     sourceOf = (a, version) => readFileSync9(join9(a.path, `${version}.js`), "utf8");
     rowLabel = (r, score2) => `${r.version}${score2 !== void 0 ? ` (${score2})` : ""} | hyg ${r.report.metrics.hygiene} col ${r.report.metrics.colors} orph ${r.report.metrics.orphanPct}% | gate ${r.report.pass ? "pass" : "FAIL"}${r.stale?.length ? " | FINISH-STALE" : ""}`;
     relPath = (a, p2) => relative5(dirname8(resolve6(a.ledgerPath)), resolve6(p2)).split("\\").join("/");
+    blindOnlyOf = (a) => !!a.project && projectConfig(a.project).review.scoring === "blind-only";
     stageKey = (pass) => pass === "r1" ? "base" : pass.startsWith("f") ? "finish" : "revise";
     reviewKey = (pass) => pass === "b" ? "blind" : pass === "r1" || pass === "r2" ? "reviewEarly" : "review";
   }
@@ -38528,7 +38628,7 @@ Price basis (same as artlab): $${PRICE2.inPerM}/M input (review images), $${PRIC
   const summaries = [];
   for (const a of assets) {
     const ledger = ledgerFor(a), scores = latestScores2(ledger), st = await passState(a);
-    const entries = st.rows.map((row) => ({ row, e: [...ledger].reverse().find((e) => e.type === "score" && !e.blind && e.version === row.version) }));
+    const entries = st.rows.map((row) => ({ row, e: [...ledger].reverse().find((e) => isVersionScore(e) && e.version === row.version) }));
     let prev, out = 0, inp = 0;
     for (const { row, e } of entries) {
       const tk = e?.tokens ?? {};
@@ -38685,7 +38785,7 @@ var init_src6 = __esm({
 
 // ../artgen-cli/src/runtime.ts
 import { createHash } from "node:crypto";
-import { existsSync as existsSync11, mkdirSync as mkdirSync8, readdirSync as readdirSync7, readFileSync as readFileSync10, rmSync, writeFileSync as writeFileSync11 } from "node:fs";
+import { existsSync as existsSync11, mkdirSync as mkdirSync9, readdirSync as readdirSync7, readFileSync as readFileSync10, rmSync, writeFileSync as writeFileSync11 } from "node:fs";
 import { dirname as dirname9, join as join11, relative as relative6 } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 function runtimeRoot() {
@@ -38725,7 +38825,7 @@ function vendorRuntime(p2, o = {}) {
         continue;
       }
     }
-    mkdirSync8(dirname9(dest), { recursive: true });
+    mkdirSync9(dirname9(dest), { recursive: true });
     writeFileSync11(dest, text3);
     r.written.push(f);
     hashes[f] = h;
@@ -39183,7 +39283,7 @@ var init_articulated = __esm({
 
 // ../artgen-generate/src/version.ts
 var GENERATION, now;
-var init_version = __esm({
+var init_version2 = __esm({
   "../artgen-generate/src/version.ts"() {
     "use strict";
     GENERATION = 1;
@@ -39233,7 +39333,7 @@ var init_key = __esm({
   "../artgen-generate/src/key.ts"() {
     "use strict";
     init_generate4();
-    init_version();
+    init_version2();
     OFFSET = 0xcbf29ce484222325n;
     PRIME = 0x100000001b3n;
     MASK = 0xffffffffffffffffn;
@@ -39444,14 +39544,14 @@ var init_model2 = __esm({
     init_game();
     init_key();
     init_vary();
-    init_version();
+    init_version2();
     MIN_LOD2 = 60;
     overrides = (brief) => brief.game ?? {};
   }
 });
 
 // ../artgen-cli/src/recipes.ts
-import { existsSync as existsSync12, mkdirSync as mkdirSync9, readdirSync as readdirSync8, readFileSync as readFileSync11, rmSync as rmSync2, writeFileSync as writeFileSync12 } from "node:fs";
+import { existsSync as existsSync12, mkdirSync as mkdirSync10, readdirSync as readdirSync8, readFileSync as readFileSync11, rmSync as rmSync2, writeFileSync as writeFileSync12 } from "node:fs";
 import { dirname as dirname10, join as join12, relative as relative7 } from "node:path";
 function recipePaths(p2) {
   const e = projectConfig(p2).export;
@@ -39581,13 +39681,13 @@ async function exportRecipes(p2, dir, rows3, o = {}) {
     if (r.entry.finish) files.set(r.entry.finish, r.finish);
   }
   const bundle = { format: RECIPE_BUNDLE_FORMAT, generator: o.generator ?? "artgen", generation: GENERATION, direction: dir, directionHash: directionHash(dir), recipes };
-  mkdirSync9(mods, { recursive: true });
+  mkdirSync10(mods, { recursive: true });
   const removed = readdirSync8(mods).filter((f) => f.endsWith(".js") && !files.has(`modules/${f}`));
   for (const f of removed) rmSync2(join12(mods, f));
   for (const [f, src] of files) writeFileSync12(join12(out, f), src);
   writeJson(join12(out, "recipes.json"), bundle);
   const ts = join12(p2.root, paths.recipesTs);
-  mkdirSync9(dirname10(ts), { recursive: true });
+  mkdirSync10(dirname10(ts), { recursive: true });
   writeFileSync12(ts, recipesTs(bundle, siteUrl(paths.recipeDir, "recipes.json")));
   return {
     file: rel2(p2, join12(out, "recipes.json")),
@@ -39646,7 +39746,7 @@ async function exportModels(p2, rows3, o = {}) {
   const prev = readModelsManifest(p2), keep = new Set(written.map((w) => w.file));
   const removed = (prev?.models ?? []).map((m) => m.file).filter((f) => !keep.has(f) && existsSync12(join12(dir, f)));
   for (const f of removed) rmSync2(join12(dir, f));
-  mkdirSync9(dir, { recursive: true });
+  mkdirSync10(dir, { recursive: true });
   for (const w of written) writeFileSync12(join12(dir, w.file), w.glb);
   writeJson(join12(dir, "models.json"), { format: 1, generator: o.generator ?? "artgen", models: list6 });
   return { dir: rel2(p2, dir), models: out, removed: removed.map((f) => rel2(p2, join12(dir, f))) };
@@ -39674,7 +39774,7 @@ var init_recipes2 = __esm({
     init_src5();
     init_model2();
     init_key();
-    init_version();
+    init_version2();
     init_asset();
     init_node();
     init_project();
@@ -39689,7 +39789,7 @@ var init_recipes2 = __esm({
 });
 
 // ../artgen-cli/src/sweep.ts
-import { copyFileSync as copyFileSync2, existsSync as existsSync13, mkdirSync as mkdirSync10 } from "node:fs";
+import { copyFileSync as copyFileSync2, existsSync as existsSync13, mkdirSync as mkdirSync11 } from "node:fs";
 import { dirname as dirname11, join as join13, relative as relative8, resolve as resolve8 } from "node:path";
 function sweepVariants(n, all = false) {
   if (all || n <= SWEEP_ALL_UP_TO) return Array.from({ length: n }, (_, i) => i + 1);
@@ -39848,7 +39948,7 @@ async function approveVary(a, o = {}) {
   if (sheet && a.project) {
     const src = resolve8(dirname11(a.ledgerPath), sheet), kept = join13(a.project.art, "sheets", "approved", `${id2}-${version}-variants.png`);
     if (existsSync13(src)) {
-      mkdirSync10(dirname11(kept), { recursive: true });
+      mkdirSync11(dirname11(kept), { recursive: true });
       copyFileSync2(src, kept);
       sheet = relative8(dirname11(a.ledgerPath), kept).split("\\").join("/");
     }
@@ -39890,7 +39990,7 @@ var init_sweep = __esm({
 });
 
 // ../artgen-cli/src/templates.ts
-import { existsSync as existsSync14, mkdirSync as mkdirSync11, readFileSync as readFileSync12, writeFileSync as writeFileSync13 } from "node:fs";
+import { existsSync as existsSync14, mkdirSync as mkdirSync12, readFileSync as readFileSync12, writeFileSync as writeFileSync13 } from "node:fs";
 import { dirname as dirname12, join as join14, resolve as resolve9 } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 function templatesRoot() {
@@ -39909,7 +40009,7 @@ function findTemplate(view, kind) {
 function newAsset(path, o) {
   const t = findTemplate(o.view, o.kind), base = join14(path, "base.v1.js");
   if (existsSync14(base)) throw new Error(`${base} exists \u2014 write the next version instead (R10)`);
-  mkdirSync11(path, { recursive: true });
+  mkdirSync12(path, { recursive: true });
   const brief = {
     id: o.id,
     ...JSON.parse(readFileSync12(join14(t.dir, "brief.json"), "utf8")),
@@ -40134,14 +40234,14 @@ var init_w1 = __esm({
 });
 
 // ../artgen-cli/src/w2.ts
-import { copyFileSync as copyFileSync3, existsSync as existsSync16, mkdirSync as mkdirSync12, readdirSync as readdirSync10, readFileSync as readFileSync14, writeFileSync as writeFileSync14 } from "node:fs";
+import { copyFileSync as copyFileSync3, existsSync as existsSync16, mkdirSync as mkdirSync13, readdirSync as readdirSync10, readFileSync as readFileSync14, writeFileSync as writeFileSync14 } from "node:fs";
 import { dirname as dirname13, join as join16, relative as relative10, resolve as resolve10 } from "node:path";
 function readBriefs(p2) {
   if (!existsSync16(briefsFile(p2))) return [];
-  const r = parseBriefs(readFileSync14(briefsFile(p2), "utf8"));
+  const r = parseBriefsText(readFileSync14(briefsFile(p2), "utf8"));
   if (!r.ok) throw new Error(`art/briefs.yaml:
   ${r.errors.join("\n  ")}`);
-  return r.briefs;
+  return structuredClone(r.briefs);
 }
 function readContract(p2, id2) {
   return existsSync16(contractFile(p2, id2)) ? readJson(contractFile(p2, id2)) : void 0;
@@ -40182,7 +40282,7 @@ function briefWarnings(b, dir) {
 }
 function ensureAssetDir(p2, b, dir) {
   const path = assetPathOf(p2, b), t = templateFor(b, dir), template = `${t.view}/${t.kind}`;
-  mkdirSync12(path, { recursive: true });
+  mkdirSync13(path, { recursive: true });
   if (!existsSync16(join16(path, "brief.json"))) writeJson(join16(path, "brief.json"), { id: b.id, template, review: readJson(join16(t.dir, "brief.json")).review ?? {} });
   return { path, template, t };
 }
@@ -40208,7 +40308,7 @@ async function assetRow(p2, b) {
   if (!ledger.length && st.next.action === "review" && st.next.version === "base.v1") return { ...base, status: "in-pipeline", next: st.next, why: "base.v1 from the template: adapt it to the brief, then review", imageTokens: imageTokens2 };
   const fh = st.next.action === "ready" ? finalHash(a, st.next.final) : void 0;
   const s2 = assetStatus({ ledger, next: st.next, direction: { id: a.dir.id, version: a.dir.version }, finalHash: fh });
-  const sc = s2.final ? [...ledger].reverse().find((e) => e.type === "score" && !e.blind && e.version === s2.final) : void 0;
+  const sc = s2.final ? [...ledger].reverse().find((e) => isVersionScore(e) && e.version === s2.final) : void 0;
   const ro = s2.final ? [...ledger].reverse().find((e) => e.type === "roster" && e.version === s2.final && Array.isArray(e.issues)) : void 0;
   const issues = [...effectObjectIssues(b).map((x) => `brief: ${x}`), ...s2.issues, ...(st.stale ?? []).map((x) => `finish-stale ${x}`), ...ro?.issues ?? []];
   const blind = s2.final ? blindScores(ledger).get(s2.final)?.score : void 0, score2 = sc?.score, eff = blind ?? score2;
@@ -40290,7 +40390,13 @@ async function make(p2, ids, o = {}) {
   if (!o.parallel) return res;
   const packets = pending.map((r) => workPacket(r, reviewed.get(r.id) ?? true)).filter((x) => !!x), makers = packets.filter((x) => x.role === "maker");
   const waiting = rows3.filter((r) => !active.has(r.id) && !DONE.includes(r.status) && !r.why.startsWith("over budget")).map((r) => workPacket(r, reviewed.get(r.id) ?? true)).filter((x) => !!x && x.role === "maker");
-  return { ...res, work: { makers: makers.slice(0, o.parallel), queued: [...makers.slice(o.parallel), ...waiting], main: packets.filter((x) => x.role === "main") } };
+  const k = Math.max(1, Math.floor(o.perAgent ?? 1)), n = o.parallel * k, main2 = packets.filter((x) => x.role === "main"), round6 = makers.slice(0, n);
+  const agents = k > 1 ? [
+    ...groups("maker", round6, k),
+    ...groups("reviewer", main2.filter((x) => x.step.action === "review"), k),
+    ...groups("blind", main2.filter((x) => x.step.action === "blind-review"), k)
+  ] : void 0;
+  return { ...res, work: { makers: round6, queued: [...makers.slice(n), ...waiting], main: main2, ...agents && { agents } } };
 }
 function earlyRoster(p2, rows3) {
   if (!projectConfig(p2).review.earlyRoster) return void 0;
@@ -40308,7 +40414,7 @@ function thumb(r) {
   return cells.length > 1 ? strip2({ ...r, cells }) : cells[0].grid;
 }
 function reviewOf(a, final) {
-  const ledger = ledgerFor(a), own = [...ledger].reverse().find((e) => e.type === "score" && !e.blind && e.version === final);
+  const ledger = ledgerFor(a), own = [...ledger].reverse().find((e) => isVersionScore(e) && e.version === final);
   return { reviewer: typeof own?.reviewer === "string" ? own.reviewer : void 0, blind: blindScores(ledger).get(final)?.score };
 }
 async function gallery(p2, opts = {}) {
@@ -40341,7 +40447,7 @@ function v1Rows(p2, rows3) {
     if (TILE_KINDS.has(r.kind) || r.status === "brief") continue;
     const a = openAsset(join16(p2.root, r.path)), vs = versionsIn(a);
     if (!vs.includes("base.v1") || vs.includes("base.v2") || (a.budget?.revisionPasses ?? 3) < 2) continue;
-    if (ledgerFor(a).some((e) => e.type === "score" && !e.blind && e.version === "base.v1")) out.push(r);
+    if (ledgerFor(a).some((e) => isVersionScore(e) && e.version === "base.v1")) out.push(r);
   }
   return out;
 }
@@ -40421,14 +40527,14 @@ async function approve(p2, id2, note = "", via) {
   if (!sheet) throw new Error(`${id2} ${row.final}: no review sheet yet \u2014 artgen review first (R6)`);
   const kept = join16(p2.art, "sheets", "approved", `${id2}-${row.final}.png`), src = resolve10(dirname13(ledgerFile(p2)), String(sheet));
   if (existsSync16(src)) {
-    mkdirSync12(dirname13(kept), { recursive: true });
+    mkdirSync13(dirname13(kept), { recursive: true });
     copyFileSync3(src, kept);
   }
   const rv = reviewOf(a, row.final), cfg = projectConfig(p2).review, warnings = [];
   if (rv.blind === void 0) warnings.push(rv.reviewer === "self" || !rv.reviewer ? "scored only by the agent that made it, with no blind re-score" : "no blind re-score of the final");
   warnings.push(...row.issues.filter((x) => x.startsWith("blind re-score")));
   if (rv.blind !== void 0 && rv.blind < cfg.approveMin && !warnings.some((x) => x.startsWith("blind re-score"))) warnings.push(`blind re-score ${rv.blind} is under ${cfg.approveMin}`);
-  const stages = [...ledgerFor(a)].reverse().find((x) => x.type === "score" && !x.blind && x.version === row.final)?.stages;
+  const stages = [...ledgerFor(a)].reverse().find((x) => isVersionScore(x) && x.version === row.final)?.stages;
   const e = { type: "approve", asset: id2, version: row.final, sourceHash: finalHash(a, row.final), outputHash: r.strip.hash(), ...stages && typeof stages === "object" ? { stages } : {}, sheet: existsSync16(kept) ? relative10(p2.art, kept).split("\\").join("/") : sheet, direction: { id: dir.id, version: dir.version }, note, ...warnings.length && { warnings }, by: "user", ...via && { via } };
   appendLedger(ledgerFile(p2), e);
   const vary = b.vary ? await approveVary(openAsset(assetPathOf(p2, b)), { note, via }) : void 0;
@@ -40526,7 +40632,7 @@ game code indexes these states and frames (art/contracts/<id>.json). Restore the
   const tsFile = join16(p2.root, cfg.export.assetsTs), listed2 = modelsTs(p2), tsPacks = extrasOnly ? packsOnDisk(p2) : forTs;
   const writeTs = forTs.length > 0 || !!models;
   if (writeTs) {
-    mkdirSync12(dirname13(tsFile), { recursive: true });
+    mkdirSync13(dirname13(tsFile), { recursive: true });
     writeFileSync14(tsFile, assetsTs(tsPacks, listed2));
   }
   const runtime = o.runtime ? vendorRuntime(p2, { force: o.force, generator: o.generator }) : void 0;
@@ -40619,6 +40725,29 @@ function crop(g, x0, y0, w, h) {
   for (let y = 0; y < h; y++) out.d.set(g.d.subarray(((y0 + y) * g.w + x0) * 4, ((y0 + y) * g.w + x0 + w) * 4), y * w * 4);
   return out;
 }
+function recordTokens(p2, ids, o) {
+  if (!ids.length) throw new Error("tokens: name the asset(s) the agent worked on");
+  if (!(Number.isFinite(o.tokens) && o.tokens >= 0)) throw new Error("tokens --tokens <n>: the total tokens the agent reported");
+  if (!TOKEN_PHASES.includes(o.phase)) throw new Error(`tokens --phase ${TOKEN_PHASES.join("|")}`);
+  if (o.version && ids.length > 1) throw new Error("tokens --version names one asset's version: give one id with it");
+  const known = new Set(readBriefs(p2).map((b) => b.id));
+  for (const id2 of ids) if (!known.has(id2)) throw new Error(`no brief ${id2} in art/briefs.yaml`);
+  const k = ids.length, each = Math.floor(o.tokens / k), ts = (/* @__PURE__ */ new Date()).toISOString();
+  const out = ids.map((id2, i) => ({
+    ts,
+    type: "tokens",
+    asset: id2,
+    ...o.version && { version: o.version },
+    phase: o.phase,
+    tokens: each + (i === 0 ? o.tokens - each * k : 0),
+    ...k > 1 && { spawnTokens: o.tokens, shared: k },
+    ...o.agent && { agent: o.agent },
+    ...o.model && { model: o.model },
+    by: "agent"
+  }));
+  for (const e of out) appendLedger(ledgerFile(p2), e);
+  return out;
+}
 function projectAnalytics(p2, title) {
   const dir = requireLocked(p2), all = parseAll(ledgerFile(p2)), metas = projectMetas(p2, dir);
   const ids = new Set(metas.map((m) => m.id)), analysed = analytics(all.filter((e) => ids.has(e.asset) || e.asset === "gallery"), metas);
@@ -40665,12 +40794,12 @@ function writeAssetSheet(p2, id2) {
   const dir = requireLocked(p2), folder = assetPathOf(p2, b), bj = join16(folder, "brief.json"), local2 = existsSync16(bj) ? readJson(bj) : {};
   const brief = { ...local2, ...b }, sheet = assetDataSheet(brief, dir, budgetFor(projectConfig(p2), brief, dir), readContract(p2, id2)), { refs, warnings } = loadRefs(p2, brief.refs ?? []);
   const png = join16(folder, "out", "sheet.png"), json2 = join16(folder, "out", "sheet.json");
-  mkdirSync12(dirname13(png), { recursive: true });
+  mkdirSync13(dirname13(png), { recursive: true });
   writeFileSync14(png, encodePNG(renderDataSheet(sheet, { refs })));
   writeFileSync14(json2, JSON.stringify(sheet, null, 2) + "\n");
   return { png: rel4(p2, png), pngFile: png, json: rel4(p2, json2), sheet, markdown: dataSheetMarkdown(sheet), warnings };
 }
-var briefsFile, ledgerFile, rel4, contractFile, allowed, assetPathOf, versionsInPath, DONE, readdirCount, parseAll;
+var briefsFile, ledgerFile, rel4, contractFile, allowed, assetPathOf, versionsInPath, chunk3, groups, DONE, readdirCount, TOKEN_PHASES, parseAll;
 var init_w2 = __esm({
   "../artgen-cli/src/w2.ts"() {
     "use strict";
@@ -40693,8 +40822,11 @@ var init_w2 = __esm({
     allowed = (list6, id2) => !!list6 && (list6.includes("*") || list6.includes(id2));
     assetPathOf = (p2, b) => join16(p2.art, briefDir(b));
     versionsInPath = (path) => existsSync16(path) ? versionsIn({ path }) : [];
+    chunk3 = (xs, k) => Array.from({ length: Math.ceil(xs.length / k) }, (_, i) => xs.slice(i * k, i * k + k));
+    groups = (role, xs, k) => chunk3(xs, k).map((packets) => ({ role, ids: packets.map((x) => x.id), packets }));
     DONE = ["final", "approved", "exported"];
     readdirCount = (d, re) => readdirSync10(d).filter((f) => re.test(f)).length;
+    TOKEN_PHASES = ["make", "review", "blind", "roster", "other"];
     parseAll = (f) => existsSync16(f) ? parseLedger(readFileSync14(f, "utf8")) : [];
   }
 });
@@ -40793,20 +40925,9 @@ var init_cli = __esm({
   }
 });
 
-// ../artgen-cli/src/version.ts
-var VERSION, BUILD_SHA, VERSION_LINE;
-var init_version2 = __esm({
-  "../artgen-cli/src/version.ts"() {
-    "use strict";
-    VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "aecb21b" : void 0;
-    VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
-  }
-});
-
 // ../artgen-cli/src/loop/feedback-bundle.ts
 import { execFileSync } from "node:child_process";
-import { copyFileSync as copyFileSync4, cpSync, existsSync as existsSync17, mkdirSync as mkdirSync13, readdirSync as readdirSync11, readFileSync as readFileSync15, statSync, writeFileSync as writeFileSync15 } from "node:fs";
+import { copyFileSync as copyFileSync4, cpSync, existsSync as existsSync17, mkdirSync as mkdirSync14, readdirSync as readdirSync11, readFileSync as readFileSync15, statSync as statSync2, writeFileSync as writeFileSync15 } from "node:fs";
 import { basename as basename4, dirname as dirname14, join as join17, relative as relative11, resolve as resolve11, sep } from "node:path";
 function consumerOf(root) {
   const url = run2(root, "config", "--get", "remote.origin.url"), name = url?.replace(/\.git$/, "").split(/[/:]/).slice(-2).join("/") ?? basename4(root);
@@ -40825,7 +40946,7 @@ function assetDirOf(p2, id2) {
   if (!existsSync17(base)) return void 0;
   for (const k of readdirSync11(base, { withFileTypes: true })) {
     const d = join17(base, k.name, id2);
-    if (k.isDirectory() && existsSync17(d) && statSync(d).isDirectory()) return d;
+    if (k.isDirectory() && existsSync17(d) && statSync2(d).isDirectory()) return d;
   }
   return void 0;
 }
@@ -40903,7 +41024,7 @@ async function writeBundle(p2, target, o = {}) {
     id2 = safeId(target ?? (raw?.id ?? basename4(dirname14(input))));
   } else {
     if (!target) throw new Error("report: name an asset, map, dungeon or settlement id (or --file <path>)");
-    if (existsSync17(target) && statSync(target).isDirectory() && !candidates(p2 ?? { root: ".", art: "." }, target).length) throw new Error(`report: ${target} is a folder: a benchmark report on a folder of asset directories is now \`artgen bench-report ${target}\`; \`report\` sends feedback about one asset or map`);
+    if (existsSync17(target) && statSync2(target).isDirectory() && !candidates(p2 ?? { root: ".", art: "." }, target).length) throw new Error(`report: ${target} is a folder: a benchmark report on a folder of asset directories is now \`artgen bench-report ${target}\`; \`report\` sends feedback about one asset or map`);
     if (!p2) throw new Error("report: no artgen project here \u2014 name a file with --file <path>");
     const found = candidates(p2, target).filter((c) => !o.kind || c.kind === o.kind);
     if (!found.length) throw new Error(`report: ${target} is not an asset, a map, a dungeon or a settlement in this project`);
@@ -40913,10 +41034,10 @@ async function writeBundle(p2, target, o = {}) {
   }
   const root = p2?.root ?? run2(dirname14(input), "rev-parse", "--show-toplevel") ?? dirname14(input), consumer = consumerOf(root);
   const dir = resolve11(o.out ?? (p2 ? freshDir(join17(p2.art, "feedback"), `${dateOf(now2)}-${id2}`) : freshDir(join17(root, "artgen-feedback"), `${dateOf(now2)}-${id2}`)));
-  mkdirSync13(dir, { recursive: true });
+  mkdirSync14(dir, { recursive: true });
   if (!p2 && !o.out && !existsSync17(join17(root, "artgen-feedback", ".gitignore"))) writeFileSync15(join17(root, "artgen-feedback", ".gitignore"), "*\n");
   const files = [], put = (rel5, text3) => {
-    mkdirSync13(dirname14(join17(dir, rel5)), { recursive: true });
+    mkdirSync14(dirname14(join17(dir, rel5)), { recursive: true });
     writeFileSync15(join17(dir, rel5), text3);
     files.push(rel5);
   };
@@ -40960,7 +41081,7 @@ async function writeBundle(p2, target, o = {}) {
     }).find((e) => e.type === "review" && !e.stage && typeof e.sheet === "string")?.sheet;
     const sheetFile = p2 && sheet ? resolve11(p2.art, sheet.split(",")[0]) : void 0;
     if (!o.noRender && sheetFile && existsSync17(sheetFile)) {
-      mkdirSync13(join17(dir, "render"), { recursive: true });
+      mkdirSync14(join17(dir, "render"), { recursive: true });
       copyFileSync4(sheetFile, join17(dir, "render", basename4(sheetFile)));
       files.push(`render/${basename4(sheetFile)}`);
     } else if (!o.noRender) render11 = "no review sheet on disk (run `artgen review`)";
@@ -41030,7 +41151,7 @@ var init_feedback_bundle = __esm({
     init_dungeon2();
     init_map2();
     init_settlement2();
-    init_version2();
+    init_version();
     BUNDLE_KINDS = ["asset", "map", "dungeon", "settlement"];
     DEFAULT_REPO = "rstevenson1237/image_tools";
     INPUT = { map: "map.json", dungeon: "dungeon.json", settlement: "settlement.json" };
@@ -41054,7 +41175,7 @@ var init_feedback_bundle = __esm({
 });
 
 // ../artgen-cli/src/loop/metrics.ts
-import { existsSync as existsSync18, mkdirSync as mkdirSync14, readdirSync as readdirSync12, readFileSync as readFileSync16, statSync as statSync2, writeFileSync as writeFileSync16 } from "node:fs";
+import { existsSync as existsSync18, mkdirSync as mkdirSync15, readdirSync as readdirSync12, readFileSync as readFileSync16, statSync as statSync3, writeFileSync as writeFileSync16 } from "node:fs";
 import { createHash as createHash2 } from "node:crypto";
 import { basename as basename5, dirname as dirname15, join as join18, resolve as resolve12 } from "node:path";
 function modulesOf(root) {
@@ -41083,7 +41204,7 @@ function metricsOf(p2, o = {}) {
 }
 function exportMetrics(p2, o = {}) {
   const metrics = metricsOf(p2, o), file = resolve12(o.out ?? join18(p2.art, "metrics", `${metrics.artgen}.json`));
-  mkdirSync14(dirname15(file), { recursive: true });
+  mkdirSync15(dirname15(file), { recursive: true });
   writeFileSync16(file, JSON.stringify(metrics, null, 2) + "\n");
   return { file, metrics };
 }
@@ -41102,9 +41223,9 @@ function exportsIn(paths) {
   };
   const walk2 = (x) => {
     if (!existsSync18(x)) throw new Error(`${x}: no such file or folder`);
-    if (statSync2(x).isDirectory()) for (const e of readdirSync12(x).sort()) {
+    if (statSync3(x).isDirectory()) for (const e of readdirSync12(x).sort()) {
       const f = join18(x, e);
-      if (statSync2(f).isDirectory() ? e !== "node_modules" && e !== ".git" : e.endsWith(".json")) walk2(f);
+      if (statSync3(f).isDirectory() ? e !== "node_modules" && e !== ".git" : e.endsWith(".json")) walk2(f);
     }
     else add2(x);
   };
@@ -41116,7 +41237,7 @@ var init_metrics3 = __esm({
   "../artgen-cli/src/loop/metrics.ts"() {
     "use strict";
     init_maps();
-    init_version2();
+    init_version();
     init_workflow2();
     pool = (paths) => poolExports(exportsIn(paths));
   }
@@ -41190,7 +41311,7 @@ var init_diff = __esm({
 
 // ../artgen-cli/src/loop/upstream.ts
 import { createHash as createHash3 } from "node:crypto";
-import { existsSync as existsSync19, mkdirSync as mkdirSync15, readFileSync as readFileSync17, writeFileSync as writeFileSync17 } from "node:fs";
+import { existsSync as existsSync19, mkdirSync as mkdirSync16, readFileSync as readFileSync17, writeFileSync as writeFileSync17 } from "node:fs";
 import { dirname as dirname16, join as join19, resolve as resolve13 } from "node:path";
 function distPathOf(installed) {
   const t = TARGETS.find(([, to]) => installed.startsWith(to));
@@ -41256,7 +41377,7 @@ async function upstream(root, o = {}) {
   if (patch) {
     const date = (o.now ?? /* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     out = resolve13(o.out ?? join19(root, existsSync19(join19(root, "art")) ? join19("art", "feedback") : ".", `upstream-${date}.patch`));
-    mkdirSync15(dirname16(out), { recursive: true });
+    mkdirSync16(dirname16(out), { recursive: true });
     writeFileSync17(out, patch);
   }
   return { version: m.version, patch, files, ...out && { out } };
@@ -41275,7 +41396,7 @@ var init_upstream = __esm({
 
 // ../artgen-cli/src/ui-server.ts
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { appendFileSync as appendFileSync2, existsSync as existsSync20, lstatSync, mkdirSync as mkdirSync16, readdirSync as readdirSync13, readFileSync as readFileSync18, realpathSync, statSync as statSync3, writeFileSync as writeFileSync18 } from "node:fs";
+import { appendFileSync as appendFileSync2, existsSync as existsSync20, lstatSync, mkdirSync as mkdirSync17, readdirSync as readdirSync13, readFileSync as readFileSync18, realpathSync, statSync as statSync4, writeFileSync as writeFileSync18 } from "node:fs";
 import { createServer } from "node:http";
 import { basename as basename6, dirname as dirname17, extname as extname3, join as join20, resolve as resolve14, sep as sep2 } from "node:path";
 function artPath(raw) {
@@ -41333,7 +41454,7 @@ async function startUiServer(o) {
     const base = o.shared && (rel5 === "resvg.wasm" || /^fonts\/[^/]+$/.test(rel5)) ? resolve14(o.shared) : ui;
     const f = resolve14(base, rel5);
     if (f !== base && !f.startsWith(base + sep2)) throw new HttpError(403, "outside the web tools");
-    if (!statSync3(f, { throwIfNoEntry: false })?.isFile()) throw new HttpError(404, "not found");
+    if (!statSync4(f, { throwIfNoEntry: false })?.isFile()) throw new HttpError(404, "not found");
     send(res, 200, req.method === "HEAD" ? "" : readFileSync18(f), TYPES[extname3(f).toLowerCase()] ?? "application/octet-stream", { "cache-control": "no-cache" });
   };
   const server = createServer((req, res) => {
@@ -41424,22 +41545,22 @@ var init_ui_server = __esm({
       }
       list(dir) {
         const p2 = this.at(artPath(dir));
-        if (!existsSync20(p2) || !statSync3(p2).isDirectory()) return [];
-        return readdirSync13(p2, { withFileTypes: true }).filter((e) => e.name !== ".git").map((e) => e.isDirectory() || e.isSymbolicLink() && statSync3(join20(p2, e.name), { throwIfNoEntry: false })?.isDirectory() ? `${e.name}/` : e.name).sort();
+        if (!existsSync20(p2) || !statSync4(p2).isDirectory()) return [];
+        return readdirSync13(p2, { withFileTypes: true }).filter((e) => e.name !== ".git").map((e) => e.isDirectory() || e.isSymbolicLink() && statSync4(join20(p2, e.name), { throwIfNoEntry: false })?.isDirectory() ? `${e.name}/` : e.name).sort();
       }
       stat(path) {
-        const s2 = statSync3(this.at(artPath(path)), { throwIfNoEntry: false });
+        const s2 = statSync4(this.at(artPath(path)), { throwIfNoEntry: false });
         return s2?.isFile() ? { size: s2.size, lastModified: Math.trunc(s2.mtimeMs) } : void 0;
       }
       read(path) {
         const p2 = this.at(artPath(path));
-        return statSync3(p2, { throwIfNoEntry: false })?.isFile() ? readFileSync18(p2) : void 0;
+        return statSync4(p2, { throwIfNoEntry: false })?.isFile() ? readFileSync18(p2) : void 0;
       }
       write(path, data) {
         const parts = artPath(path);
         if (!parts.length) throw new HttpError(400, "no file name");
         const p2 = this.at(parts);
-        mkdirSync16(dirname17(p2), { recursive: true });
+        mkdirSync17(dirname17(p2), { recursive: true });
         this.at(parts);
         writeFileSync18(p2, data);
       }
@@ -41447,7 +41568,7 @@ var init_ui_server = __esm({
         const parts = artPath(path);
         if (!parts.length) throw new HttpError(400, "no file name");
         const p2 = this.at(parts);
-        mkdirSync16(dirname17(p2), { recursive: true });
+        mkdirSync17(dirname17(p2), { recursive: true });
         appendFileSync2(p2, data);
       }
     };
@@ -42164,7 +42285,7 @@ var init_src7 = __esm({
 });
 
 // ../artgen-cli/src/ops/image.ts
-import { existsSync as existsSync21, mkdirSync as mkdirSync17, readFileSync as readFileSync19, writeFileSync as writeFileSync19 } from "node:fs";
+import { existsSync as existsSync21, mkdirSync as mkdirSync18, readFileSync as readFileSync19, writeFileSync as writeFileSync19 } from "node:fs";
 import { basename as basename7, dirname as dirname18, extname as extname4, join as join21, resolve as resolve15 } from "node:path";
 function readPicture(file) {
   if (!existsSync21(file)) throw new Error(`${file}: not found`);
@@ -42175,7 +42296,7 @@ function readPicture(file) {
   }
 }
 function writePicture(file, img) {
-  mkdirSync17(dirname18(file), { recursive: true });
+  mkdirSync18(dirname18(file), { recursive: true });
   writeFileSync19(file, encodePNG(img instanceof Grid ? img : new Grid(img.w, img.h, Uint8ClampedArray.from(img.d))));
 }
 function traceOptions(i) {
@@ -42239,7 +42360,7 @@ var init_image = __esm({
       run(i) {
         const fill2 = hexFlag(i.fill, "--fill"), background2 = hexFlag(i.background, "--background"), file = resolve15(i.image);
         const t = traceImage2(readPicture(file), traceOptions(i)), out = resolve15(i.out ?? `${stemOf2(file)}.svg`);
-        mkdirSync17(dirname18(out), { recursive: true });
+        mkdirSync18(dirname18(out), { recursive: true });
         writeFileSync19(out, traceToSvg(t, { fill: fill2, background: background2 }));
         return { out, ...traceSummary(t) };
       },
@@ -42613,7 +42734,7 @@ var init_maps_shared = __esm({
 });
 
 // ../artgen-cli/src/ops/maps-dungeon.ts
-import { existsSync as existsSync23, mkdirSync as mkdirSync18, readdirSync as readdirSync14, readFileSync as readFileSync22, writeFileSync as writeFileSync21 } from "node:fs";
+import { existsSync as existsSync23, mkdirSync as mkdirSync19, readdirSync as readdirSync14, readFileSync as readFileSync22, writeFileSync as writeFileSync21 } from "node:fs";
 import { dirname as dirname20, join as join23 } from "node:path";
 function applyGenFlags(m, i) {
   if (typeof i.seed === "number") m.seed = i.seed;
@@ -43755,7 +43876,7 @@ ${next(i, m.id)}`, json: (m) => V({ cols: m.cols, rows: m.rows }) },
           file = join23(P2.art, "dungeons", "layouts", `${l.id}.json`);
         }
         if (existsSync23(file) && i.force !== true) throw new Error(`${ctx.rel(file)} exists: --force replaces it`);
-        mkdirSync18(dirname20(file), { recursive: true });
+        mkdirSync19(dirname20(file), { recursive: true });
         writeFileSync21(file, JSON.stringify(l, null, 2) + "\n");
         return { file: ctx.rel(file), layout: l };
       },
@@ -45533,7 +45654,7 @@ ${next3(i, m.id)}`,
 });
 
 // ../artgen-cli/src/tilemap.ts
-import { existsSync as existsSync24, mkdirSync as mkdirSync19, readFileSync as readFileSync23, writeFileSync as writeFileSync22 } from "node:fs";
+import { existsSync as existsSync24, mkdirSync as mkdirSync20, readFileSync as readFileSync23, writeFileSync as writeFileSync22 } from "node:fs";
 import { dirname as dirname21, join as join26, relative as relative12, resolve as resolve17 } from "node:path";
 function loadPack2(path) {
   const file = path.endsWith(".json") ? resolve17(path) : join26(resolve17(path), "pack.json");
@@ -45556,7 +45677,7 @@ function parseTileBindings(v) {
   });
 }
 function write(out, files) {
-  mkdirSync19(out, { recursive: true });
+  mkdirSync20(out, { recursive: true });
   return files.map((f) => {
     const path = join26(out, f.name);
     writeFileSync22(path, f.data);
@@ -45790,7 +45911,7 @@ ${CORE_OPS.flatMap(usageLines).join("\n")}`;
 
 // ../artgen-cli/src/mesh.ts
 import { createHash as createHash4 } from "node:crypto";
-import { existsSync as existsSync25, mkdirSync as mkdirSync20, readFileSync as readFileSync24, writeFileSync as writeFileSync23 } from "node:fs";
+import { existsSync as existsSync25, mkdirSync as mkdirSync21, readFileSync as readFileSync24, writeFileSync as writeFileSync23 } from "node:fs";
 import { basename as basename8, dirname as dirname22, join as join27, relative as relative13, resolve as resolve18 } from "node:path";
 function baseOf2(a, version) {
   const v = version ?? versionsIn(a).filter((x) => x.startsWith("base.")).pop();
@@ -45811,7 +45932,7 @@ async function rigExport(a, o = {}) {
   const version = baseOf2(a, o.version), id2 = a.brief.id;
   const { result, rigged: m } = modelBuild(await recipeOf(a, version), a.dir, {}, { budget: o.budget, mode: o.mode, texels: o.texels, look: o.look, lods: o.lods, keys: o.keys, scale: o.scale, form: "rigged" }, `${id2} ${version}`);
   const out = o.out ?? join27(a.path, "out"), glb = join27(out, `${id2}.rigged.glb`), strip3 = join27(out, `${id2}-clips.png`);
-  mkdirSync20(out, { recursive: true });
+  mkdirSync21(out, { recursive: true });
   writeFileSync23(glb, result.glb);
   writeGrid(strip3, clipStrip(m, { light: worldLight(a.dir).light, background: background(a) }));
   const r0 = m.lods[0].result;
@@ -45838,7 +45959,7 @@ async function meshExport(a, o = {}) {
   const found = o.cell ? "static" : modelScene(recipe.module, a.dir, a.brief, {}, { label: `${id2} ${version}` }).form, form = found === "articulated" || found === "kit" ? found : "static";
   const { result, mesh: r, cell: cell3, articulated: m } = modelBuild(recipe, a.dir, {}, { ...set2, cell: o.cell, scale: o.scale, form, lods: o.lods, keys: o.keys }, `${id2} ${version}`);
   const out = o.out ?? join27(a.path, "out"), glb = join27(out, `${id2}.${{ articulated: "parts", kit: "kit", static: "mesh" }[form]}.glb`), tt = join27(out, `${id2}-turntable.png`);
-  mkdirSync20(out, { recursive: true });
+  mkdirSync21(out, { recursive: true });
   writeFileSync23(glb, result.glb);
   writeGrid(tt, turntable(viewOfMesh(r), { light: worldLight(a.dir).light, background: background(a) }));
   return {
@@ -45931,12 +46052,12 @@ function writeCells(c, k, into, src, warnings) {
   }
   if (into.to === "mesh") {
     const s2 = new Scene3D(dirContext(into.dir), { k }).addVox(model, { mats }), r = buildMesh(s2, { budget: meshBudget() }), file2 = resolve18(into.out ?? `${src.from.replace(/\.[^.]+$/, "")}.mesh.glb`);
-    mkdirSync20(dirname22(file2), { recursive: true });
+    mkdirSync21(dirname22(file2), { recursive: true });
     writeFileSync23(file2, meshGlb(r, { name: basename8(file2).replace(/\.mesh\.glb$|\.glb$/, ""), metresPerUnit: 2 / pxPerMetre(into.dir) }));
     return { ...base, file: relative13(process.cwd(), file2), triangles: r.mesh.indices.length / 3 };
   }
   const file = resolve18(into.out ?? `${src.from.replace(/\.[^.]+$/, "")}.vox`);
-  mkdirSync20(dirname22(file), { recursive: true });
+  mkdirSync21(dirname22(file), { recursive: true });
   writeFileSync23(file, bytes);
   return { ...base, file: relative13(process.cwd(), file) };
 }
@@ -46025,12 +46146,12 @@ var init_mesh = __esm({
 });
 
 // ../artgen-cli/src/p6.ts
-import { mkdirSync as mkdirSync21, writeFileSync as writeFileSync24 } from "node:fs";
+import { mkdirSync as mkdirSync22, writeFileSync as writeFileSync24 } from "node:fs";
 import { join as join28, relative as relative14 } from "node:path";
 async function voxelExport(a, o = {}) {
   const { scene, cell: cell3 } = await scene3dOf(a, o);
   const set2 = scene.voxelSet(), vox = voxFromSet(set2), out = o.out ?? join28(a.path, "out");
-  mkdirSync21(out, { recursive: true });
+  mkdirSync22(out, { recursive: true });
   const id2 = a.brief.id, voxFile = join28(out, `${id2}.vox`), glbFile = join28(out, `${id2}.glb`);
   writeFileSync24(voxFile, encodeVox(vox));
   writeFileSync24(glbFile, voxelGlb(set2, { scale: o.scale ?? 0.1, name: id2 }));
@@ -46056,7 +46177,7 @@ async function animPreview(a, o = {}) {
   const states2 = o.state ? [o.state] : r.states, facings = o.facing ? [o.facing] : [r.facings[0]];
   for (const s2 of states2) if (!r.states.includes(s2)) throw new Error(`${a.brief.id}: no state ${s2} (has ${r.states.join(", ")})`);
   for (const f of facings) if (!r.facings.includes(f)) throw new Error(`${a.brief.id}: no facing ${f} (has ${r.facings.join(", ")})`);
-  mkdirSync21(out, { recursive: true });
+  mkdirSync22(out, { recursive: true });
   const res = { files: [], states: [] };
   for (const s2 of states2) for (const f of facings) {
     const frames = r.cells.filter((c) => c.state === s2 && c.facing === f).sort((x, y) => x.frame - y.frame).map((c) => c.grid.scale(sc)), d = displayDurations(defs[s2]);
@@ -46073,7 +46194,7 @@ function fxRun(dir, name, o) {
   const line3 = dir.line.outer === "none" ? false : (g) => dir.line.outer === "selout" ? post_exports.selout(g, Object.values(dc.pal), dc.outline) : post_exports.outline(g, dc.outline);
   const layers = preset(name, { w, h, duration });
   const frames = Array.from({ length: o.frames }, (_, i) => particles(dc, { w, h, t: i / o.frames, duration, layers, seed: o.seed ?? 1, line: line3 }));
-  mkdirSync21(o.out, { recursive: true });
+  mkdirSync22(o.out, { recursive: true });
   const strip3 = new Grid(o.frames * (w + 1) - 1, h);
   frames.forEach((f, i) => strip3.blit(f, i * (w + 1), 0));
   const files = [join28(o.out, `${name}.png`), join28(o.out, `${name}-onion@${sc}x.png`), join28(o.out, `${name}.gif`), join28(o.out, `${name}.apng`)];
@@ -46095,13 +46216,13 @@ var init_p6 = __esm({
 });
 
 // ../artgen-cli/src/stages.ts
-import { existsSync as existsSync26, mkdirSync as mkdirSync22, writeFileSync as writeFileSync25 } from "node:fs";
+import { existsSync as existsSync26, mkdirSync as mkdirSync23, writeFileSync as writeFileSync25 } from "node:fs";
 import { dirname as dirname23, join as join29 } from "node:path";
 function placeholderRun(a, o = {}) {
   const file = placeholderPath(a);
   if (existsSync26(file) && !o.force) throw new Error(`${a.brief.id}: ${file} exists \u2014 pass --force to write the defaults over it`);
   if (a.project) ensureAssetDir(a.project, a.brief, a.dir);
-  else mkdirSync22(a.path, { recursive: true });
+  else mkdirSync23(a.path, { recursive: true });
   const ph = { ...defaultPlaceholder(a.brief, a.dir), ...o.size && { size: o.size }, ...o.pivot && { pivot: o.pivot }, ...o.ramp && { ramp: o.ramp } };
   writeFileSync25(file, JSON.stringify(ph, null, 2) + "\n");
   const r = renderAsset(placeholderModule(ph), { dir: a.dir, brief: a.brief }), png = join29(outDir(a), "placeholder.png"), sc = a.brief.review?.scale ?? 4;
@@ -46138,7 +46259,7 @@ async function stageVerdict(a, stage, verdict2, o = {}) {
       const next4 = (await passState(a)).next;
       version = next4.action === "stage-gate" && next4.stage === stage ? next4.version : void 0;
       if (!version) {
-        const scored = ledgerFor(a).filter((e) => e.type === "score" && !e.blind && e.version && parseVersion(e.version)?.kind === "base").map((e) => parseVersion(e.version));
+        const scored = ledgerFor(a).filter((e) => isVersionScore(e) && e.version && parseVersion(e.version)?.kind === "base").map((e) => parseVersion(e.version));
         version = scored.sort((x, y) => x.n - y.n).pop()?.name;
       }
       if (!version) throw new Error(`${a.brief.id}: no scored base to ${verdict2} the ${stage} of \u2014 pass --version`);
@@ -46174,7 +46295,7 @@ async function shapeReview(a, version) {
   const checks = cur.stages.checks.filter((c) => c.stage === "shape"), R3 = a.brief.review ?? {};
   const sheet = shapeSheet(cur.render, a.dir, { title: `${R3.label ?? a.brief.id} - ${version} shape`, placeholder, checks, maxEdge: cfg?.budget?.maxSheetEdge });
   const path = join29(outDir(a), `shape-${version}.png`), tokens = imageTokens(sheet.w, sheet.h);
-  mkdirSync22(dirname23(path), { recursive: true });
+  mkdirSync23(dirname23(path), { recursive: true });
   writeGrid(path, sheet);
   appendLedger(a.ledgerPath, { type: "review", asset: a.brief.id, version, pass: passOf(a, version), stage: "shape", sheet: relPath(a, path), imageTokens: tokens, by: "agent" });
   return { path, tokens, render: cur, stage: "shape", checks };
@@ -46183,6 +46304,7 @@ var WHY_NA, whyNotApplicable;
 var init_stages3 = __esm({
   "../artgen-cli/src/stages.ts"() {
     "use strict";
+    init_src5();
     init_src5();
     init_asset();
     init_bench2();
@@ -46892,7 +47014,7 @@ ${Object.entries(r.ramps).map(([k, x]) => `  ${k}: ${x.join(" ")}`).join("\n")}$
         view: p.str("topdown or iso (default: the locked direction's view)"),
         size: p.str("a size key or WxH"),
         states: p.list("string", "animation states, a,b"),
-        directions: p.num("facings (4 or 8)"),
+        directions: p.num("facings: 2 (se and ne drawn, the runtime mirrors them), 4 or 8"),
         notes: p.str("notes for the brief"),
         dir: p.str("the asset directory (default art/assets/<kind>/<id>)")
       },
@@ -46954,12 +47076,12 @@ function footprintOf(s2) {
   if (!m) throw new Error(`--footprint ${s2}: give grid cells as WxD, e.g. 3x2`);
   return [Number(m[1]), Number(m[2])];
 }
-var ROSTER_SKILL, briefAdd, briefList, briefRm, briefLint, makeOp, status, galleryOp, sheetOp, feedbackOp, sweepOp, approveOp, roster2, rosterRecordOp, exportOp2, restyleOp, importEditOp, analytics2;
+var ROSTER_SKILL, briefAdd, briefList, briefRm, briefLint, makeOp, tokensOp, status, galleryOp, sheetOp, feedbackOp, sweepOp, approveOp, roster2, rosterRecordOp, exportOp2, restyleOp, importEditOp, analytics2;
 var init_art_production = __esm({
   "../artgen-cli/src/ops/art-production.ts"() {
     "use strict";
     init_src5();
-    init_version2();
+    init_version();
     init_w1();
     init_w2();
     init_art_shared();
@@ -46978,7 +47100,7 @@ var init_art_production = __esm({
         view: p.str("topdown or iso (default: the locked direction's view)"),
         size: p.str("a size key or WxH"),
         states: p.list("string", "animation states, a,b"),
-        directions: p.num("facings (4 or 8)"),
+        directions: p.num("facings: 2 (se and ne drawn, the runtime mirrors them), 4 or 8"),
         anims: p.list("string", "animations as state:frames[:fps], walk:4,attack:3"),
         durations: p.list("string", "frame durations as state=ms/ms/\u2026, attack=80/80/200/80"),
         variants: p.num("how many variants to make"),
@@ -47108,7 +47230,8 @@ ${r.warnings.map((w) => `  ${w}`).join("\n")}`).join("\n") : "no brief warnings"
         ids: idsParam(),
         // text on the command line, numbers on MCP: the check below reads both and says what it always has
         parallel: p.str("maker subagents per round", { schema: { type: "number", description: "maker subagents per round" } }),
-        wave: p.str("assets in flight at once; the rest wait until those reach final", { schema: { type: "number", description: "assets in flight at once; the rest wait until those reach final" } })
+        wave: p.str("assets in flight at once; the rest wait until those reach final", { schema: { type: "number", description: "assets in flight at once; the rest wait until those reach final" } }),
+        per_agent: p.str("assets per maker or reviewer subagent (with parallel; default 1)", { schema: { type: "number", description: "assets per maker or reviewer subagent (with parallel; default 1)" } })
       },
       async run(i, ctx) {
         const cli = ctx.surface === "cli", pick5 = (v, msg) => {
@@ -47119,10 +47242,12 @@ ${r.warnings.map((w) => `  ${w}`).join("\n")}`).join("\n") : "no brief warnings"
           return typeof v === "number" && v >= 1 ? v : void 0;
         };
         const parallel = pick5(i.parallel, "make --parallel <n>: how many maker subagents to run at once (e.g. 4)"), wave = pick5(i.wave, "make --wave <n>: how many assets to finish before starting more (e.g. 10)");
-        return make(ctx.project(), Array.isArray(i.ids) ? i.ids : void 0, { parallel, wave });
+        const perAgent = pick5(i.per_agent, "make --per-agent <n>: how many assets each maker or reviewer subagent takes (e.g. 3)");
+        if (perAgent !== void 0 && parallel === void 0) throw new Error("make --per-agent <n> goes with --parallel <agents>");
+        return make(ctx.project(), Array.isArray(i.ids) ? i.ids : void 0, { parallel, wave, ...perAgent !== void 0 && { perAgent } });
       },
       cli: {
-        usage: "       artgen make [ids|all] [--parallel n] [--wave n]",
+        usage: "       artgen make [ids|all] [--parallel n [--per-agent k]] [--wave n]",
         text: (r) => {
           const pk = packetLine, counts = Object.entries(r.rows.reduce((m, x) => ({ ...m, [x.status]: (m[x.status] ?? 0) + 1 }), {})).map(([k, v]) => `${v} ${k}`).join(", ");
           return [
@@ -47132,7 +47257,12 @@ ${r.warnings.map((w) => `  ${w}`).join("\n")}`).join("\n") : "no brief warnings"
             ...r.overBudget.length ? [`over budget, finished as is: ${r.overBudget.join(", ")}`] : [],
             statusTable(r.rows),
             `(${counts})`,
-            ...r.work ? [
+            ...r.work?.agents ? [
+              `parallel round: ${r.work.agents.length} subagent(s), up to ${Math.max(...r.work.agents.map((g) => g.ids.length))} assets each; makers write only their assets' file(s), then run artgen render + artgen review on each`,
+              ...r.work.agents.flatMap((g, j) => [`  agent ${j + 1} (${g.role === "blind" ? "blind reviewer" : g.role}): ${g.ids.join(", ")}`, ...g.packets.map((x) => `  ${pk(x)}`)]),
+              ...r.work.queued.length ? [`queued for the next round (${r.work.queued.length}):`, ...r.work.queued.map(pk)] : [],
+              ...r.work.main.filter((x) => x.step.action !== "review" && x.step.action !== "blind-review").length ? ["main agent:", ...r.work.main.filter((x) => x.step.action !== "review" && x.step.action !== "blind-review").map((x) => pk(x))] : []
+            ] : r.work ? [
               `parallel round: ${r.work.makers.length} maker subagent(s), one per asset; each writes only its own file(s), then runs artgen render + artgen review on its asset`,
               ...r.work.makers.map(pk),
               ...r.work.queued.length ? [`queued for the next round (${r.work.queued.length}):`, ...r.work.queued.map(pk)] : [],
@@ -47142,6 +47272,34 @@ ${r.warnings.map((w) => `  ${w}`).join("\n")}`).join("\n") : "no brief warnings"
             r.next ? `next: ${r.next.id} \u2014 ${stepName(r.next.step)} (${r.next.path}) \u2014 ${r.next.step.why}` : r.roster ? "next: artgen roster --stage v1, a fresh art-reviewer in roster mode, then artgen roster record <its json> --reviewer art-reviewer" : r.finalRoster?.length ? `next: the final roster (${r.finalRoster.length} finals have no roster review): artgen roster, a fresh art-reviewer, artgen roster record \u2014 then the gallery` : "next: nothing left in the pipeline \u2014 show the gallery to the user (artgen gallery)"
           ].join("\n");
         }
+      },
+      mcp: {},
+      python: {}
+    });
+    tokensOp = defineOp({
+      name: "tokens",
+      module: "art",
+      effect: "write",
+      summary: "Record the tokens a maker or reviewer agent used, for analytics (one spawn, split over its assets).",
+      description: "Record what a maker or reviewer subagent cost, as the harness reported it to the orchestrating agent when the spawn returned (#80). An agent that worked on several assets has its total split evenly between them. phase: make, review, blind, roster or other. analytics then counts real agent tokens per asset and per phase.",
+      params: {
+        ids: idsParam("the brief ids the agent worked on"),
+        tokens: p.num("the total tokens the agent reported", { required: true }),
+        phase: p.str("what the spawn did", { required: true, schema: { type: "string", enum: [...TOKEN_PHASES] } }),
+        agent: p.str("the agent's name or id"),
+        version: p.str("the version it made or scored (one id only)"),
+        model: p.str("the model the agent ran on")
+      },
+      run: (i, ctx) => recordTokens(ctx.project(), Array.isArray(i.ids) ? i.ids : [], {
+        tokens: +i.tokens,
+        phase: i.phase,
+        ...typeof i.agent === "string" && { agent: i.agent },
+        ...typeof i.version === "string" && { version: i.version },
+        ...typeof i.model === "string" && { model: i.model }
+      }),
+      cli: {
+        usage: "       artgen tokens <ids> --tokens n --phase make|review|blind|roster|other [--agent name] [--version v] [--model m]",
+        text: (rows3) => `recorded ${rows3.reduce((n, r) => n + r.tokens, 0)} ${rows3[0]?.phase} tokens over ${rows3.map((r) => `${r.asset} ${r.tokens}`).join(", ")}`
       },
       mcp: {},
       python: {}
@@ -47751,7 +47909,7 @@ next: artgen render ${r.asset} --version ${r.version}, then review it`,
 });
 
 // ../artgen-cli/src/loop/pr-review.ts
-import { copyFileSync as copyFileSync5, existsSync as existsSync30, mkdirSync as mkdirSync23, readdirSync as readdirSync15, rmSync as rmSync3, writeFileSync as writeFileSync28 } from "node:fs";
+import { copyFileSync as copyFileSync5, existsSync as existsSync30, mkdirSync as mkdirSync24, readdirSync as readdirSync15, rmSync as rmSync3, writeFileSync as writeFileSync28 } from "node:fs";
 import { join as join34, resolve as resolve20 } from "node:path";
 function sheetFor(p2, row, version) {
   const a = openAsset(join34(p2.root, row.path)), s2 = [...ledgerFor(a)].reverse().find((e) => e.type === "review" && e.version === version && !e.stage && typeof e.sheet === "string")?.sheet;
@@ -47765,7 +47923,7 @@ async function prepareReview(p2, o = {}) {
   if (existsSync30(dir)) {
     for (const f of readdirSync15(dir)) if (/^[\w-]+-(base|finish)\.v\d+(-shape)?\.png$|^[\w-]+-placeholder\.png$|^REVIEW\.md$/.test(f)) rmSync3(join34(dir, f));
   }
-  mkdirSync23(dir, { recursive: true });
+  mkdirSync24(dir, { recursive: true });
   const items = [], missing = [], gates = [];
   for (const r of all) if (r.next?.action === "stage-gate") {
     const g = r.next, id2 = r.id, item = { id: id2, stage: g.stage, ...g.version && { version: g.version }, answer: g.stage === "shape" ? `approve ${id2} shape, or ${id2}: shape: <what to change>` : `approve ${id2} placeholder, or ${id2}: placeholder: <what to change>` };
@@ -48183,6 +48341,7 @@ var init_art = __esm({
       ...IMAGE_ART_OPS,
       exportOp2,
       restyleOp,
+      tokensOp,
       analytics2,
       ...LOOP_ART_OPS,
       importEditOp,
@@ -48220,7 +48379,7 @@ var init_cli2 = __esm({
     init_ops();
     init_maps2();
     init_registry();
-    init_version2();
+    init_version();
     init_w2();
     HEADER2 = `artgen \u2014 code-generated pixel art for games, driven by a locked art direction (art/direction.json).
 Lock a direction, write briefs, let the pipeline make and review each asset, approve, then export packs and the
@@ -48354,8 +48513,8 @@ function serve(input = process.stdin, output = process.stdout, cwd = process.cwd
   let buf = "", chain = Promise.resolve();
   const write2 = (m) => output.write(JSON.stringify(m) + "\n");
   input.setEncoding?.("utf8");
-  input.on("data", (chunk3) => {
-    buf += chunk3;
+  input.on("data", (chunk4) => {
+    buf += chunk4;
     let i;
     while ((i = buf.indexOf("\n")) >= 0) {
       const line3 = buf.slice(0, i).trim();

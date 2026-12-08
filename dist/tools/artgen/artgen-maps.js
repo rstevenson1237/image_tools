@@ -6417,11 +6417,11 @@ function editDungeon(m, o) {
         if (typeof v === "string") return corridorEnd(m, v, typeof side2 === "string" ? side2 : void 0, typeof offset === "number" ? offset : void 0, port === void 0 || port === null ? void 0 : pt(port), near3 === void 0 || near3 === null ? void 0 : pt(near3));
         return { at: pt(v) };
       };
-      const exit = o.exit && typeof o.exit === "object" ? o.exit : void 0, a = end(from, o.from_side, o.from_offset, o.from_port, o.from_near), b = end(to, o.to_side, o.to_offset, o.to_port, o.to_near);
+      const exit2 = o.exit && typeof o.exit === "object" ? o.exit : void 0, a = end(from, o.from_side, o.from_offset, o.from_port, o.from_near), b = end(to, o.to_side, o.to_offset, o.to_port, o.to_near);
       m.corridors.push({
         ...typeof o.id === "string" && { id: o.id },
         from: a,
-        to: exit && "at" in b ? { ...b, exit } : b,
+        to: exit2 && "at" in b ? { ...b, exit: exit2 } : b,
         ...typeof o.width === "number" && { width: o.width },
         ...typeof o.span === "number" && { span: o.span },
         ...typeof o.route === "string" && { route: o.route },
@@ -15706,6 +15706,7 @@ function schemaKeys(s, at4 = "") {
 }
 
 // ../artgen-workflow/src/ledger.ts
+var isVersionScore = (e) => e.type === "score" && !!e.version && (e.blind ? e.sole === true : e.advisory !== true);
 var sourceHash = (src) => hashString(src.replace(/\r\n/g, "\n"));
 function imageTokens(w, h) {
   const s = Math.min(1, 1568 / Math.max(w, h));
@@ -15824,7 +15825,7 @@ var round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 var num3 = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
 function latestScores(entries) {
   const latest = /* @__PURE__ */ new Map();
-  for (const e of entries) if (e.type === "score" && !e.blind && e.version) latest.set(e.version, e);
+  for (const e of entries) if (isVersionScore(e) && e.version) latest.set(e.version, e);
   return [...latest.values()];
 }
 function metricsFor(generator, keys, byKey) {
@@ -16912,7 +16913,7 @@ function describeSettlementFacts(f) {
 
 // ../artgen-cli/src/version.ts
 var VERSION = true ? "0.14.0" : "dev";
-var BUILD_SHA = true ? "aecb21b" : void 0;
+var BUILD_SHA = true ? "7dce5c6" : void 0;
 var VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
@@ -19334,8 +19335,8 @@ var link = defineOp({
     let line3 = "";
     const m = updateDungeon(P, refOf(i), (m2) => {
       const [, eb] = dungeon_exports.linkEnds(m2, i.from, i.to), doors = dungeon_exports.doorPair(i.doors);
-      const exit = i.exit !== void 0 ? { text: i.exit, ...i.exit_href && { href: i.exit_href }, ...i.fade !== void 0 && { fade: i.fade } } : void 0;
-      if (exit && !("at" in dungeon_exports.corridorEnd(m2, eb))) throw new Error("--exit: the second end must be a point (x,y or a cell name), where the corridor leaves the map");
+      const exit2 = i.exit !== void 0 ? { text: i.exit, ...i.exit_href && { href: i.exit_href }, ...i.fade !== void 0 && { fade: i.fade } } : void 0;
+      if (exit2 && !("at" in dungeon_exports.corridorEnd(m2, eb))) throw new Error("--exit: the second end must be a point (x,y or a cell name), where the corridor leaves the map");
       line3 = dungeon_exports.editDungeon(m2, {
         op: "link",
         from: i.from,
@@ -19350,7 +19351,7 @@ var link = defineOp({
         ...i.from_near && { from_near: i.from_near },
         ...i.to_near && { to_near: i.to_near },
         ...i.mid_doors && { mid_doors: String(i.mid_doors).split(";").map((x) => x.trim()).filter(Boolean) },
-        ...exit && { exit },
+        ...exit2 && { exit: exit2 },
         width: i.width,
         ...i.span !== void 0 && { span: i.span },
         route: i.route,
@@ -21897,10 +21898,11 @@ ${MAPS_BUNDLE_USAGE}
   if (cmd === "formats" || cmd === "schema" || cmd === "map" || cmd === "dungeon" || cmd === "settlement" || core2.includes(cmd)) return dispatch([cmd, ...args]);
   throw new Error(`artgen-maps: ${cmd}: not a command here; this bundle has map, dungeon, settlement, formats, schema, ${core2.join(", ")} (--help)`);
 }
-var MAPS_VERSION = `${true ? "0.14.0" : "dev"} (${true ? "aecb21b" : "unknown"})`;
+var MAPS_VERSION = `${true ? "0.14.0" : "dev"} (${true ? "7dce5c6" : "unknown"})`;
 
 // ../artgen-cli/src/maps-bin.ts
-mapsMain(process.argv.slice(2)).then((code) => process.exit(code), (e) => {
+var exit = (code) => process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
+mapsMain(process.argv.slice(2)).then(exit, (e) => {
   console.error(e instanceof Error ? e.message : e);
-  process.exit(1);
+  exit(1);
 });
