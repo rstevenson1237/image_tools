@@ -38,9 +38,11 @@ export const briefAdd = defineOp({
     anims: p.list('string', 'animations as state:frames[:fps], walk:4,attack:3'), durations: p.list('string', 'frame durations as state=ms/ms/…, attack=80/80/200/80'), variants: p.num('how many variants to make'),
     swaps: p.list('string', 'colour swaps as name:from=to, red:cloth=accent'), importance: p.oneOf(IMPORTANCE, 'hero, standard or filler', { error: IMPORTANCE.join(' | ') }), priority: p.num('make order; lower is first'),
     height: p.num('the thing\'s height in metres (checked against the drawn size by the roster)'), body: p.str('quadruped, serpent, flyer or large (non-humanoid rigs)'), object: p.str('the drawable thing, for an effect: "ice lance", "ring of fire"'),
-    notes: p.str('notes for the maker'), gates: p.list('string', 'stages the user approves before the pipeline goes on: placeholder, shape (replaces review.gates for this brief)'),
+    notes: p.str('notes for the maker'), gates: p.list('string', 'stages the user approves before the pipeline goes on: placeholder, shape, size (replaces review.gates for this brief)'),
     rotate: p.oneOf(['rotsprite'] as const, 'make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8', { error: 'rotsprite' }),
     rotate_from: p.str('the facing a rotated asset draws (default e)'),
+    layered: p.bool('start from the layered template (docs/LAYERS.md): named layers a revision changes one at a time'),
+    pieces: p.num('separate pieces the silhouette may have (default 1): a floating shield, a swarm (shape-connected)'),
     rigged: p.bool('a rigged 3D figure built along the 3D body rig of its body (humanoid, or with --body quadruped, large, flyer or serpent); artgen rig exports its skinned .glb'),
     footprint: p.str('a building\'s footprint in grid cells, WxD (its building block; set cell, storeys, roof and door there)'),
     form: p.str('a plant\'s family: tree, bush, grass or rock'),
@@ -61,7 +63,7 @@ export const briefAdd = defineOp({
       ...(i.notes && { notes: i.notes }), ...(i.height !== undefined && { height: i.height }),
       ...(i.object && { object: i.object }), ...(i.body && { body: i.body as BriefEntry['body'] }), ...(i.gates && { gates: i.gates as BriefEntry['gates'] }),
       ...(i.rotate && { rotate: i.rotate as BriefEntry['rotate'] }), ...(i.rotate_from && { rotateFrom: i.rotate_from }),
-      ...(i.rigged && { rigged: true }),
+      ...(i.rigged && { rigged: true }), ...(i.layered && { layered: true }), ...(i.pieces !== undefined && { pieces: i.pieces }),
       ...(i.footprint && { building: { footprint: footprintOf(i.footprint as string) } }), ...(i.form && { plant: { form: i.form as NonNullable<BriefEntry['plant']>['form'] } }),
       ...(i.vary !== undefined && { vary: { variants: i.vary, ...(i.open && { open: openValues(i.open as string[]) }) } }),
     };
@@ -228,7 +230,7 @@ export const feedbackOp = defineOp({
     route: p.str('base (form, proportion, colour → new base) or finish (pixels → finish revision)', { required: 'feedback: --route base (form, proportion, colour → new base) | finish (pixels → finish revision)', schema: { type: 'string', enum: ['base', 'finish'] } }),
     note: p.str('what was asked for', { required: 'feedback: --note "<what the user asked for>" is required' }),
     by: p.str('user (default), roster or agent: who the note is from', { schema: { type: 'string', enum: ['user', 'roster', 'agent'] } }),
-    region: p.list('number', 'x,y,w,h in sprite pixels of the cell'), cell: p.str('state/facing/frame'), force: p.bool('record it even when the asset is not final'),
+    region: p.list('number', 'x,y,w,h in sprite pixels of the cell'), cell: p.str('state/facing/frame'), layer: p.str('a layered module\'s one layer to change (body, clothing, gear, face, decoration, colour, outline, lighting); route base'), force: p.bool('record it even when the asset is not final'),
     via: p.str('where the feedback came from, recorded in the ledger (pr: a pull request comment)', { mcp: false }),
   },
   async run(i: Inp, ctx) {
@@ -238,10 +240,10 @@ export const feedbackOp = defineOp({
     // --by roster | agent: the agent acting on a roster note — recorded as the agent's, never as the user's
     if (!mcp && i.by !== undefined && !['user', 'roster', 'agent'].includes(i.by)) throw new Error('feedback --by user (default) | roster | agent');
     const agent = i.by === 'roster' || i.by === 'agent';
-    return feedback(ctx.project(), i.id, { route: i.route, note: i.note, region: Array.isArray(i.region) ? (i.region as number[]) : undefined, cell: typeof i.cell === 'string' ? i.cell : undefined, force: i.force === true, ...(agent && { by: 'agent' as const, source: i.by as string }), ...(typeof i.via === 'string' && { via: i.via }) });
+    return feedback(ctx.project(), i.id, { route: i.route, note: i.note, region: Array.isArray(i.region) ? (i.region as number[]) : undefined, cell: typeof i.cell === 'string' ? i.cell : undefined, layer: typeof i.layer === 'string' ? i.layer : undefined, force: i.force === true, ...(agent && { by: 'agent' as const, source: i.by as string }), ...(typeof i.via === 'string' && { via: i.via }) });
   },
   cli: {
-    usage: '       artgen feedback <id> --route base|finish --note "..." [--region x,y,w,h] [--cell s/f/n] [--by roster] [--via pr] [--force]',
+    usage: '       artgen feedback <id> --route base|finish --note "..." [--region x,y,w,h] [--cell s/f/n] [--layer name] [--by roster] [--via pr] [--force]',
     text: (r, i) => `feedback recorded (${i.by === 'roster' || i.by === 'agent' ? `${i.by} revision` : 'user iteration'} ${r.iterations}): opens ${r.opens}\nnext: ${r.next.action} ${'version' in r.next ? r.next.version : ''} — ${r.next.why}`,
   },
   mcp: {}, python: {},

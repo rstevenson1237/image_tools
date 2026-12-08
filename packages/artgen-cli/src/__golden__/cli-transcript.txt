@@ -15814,7 +15814,7 @@ ready  — approved by the user; nothing newer since
 
 $ artgen render barrel --root <root>
 exit 0
-barrel finish.v2: gate pass  palette:pass scale:pass aa:pass line:pass light:pass dither:pass source:pass lint:pass height:skip frames:skip attack:skip fill:skip anchors:skip
+barrel finish.v2: gate pass  palette:pass scale:pass aa:pass line:pass light:pass dither:pass source:pass lint:pass min-feature:pass height:skip frames:skip attack:skip fill:skip anchors:skip
   <root>/art/assets/prop/barrel/out/finish.v2.png
   <root>/art/assets/prop/barrel/out/finish.v2@6x.png
 
@@ -15863,6 +15863,11 @@ exit 0
       "id": "lint",
       "status": "pass",
       "detail": "clean"
+    },
+    {
+      "id": "min-feature",
+      "status": "pass",
+      "detail": "every named shape is at least 2 px"
     },
     {
       "id": "height",

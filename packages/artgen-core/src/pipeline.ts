@@ -60,13 +60,13 @@ export interface PassRow { version: string; pass: string; score?: number; gate?:
  * cell) — and opens a U-stage iteration; `by: agent` is the agent acting on a roster note (`feedback --by roster`), an
  * extra autonomous revision (`x`) that the user never asked for.
  */
-export interface FeedbackOpen { route: 'base' | 'finish'; opens: string; /** The final it was given on. */ on?: string; note?: string; region?: number[]; cell?: string; by?: 'user' | 'agent'; source?: string }
+export interface FeedbackOpen { route: 'base' | 'finish'; opens: string; /** The final it was given on. */ on?: string; note?: string; region?: number[]; cell?: string; by?: 'user' | 'agent'; source?: string; /** A layered module's one layer to change (docs/LAYERS.md). */ layer?: string }
 
 /** The feedback's words for a step's `why`: ` — user: "…" (region x,y,w,h of idle/s/0)`, or ` — roster: "…"`. */
 const userWords = (f: FeedbackOpen): string => {
   if (!f.note) return '';
   const where = f.region ? ` (region x,y,w,h ${f.region.join(',')}${f.cell ? ` of ${f.cell}` : ''})` : f.cell ? ` (${f.cell})` : '';
-  return ` — ${f.by === 'agent' ? f.source ?? 'agent' : 'user'}: "${f.note}"${where}`;
+  return ` — ${f.by === 'agent' ? f.source ?? 'agent' : 'user'}: "${f.note}"${where}${f.layer ? `; change only \`layers.${f.layer}\` and copy every other layer and the layout unchanged` : ''}`;
 };
 
 /** Words in a review note that name a finish-level problem: what a direct-pixel pass fixes and a base revision doesn't. */
@@ -201,7 +201,13 @@ export function planPasses(input: PlanInput): PassState {
     }
     return best;
   };
-  const state = (next: NextStep): PassState => ({ asset, rows, best: bestOf(Infinity), next });
+  // a base that feedback opened on one layer of a layered module (docs/LAYERS.md) says so, whatever step writes it
+  const layerOf = (v: string) => input.feedback?.find(f => f.opens === v && f.layer)?.layer;
+  const scoped = (next: NextStep): NextStep => {
+    const l = next.action === 'write-base' ? layerOf(next.version) : undefined;
+    return l && !next.why.includes(`layers.${l}`) ? { ...next, why: `${next.why}; change only \`layers.${l}\` and copy every other layer and the layout unchanged` } : next;
+  };
+  const state = (next: NextStep): PassState => ({ asset, rows, best: bestOf(Infinity), next: scoped(next) });
   const roster = (v: string | undefined) => { const n = v ? rosterNotes(input.ledger, v) : []; return n.length ? `; the roster review of ${v} found: ${n.join('; ')}` : ''; };
 
   // placeholder gate: before the first base, the user approves the placeholder as it is now (§5.4 rule 1)

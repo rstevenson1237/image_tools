@@ -14,7 +14,7 @@ import {
   defaultPlaceholder, gatesFor, parsePlaceholder, placeholderKey, stageCheckLabels, stageReport,
   type AssetBudget, type AssetModule, type BriefEntry, type GateStage, type ConformanceReport, type FeedbackOpen, type Direction, type FinishModule, type LedgerEntry, type PassState, type PlanInput,
   type PatchRecord, type Placeholder, type RenderResult, type SheetDetail, type StageKeys, type StageReport,
-  isVersionScore,
+  isVersionScore, changedLayers, type LayeredModule,
 } from 'artgen-core';
 import { BENCH_DIRECTIONS } from 'artgen-core/bench';
 import { strip } from './bench.ts';
@@ -115,7 +115,7 @@ export const feedbackOf = (a: AssetDir): FeedbackOpen[] =>
   ledgerFor(a).filter(e => e.type === 'feedback' && (e.by === 'user' || e.by === 'agent') && typeof e.opens === 'string').map(e => ({
     route: e.route === 'finish' ? 'finish' : 'base', opens: e.opens as string, ...(e.by === 'agent' && { by: 'agent' as const, source: typeof e.source === 'string' ? e.source : 'agent' }),
     ...(typeof e.on === 'string' && { on: e.on }),
-    ...(typeof e.note === 'string' && { note: e.note }), ...(Array.isArray(e.region) && { region: e.region as number[] }), ...(typeof e.cell === 'string' && { cell: e.cell }),
+    ...(typeof e.note === 'string' && { note: e.note }), ...(Array.isArray(e.region) && { region: e.region as number[] }), ...(typeof e.cell === 'string' && { cell: e.cell }), ...(typeof e.layer === 'string' && { layer: e.layer }),
   }));
 
 /** Ledger pass id of a version for this asset (feedback-aware: r, x, u, f). */
@@ -216,7 +216,7 @@ export async function renderVersion(a: AssetDir, version: string, opts: { varian
   const s = strip(render), grid = reviewGrid(render, a.dir);
   const report = conformance({
     frames: render.cells.map(c => c.grid), dir: a.dir, kind: a.brief.kind, size: resolveSize(a.dir, a.brief.size, a.brief.kind),
-    source: src, symAxis: a.brief.review?.sym ?? 'x', lint: render.lint, periodic: a.brief.review?.periodic, autotile: a.brief.autotile,
+    source: src, symAxis: a.brief.review?.sym ?? 'x', lint: render.lint, small: render.small, periodic: a.brief.review?.periodic, autotile: a.brief.autotile,
     ...(a.brief.height && { height: { metres: a.brief.height, pxPerMetre: pxPerMetre(a.dir), frames: standFrames(render), view: a.brief.view ?? a.dir.camera.view, body: a.brief.body } }), anim: animInput(render),
     ...(a.project && { thresholds: { heightFail: projectConfig(a.project).review.heightFail } }),
   });
@@ -347,7 +347,20 @@ const rowLabel = (r: VersionRender, score?: number) =>
  * `scene`: adds the sprite at game zoom on the direction background, a floor and beside a wall, where contrast
  * problems show that black review panels hide (a dark eel on a dark floor, a brown torso that reads as skin).
  */
-export async function reviewVersion(a: AssetDir, version: string, o: { blind?: boolean; detail?: SheetDetail; scene?: boolean } = {}): Promise<{ path: string; tokens: number; render: VersionRender; /** References skipped (missing, not a PNG). */ warnings?: string[] }> {
+/** A layered base's layers (docs/LAYERS.md): which drew, which the size tier skipped, which changed since `prev`. */
+export interface LayerReport { ran: string[]; skipped: string[]; changed?: string[]; asked?: string; outOfScope?: string[] }
+
+async function layerReport(a: AssetDir, version: string, prev: string | undefined, r: RenderResult): Promise<LayerReport | undefined> {
+  if (!r.layers || parseVersion(version)?.kind !== 'base') return undefined;
+  const out: LayerReport = { ran: r.layers.ran, skipped: r.layers.skipped };
+  if (!prev || parseVersion(prev)?.kind !== 'base') return out;
+  out.changed = changedLayers((await loadBase(a, prev)).module as Partial<LayeredModule>, (await loadBase(a, version)).module as Partial<LayeredModule>);
+  const asked = feedbackOf(a).find(f => f.opens === version)?.layer;
+  if (asked) { out.asked = asked; const extra = out.changed.filter(n => n !== asked); if (extra.length) out.outOfScope = extra; }
+  return out;
+}
+
+export async function reviewVersion(a: AssetDir, version: string, o: { blind?: boolean; detail?: SheetDetail; scene?: boolean } = {}): Promise<{ path: string; tokens: number; render: VersionRender; /** References skipped (missing, not a PNG). */ warnings?: string[]; layers?: LayerReport }> {
   const vs = versionsIn(a), cur = await renderVersion(a, version), R = a.brief.review ?? {};
   const pass = o.blind ? 'b' : passOf(a, version), cfg = a.project ? projectConfig(a.project) : undefined;
   const detail: SheetDetail = o.blind ? 'full' : o.detail ?? cfg?.review.sheetDetail?.[pass] ?? 'full', low = detail === 'low';
@@ -387,9 +400,10 @@ export async function reviewVersion(a: AssetDir, version: string, o: { blind?: b
   const path = join(outDir(a), `review-${version}.png`);
   writeGrid(path, sheet);
   writeRender(a, cur);
-  const tokens = imageTokens(sheet.w, sheet.h);
-  appendLedger(a.ledgerPath, { type: 'review', asset: a.brief.id, version, pass, sheet: relPath(a, path), imageTokens: tokens, detail, ...(o.scene && { scene: true }), by: 'agent' });
-  return { path, tokens, render: cur, ...(refs.warnings.length && { warnings: refs.warnings }) };
+  const tokens = imageTokens(sheet.w, sheet.h), layers = await layerReport(a, version, prev, cur.render);
+  appendLedger(a.ledgerPath, { type: 'review', asset: a.brief.id, version, pass, sheet: relPath(a, path), imageTokens: tokens, detail, ...(o.scene && { scene: true }), ...(layers?.changed && { layersChanged: layers.changed }), by: 'agent' });
+  const warnings = [...refs.warnings, ...(layers?.outOfScope ? [`the feedback asked for layers.${layers.asked} only; this version also changes ${layers.outOfScope.join(', ')}`] : [])];
+  return { path, tokens, render: cur, ...(layers && { layers }), ...(warnings.length && { warnings }) };
 }
 
 /**

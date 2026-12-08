@@ -133,6 +133,8 @@ export class Scene2D {
   readonly opts: Scene2DOptions;
   readonly env: SceneEnv;
   private warnings: string[] = [];
+  /** The leaf items of the last compile, for `smallFeatures`. */
+  private compiled: { name?: string; mask: Mask }[] = [];
 
   constructor(w: number, h: number, env: SceneEnv, opts: Scene2DOptions = {}) {
     this.w = w; this.h = h; this.env = env; this.opts = opts;
@@ -165,6 +167,24 @@ export class Scene2D {
     };
     this.specs.forEach((s, i) => walk(s, `[${i}]`));
     return [...out, ...this.warnings];
+  }
+
+  /**
+   * Named shapes of the last render thinner than `minPx` pixels at 1x (`detail.minFeaturePx`): features that will not
+   * read at game size. One line per name, the thinnest of its copies: `eye 1×2 px`.
+   */
+  smallFeatures(minPx: number): string[] {
+    const thin = new Map<string, [number, number]>();
+    for (const it of this.compiled) {
+      if (!it.name) continue;
+      const b = it.mask.bounds();
+      if (!b) continue;
+      const S = it.mask.s, w = Math.round((b.x1 - b.x0 + 1) / S * 10) / 10, h = Math.round((b.y1 - b.y0 + 1) / S * 10) / 10;
+      if (Math.min(w, h) >= minPx) continue;
+      const had = thin.get(it.name);
+      if (!had || Math.min(w, h) < Math.min(...had) || (Math.min(w, h) === Math.min(...had) && w * h < had[0] * had[1])) thin.set(it.name, [w, h]);
+    }
+    return [...thin].map(([n, [w, h]]) => `${n} ${w}×${h} px`);
   }
 
   private resolveMat(m: Spec['mat']): string[] | undefined {
@@ -293,6 +313,7 @@ export class Scene2D {
     const top = this.specs.map((s, i) => ({ s, i })).sort((p, q) => (p.s.z ?? 0) - (q.s.z ?? 0) || p.i - q.i);
     for (const { s, i } of top) items.push(...walk(s, IDENTITY, [s.z ?? 0, i], {}));
     items.forEach((it, r) => { it.rank = r; });
+    this.compiled = items.filter(it => !it.underlay);
     return items;
   }
 

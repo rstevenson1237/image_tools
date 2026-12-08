@@ -83,10 +83,10 @@ export const review = defineOp({
   },
   cli: {
     usage: '       artgen review <assetDir> [--version v] [--blind] [--detail low|full] [--scene] [--stage shape|size]',
-    text: r => `${r.stage ? 'shape sheet' : 'review sheet'} ${r.path} (~${r.tokens} image tokens); gate ${r.render.report.pass ? 'pass' : 'FAIL'}${(r.warnings ?? []).map((w: string) => `\n  warning: ${w}`).join('')}${(r.checks ?? []).map((c: { id: string; status: string; detail: string }) => `\n  ${c.id} ${c.status}: ${c.detail}`).join('')}`,
-    json: r => ({ sheet: r.path, tokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...(r.warnings && { warnings: r.warnings }), ...(r.stage && { stage: r.stage, stageChecks: r.checks }) }),
+    text: r => `${r.stage ? 'shape sheet' : 'review sheet'} ${r.path} (~${r.tokens} image tokens); gate ${r.render.report.pass ? 'pass' : 'FAIL'}${r.layers ? `\n  layers: ${r.layers.ran.join(', ')}${r.layers.skipped.length ? `; skipped at this size (≤40 px): ${r.layers.skipped.join(', ')}` : ''}${r.layers.changed ? `; changed: ${r.layers.changed.join(', ') || 'none'}` : ''}` : ''}${(r.warnings ?? []).map((w: string) => `\n  warning: ${w}`).join('')}${(r.checks ?? []).map((c: { id: string; status: string; detail: string }) => `\n  ${c.id} ${c.status}: ${c.detail}`).join('')}`,
+    json: r => ({ sheet: r.path, tokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...(r.layers && { layers: r.layers }), ...(r.warnings && { warnings: r.warnings }), ...(r.stage && { stage: r.stage, stageChecks: r.checks }) }),
   },
-  mcp: { content: (r, _i, ctx) => [text({ sheet: ctx.rel(r.path), imageTokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...(r.warnings && { warnings: r.warnings }), ...(r.stage && { stage: r.stage, stageChecks: r.checks }) }), pngFile(r.path)] }, python: {},
+  mcp: { content: (r, _i, ctx) => [text({ sheet: ctx.rel(r.path), imageTokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...(r.layers && { layers: r.layers }), ...(r.warnings && { warnings: r.warnings }), ...(r.stage && { stage: r.stage, stageChecks: r.checks }) }), pngFile(r.path)] }, python: {},
 });
 
 export const conformance = defineOp({
