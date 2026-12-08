@@ -13,6 +13,11 @@ floor). `artgen make` starts characters and creatures that have more than one fa
 it; other brief kinds without a template of their own borrow a related one (creature → character, tileset/texture →
 tile, viewmodel/ui-icon → prop).
 
+`iso/character-layered/` is the same walker as a layered module (docs/LAYERS.md): `export const layers` with body,
+clothing, gear, face, decoration, colour and lighting, composed by the engine in that order, and `layout` shared with
+`anchors`. A brief gets it with `layered: true` (`brief add --layered`); a revision can then change one layer
+(`feedback --layer gear`). Sprites of 40 px or less skip the face and decoration layers.
+
 The character and creature templates are built on the shared body rigs (`ctx.lib.rigs.body(plan, ctx, { height })`, from
 `artgen-scene/src/anim/rigs.ts`: plans biped, quadruped (and `large`), flyer, serpent, turret). The rig owns the skeleton,
 the clips (idle, walk, attack, hurt; flyers beat their wings in every state), foot IK and the facing's projection; a template

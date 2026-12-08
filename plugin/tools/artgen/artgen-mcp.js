@@ -5801,6 +5801,8 @@ var init_scene = __esm({
       opts;
       env;
       warnings = [];
+      /** The leaf items of the last compile, for `smallFeatures`. */
+      compiled = [];
       constructor(w, h, env, opts = {}) {
         this.w = w;
         this.h = h;
@@ -5837,6 +5839,23 @@ var init_scene = __esm({
         };
         this.specs.forEach((s2, i) => walk2(s2, `[${i}]`));
         return [...out, ...this.warnings];
+      }
+      /**
+       * Named shapes of the last render thinner than `minPx` pixels at 1x (`detail.minFeaturePx`): features that will not
+       * read at game size. One line per name, the thinnest of its copies: `eye 1×2 px`.
+       */
+      smallFeatures(minPx) {
+        const thin = /* @__PURE__ */ new Map();
+        for (const it of this.compiled) {
+          if (!it.name) continue;
+          const b = it.mask.bounds();
+          if (!b) continue;
+          const S4 = it.mask.s, w = Math.round((b.x1 - b.x0 + 1) / S4 * 10) / 10, h = Math.round((b.y1 - b.y0 + 1) / S4 * 10) / 10;
+          if (Math.min(w, h) >= minPx) continue;
+          const had = thin.get(it.name);
+          if (!had || Math.min(w, h) < Math.min(...had) || Math.min(w, h) === Math.min(...had) && w * h < had[0] * had[1]) thin.set(it.name, [w, h]);
+        }
+        return [...thin].map(([n, [w, h]]) => `${n} ${w}\xD7${h} px`);
       }
       resolveMat(m) {
         if (m === void 0) return void 0;
@@ -5994,6 +6013,7 @@ var init_scene = __esm({
         items.forEach((it, r) => {
           it.rank = r;
         });
+        this.compiled = items.filter((it) => !it.underlay);
         return items;
       }
       underlayItem(of, width, S4, key3, name) {
@@ -25922,6 +25942,56 @@ var init_src4 = __esm({
   }
 });
 
+// ../artgen-core/src/layers.ts
+function detailLayersOn(size2, detailLayers) {
+  return detailLayers ?? Math.max(...size2) > DETAIL_TIER_MAX_PX;
+}
+function layerPlan(mod4, size2, detailLayers) {
+  const on = detailLayersOn(size2, detailLayers), have = MODULE_LAYERS.filter((n) => typeof mod4.layers[n] === "function");
+  return { ran: have.filter((n) => on || !DETAIL_LAYERS.includes(n)), skipped: have.filter((n) => !on && DETAIL_LAYERS.includes(n)) };
+}
+function checkLayers(mod4) {
+  const bad = Object.keys(mod4.layers).filter((k) => !isLayerName(k));
+  if (bad.length) throw new Error(`unknown layer${bad.length > 1 ? "s" : ""} ${bad.join(", ")}: layers are ${MODULE_LAYERS.join(", ")}`);
+}
+function composeLayers(mod4) {
+  checkLayers(mod4);
+  return (ctx) => {
+    const L2 = mod4.layout?.(ctx), s2 = ctx.lib.t2.scene(...ctx.size), { ran } = layerPlan(mod4, ctx.size, ctx.brief?.detailLayers);
+    SHAPE_LAYERS.forEach((n, i) => {
+      if (!ran.includes(n)) return;
+      const add2 = (...specs) => {
+        s2.add(...specs.map((sp) => ({ ...sp, z: i + (sp.z ?? 0) })));
+        return view;
+      };
+      const view = new Proxy(s2, { get: (t, k) => k === "add" ? add2 : typeof t[k] === "function" ? t[k].bind(t) : t[k] });
+      mod4.layers[n](ctx, view, L2);
+    });
+    let p2 = ctx.lib.proc(s2);
+    for (const n of FINISH_LAYERS) if (ran.includes(n)) p2 = mod4.layers[n](ctx, p2, L2) ?? p2;
+    return p2.render();
+  };
+}
+function changedLayers(a, b) {
+  const src = (f) => typeof f === "function" ? f.toString() : "";
+  const out = [];
+  if (src(a.layout) !== src(b.layout)) out.push("layout");
+  for (const n of MODULE_LAYERS) if (src(a.layers?.[n]) !== src(b.layers?.[n])) out.push(n);
+  return out;
+}
+var MODULE_LAYERS, SHAPE_LAYERS, FINISH_LAYERS, DETAIL_LAYERS, DETAIL_TIER_MAX_PX, isLayerName;
+var init_layers = __esm({
+  "../artgen-core/src/layers.ts"() {
+    "use strict";
+    MODULE_LAYERS = ["body", "clothing", "gear", "face", "decoration", "colour", "outline", "lighting"];
+    SHAPE_LAYERS = MODULE_LAYERS.slice(0, 5);
+    FINISH_LAYERS = MODULE_LAYERS.slice(5);
+    DETAIL_LAYERS = ["face", "decoration"];
+    DETAIL_TIER_MAX_PX = 40;
+    isLayerName = (s2) => MODULE_LAYERS.includes(s2);
+  }
+});
+
 // ../artgen-core/src/render.ts
 function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
   const rampList = Object.values(dir.pal);
@@ -26110,7 +26180,10 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
   const from = brief.rotate ? brief.rotateFrom ?? "e" : void 0;
   if (from && !facings.includes(from)) throw new Error(`brief ${brief.id}: rotateFrom ${from} is not one of its ${facings.length} facings (${facings.join(", ")})`);
   const mirror = mod4.meta?.mirror !== false && !from, cells = [], cache2 = /* @__PURE__ */ new Map(), lint = /* @__PURE__ */ new Set(), rigs = {};
-  const allParams = resolveParams(mod4.params, variant, params);
+  const allParams = resolveParams(mod4.params, variant, params), small = /* @__PURE__ */ new Set();
+  if (!mod4.render && !mod4.layers) throw new Error(`${brief.id}: the module exports neither render nor layers`);
+  const draw = mod4.render ? mod4.render.bind(mod4) : composeLayers(mod4);
+  const layered = !mod4.render && mod4.layers ? layerPlan(mod4, size2, brief.detailLayers) : void 0;
   const renderCell = (state, facing, frame) => {
     const key3 = `${state}/${facing}/${frame}`;
     let n = 0;
@@ -26148,10 +26221,11 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
       }
       scenes.length = 0;
     }
-    const grid5 = mod4.render(ctx);
+    const grid5 = draw(ctx);
     const anchors2 = mod4.anchors?.(ctx);
     for (const sc of scenes) {
       for (const m of sc.lint()) lint.add(m);
+      for (const m of sc.smallFeatures?.(dir.detail.minFeaturePx) ?? []) small.add(m);
       onScene?.(key3, sc);
     }
     if (grid5.w !== size2[0] || grid5.h !== size2[1]) throw new Error(`${brief.id} ${key3}: rendered ${grid5.w}x${grid5.h}, brief size is ${size2.join("x")}`);
@@ -26238,7 +26312,7 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
       cells.push(c);
     }
   }
-  return { brief, size: size2, states: states2, facings, frames, cells, lint: [...lint], ...Object.keys(rigs).length && { rigs } };
+  return { brief, size: size2, states: states2, facings, frames, cells, lint: [...lint], small: [...small], ...layered && { layers: layered }, ...Object.keys(rigs).length && { rigs } };
 }
 function assembleSheet(r, gap = 0) {
   const [w, h] = r.size, cols = Math.max(...Object.values(r.frames)), rows3 = r.states.length * r.facings.length;
@@ -26255,6 +26329,7 @@ var FACINGS, FACING_DEG, mirrorFacing;
 var init_render4 = __esm({
   "../artgen-core/src/render.ts"() {
     "use strict";
+    init_layers();
     init_direction();
     init_blit();
     init_grid();
@@ -26821,6 +26896,10 @@ function conformance(input) {
   else {
     const hard = input.lint.filter((m) => /\((R4|R11)\)/.test(m));
     add2("lint", hard.length ? "fail" : input.lint.length ? "flag" : "pass", input.lint.length ? input.lint.slice(0, 3).join(" | ") : "clean");
+  }
+  if (input.small !== void 0) {
+    const n = input.dir.detail.minFeaturePx, xs = input.small;
+    add2("min-feature", xs.length ? "flag" : "pass", xs.length ? `${xs.length} shape${xs.length > 1 ? "s" : ""} under ${n} px at 1x (they will not read; drop or enlarge them): ${xs.slice(0, 4).join(", ")}${xs.length > 4 ? ", \u2026" : ""}` : `every named shape is at least ${n} px`);
   }
   if (!input.height) add2("height", "skip", "no real-world height in the brief");
   else if (kind && (TILE_KINDS.has(kind) || LAYER_KINDS.has(kind))) add2("height", "skip", `${kind}: ground plane or scenery`);
@@ -27997,7 +28076,12 @@ function planPasses(input) {
     }
     return best2;
   };
-  const state = (next4) => ({ asset, rows: rows3, best: bestOf(Infinity), next: next4 });
+  const layerOf = (v) => input.feedback?.find((f) => f.opens === v && f.layer)?.layer;
+  const scoped = (next4) => {
+    const l = next4.action === "write-base" ? layerOf(next4.version) : void 0;
+    return l && !next4.why.includes(`layers.${l}`) ? { ...next4, why: `${next4.why}; change only \`layers.${l}\` and copy every other layer and the layout unchanged` } : next4;
+  };
+  const state = (next4) => ({ asset, rows: rows3, best: bestOf(Infinity), next: scoped(next4) });
   const roster3 = (v) => {
     const n = v ? rosterNotes(input.ledger, v) : [];
     return n.length ? `; the roster review of ${v} found: ${n.join("; ")}` : "";
@@ -28148,7 +28232,7 @@ var init_pipeline = __esm({
     userWords = (f) => {
       if (!f.note) return "";
       const where = f.region ? ` (region x,y,w,h ${f.region.join(",")}${f.cell ? ` of ${f.cell}` : ""})` : f.cell ? ` (${f.cell})` : "";
-      return ` \u2014 ${f.by === "agent" ? f.source ?? "agent" : "user"}: "${f.note}"${where}`;
+      return ` \u2014 ${f.by === "agent" ? f.source ?? "agent" : "user"}: "${f.note}"${where}${f.layer ? `; change only \`layers.${f.layer}\` and copy every other layer and the layout unchanged` : ""}`;
     };
     FINISH_WORDS = /\b(outlines?|line weight|lines? (?:too )?(?:thick|thin|heavy|broken)|band(?:s|ing)?|clusters?|jagg(?:y|ies)|stair[- ]?steps?|orphans?|stray pixels?|speckles?|pillow(?:ed|ing)?|anti-?alias(?:ing|ed)?|aa|selout|rim ?light)\b/i;
     lastIdx = (xs, f) => {
@@ -36566,6 +36650,7 @@ function validateBrief(b, where = "brief") {
   if (b.size !== void 0 && typeof b.size !== "string" && !(Array.isArray(b.size) && b.size.length === 2 && b.size.every((n) => Number.isInteger(n) && n > 0))) e.push(`${at4}: size must be a direction scale key or [w, h]`);
   if (b.states !== void 0 && !(Array.isArray(b.states) && b.states.length && b.states.every((s2) => typeof s2 === "string" && ID.test(s2)))) e.push(`${at4}: states must be a non-empty list of names`);
   if (b.pieces !== void 0 && !(Number.isInteger(b.pieces) && b.pieces >= 1)) e.push(`${at4}: pieces must be a whole number, 1 or more`);
+  for (const k of ["layered", "detailLayers"]) if (b[k] !== void 0 && typeof b[k] !== "boolean") e.push(`${at4}: ${k} must be true or false`);
   if (b.directions !== void 0 && ![1, 2, 4, 8, 16].includes(b.directions)) e.push(`${at4}: directions must be 1, 2, 4, 8 or 16`);
   if (b.anims !== void 0) {
     if (!isObj4(b.anims)) e.push(`${at4}: anims must map state \u2192 { frames, fps, loop, durations }`);
@@ -37238,6 +37323,7 @@ var init_src5 = __esm({
     init_src3();
     init_src4();
     init_render4();
+    init_layers();
     init_metrics2();
     init_conformance();
     init_sheet2();
@@ -38258,7 +38344,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "f0f0f58" : void 0;
+    BUILD_SHA = true ? "67e821d" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -38377,6 +38463,7 @@ async function renderVersion(a, version, opts = {}) {
     source: src,
     symAxis: a.brief.review?.sym ?? "x",
     lint: render11.lint,
+    small: render11.small,
     periodic: a.brief.review?.periodic,
     autotile: a.brief.autotile,
     ...a.brief.height && { height: { metres: a.brief.height, pxPerMetre: pxPerMetre(a.dir), frames: standFrames(render11), view: a.brief.view ?? a.dir.camera.view, body: a.brief.body } },
@@ -38490,6 +38577,19 @@ function writeRender(a, r, out = outDir(a)) {
   writeGrid(files[1], r.strip.scale(sc));
   return files;
 }
+async function layerReport(a, version, prev, r) {
+  if (!r.layers || parseVersion(version)?.kind !== "base") return void 0;
+  const out = { ran: r.layers.ran, skipped: r.layers.skipped };
+  if (!prev || parseVersion(prev)?.kind !== "base") return out;
+  out.changed = changedLayers((await loadBase(a, prev)).module, (await loadBase(a, version)).module);
+  const asked = feedbackOf(a).find((f) => f.opens === version)?.layer;
+  if (asked) {
+    out.asked = asked;
+    const extra = out.changed.filter((n) => n !== asked);
+    if (extra.length) out.outOfScope = extra;
+  }
+  return out;
+}
 async function reviewVersion(a, version, o = {}) {
   const vs = versionsIn(a), cur = await renderVersion(a, version), R3 = a.brief.review ?? {};
   const pass = o.blind ? "b" : passOf(a, version), cfg = a.project ? projectConfig(a.project) : void 0;
@@ -38530,9 +38630,10 @@ async function reviewVersion(a, version, o = {}) {
   const path = join9(outDir(a), `review-${version}.png`);
   writeGrid(path, sheet);
   writeRender(a, cur);
-  const tokens = imageTokens(sheet.w, sheet.h);
-  appendLedger(a.ledgerPath, { type: "review", asset: a.brief.id, version, pass, sheet: relPath(a, path), imageTokens: tokens, detail, ...o.scene && { scene: true }, by: "agent" });
-  return { path, tokens, render: cur, ...refs.warnings.length && { warnings: refs.warnings } };
+  const tokens = imageTokens(sheet.w, sheet.h), layers = await layerReport(a, version, prev, cur.render);
+  appendLedger(a.ledgerPath, { type: "review", asset: a.brief.id, version, pass, sheet: relPath(a, path), imageTokens: tokens, detail, ...o.scene && { scene: true }, ...layers?.changed && { layersChanged: layers.changed }, by: "agent" });
+  const warnings = [...refs.warnings, ...layers?.outOfScope ? [`the feedback asked for layers.${layers.asked} only; this version also changes ${layers.outOfScope.join(", ")}`] : []];
+  return { path, tokens, render: cur, ...layers && { layers }, ...warnings.length && { warnings } };
 }
 function sceneGrid(dir, sprite) {
   const ramps = dir.palette.ramps, ramp2 = ramps[dir.palette.materials.stone ?? "stone"] ?? ramps[dir.palette.materials.dirt ?? "dirt"] ?? Object.values(ramps)[0];
@@ -38713,7 +38814,8 @@ var init_asset = __esm({
       ...typeof e.on === "string" && { on: e.on },
       ...typeof e.note === "string" && { note: e.note },
       ...Array.isArray(e.region) && { region: e.region },
-      ...typeof e.cell === "string" && { cell: e.cell }
+      ...typeof e.cell === "string" && { cell: e.cell },
+      ...typeof e.layer === "string" && { layer: e.layer }
     }));
     passOf = (a, version) => passId(version, revisionPasses(a), a.project ? feedbackOf(a).filter((f) => f.by !== "agent").map((f) => f.opens) : void 0);
     versionsIn = (a) => (existsSync9(a.path) ? readdirSync5(a.path) : []).map((f) => parseVersion(f)?.name).filter((v) => !!v).sort((x, y) => {
@@ -40393,12 +40495,17 @@ function templateFor(b, dir) {
   if (figure && b.body && b.body !== "humanoid") return findTemplate(view, `creature-${b.body}`);
   if (b.kind === "kit") return findTemplate("fp", "kit");
   if (b.kind === "vehicle" || b.kind === "building" || b.kind === "plant") return findTemplate("fp", b.kind);
+  if (figure && b.layered) {
+    const t = findTemplate(view, "character-layered");
+    if (t.kind === "character-layered") return t;
+  }
   const walker = figure && ((b.directions ?? 1) > 1 || !!b.anims?.walk);
   return walker ? findTemplate(view, "character-walk") : findTemplate(view, b.kind);
 }
 function briefWarnings(b, dir) {
   const out = briefMaterialIssues(b, dir), t = templateFor(b, dir), view = b.view ?? dir.camera.view;
   if (t.view !== view) out.push(`no ${view} template for it: it starts from ${t.view}/${t.kind} \u2014 check the review sheets for the ${view} camera`);
+  if (b.layered && t.kind !== "character-layered") out.push(`layered: there is no layered ${view} template for a ${b.kind}${b.body ? ` (${b.body})` : ""} yet; it starts from ${t.view}/${t.kind} (write \`export const layers\` by hand to layer it)`);
   return out;
 }
 function ensureAssetDir(p2, b, dir) {
@@ -40651,9 +40758,15 @@ async function feedback(p2, id2, o) {
   const a = openAsset(assetPathOf(p2, b)), mine = feedbackOf(a).filter((f) => f.by === "agent" === agent), iterations = mine.length + 1;
   const max2 = agent ? projectConfig(p2).review.rosterRevisions : a.budget?.maxUserIterations ?? 3;
   if (iterations > max2 && !o.force) throw new Error(agent ? `${id2}: ${iterations - 1} revisions from roster notes already (review.rosterRevisions ${max2}) \u2014 list the note for the user instead, or pass --force` : `${id2}: ${iterations - 1} user iterations already (budget.maxUserIterations ${max2}) \u2014 escalate: talk it through with the user, or pass --force`);
+  if (o.layer !== void 0) {
+    if (!isLayerName(o.layer)) throw new Error(`feedback --layer: ${o.layer} is not a layer (${MODULE_LAYERS.join(", ")})`);
+    if (o.route !== "base") throw new Error("feedback --layer goes with --route base: a layer is changed in a new base");
+    const top = versionsIn(a).map(parseVersion).filter((v) => v?.kind === "base").map((v) => v.n).sort((x, y) => y - x)[0];
+    if (top !== void 0 && !(await loadBase(a, `base.v${top}`)).module.layers) throw new Error(`feedback --layer: ${id2} base.v${top} is not a layered module (docs/LAYERS.md); give the feedback without --layer`);
+  }
   const vs = versionsIn(a), kind = o.route === "base" ? "base" : "finish";
   const opens = `${kind}.v${Math.max(0, ...vs.map(parseVersion).filter((v) => v.kind === kind).map((v) => v.n)) + 1}`;
-  appendLedger(ledgerFile(p2), { type: "feedback", asset: id2, route: o.route, opens, on: row.final, note: o.note, ...o.region && { region: o.region }, ...o.cell && { cell: o.cell }, ...agent ? { by: "agent", source: o.source ?? "roster" } : { by: "user" }, ...o.via && { via: o.via } });
+  appendLedger(ledgerFile(p2), { type: "feedback", asset: id2, route: o.route, opens, on: row.final, note: o.note, ...o.region && { region: o.region }, ...o.cell && { cell: o.cell }, ...o.layer && { layer: o.layer }, ...agent ? { by: "agent", source: o.source ?? "roster" } : { by: "user" }, ...o.via && { via: o.via } });
   return { opens, next: (await passState(openAsset(assetPathOf(p2, b)))).next, iterations };
 }
 async function approve(p2, id2, note = "", via) {
@@ -46641,12 +46754,13 @@ var init_art_asset = __esm({
       },
       cli: {
         usage: "       artgen review <assetDir> [--version v] [--blind] [--detail low|full] [--scene] [--stage shape|size]",
-        text: (r) => `${r.stage ? "shape sheet" : "review sheet"} ${r.path} (~${r.tokens} image tokens); gate ${r.render.report.pass ? "pass" : "FAIL"}${(r.warnings ?? []).map((w) => `
+        text: (r) => `${r.stage ? "shape sheet" : "review sheet"} ${r.path} (~${r.tokens} image tokens); gate ${r.render.report.pass ? "pass" : "FAIL"}${r.layers ? `
+  layers: ${r.layers.ran.join(", ")}${r.layers.skipped.length ? `; skipped at this size (\u226440 px): ${r.layers.skipped.join(", ")}` : ""}${r.layers.changed ? `; changed: ${r.layers.changed.join(", ") || "none"}` : ""}` : ""}${(r.warnings ?? []).map((w) => `
   warning: ${w}`).join("")}${(r.checks ?? []).map((c) => `
   ${c.id} ${c.status}: ${c.detail}`).join("")}`,
-        json: (r) => ({ sheet: r.path, tokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...r.warnings && { warnings: r.warnings }, ...r.stage && { stage: r.stage, stageChecks: r.checks } })
+        json: (r) => ({ sheet: r.path, tokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...r.layers && { layers: r.layers }, ...r.warnings && { warnings: r.warnings }, ...r.stage && { stage: r.stage, stageChecks: r.checks } })
       },
-      mcp: { content: (r, _i, ctx) => [text({ sheet: ctx.rel(r.path), imageTokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...r.warnings && { warnings: r.warnings }, ...r.stage && { stage: r.stage, stageChecks: r.checks } }), pngFile(r.path)] },
+      mcp: { content: (r, _i, ctx) => [text({ sheet: ctx.rel(r.path), imageTokens: r.tokens, pass: r.render.report.pass, checks: r.render.report.checks, ...r.layers && { layers: r.layers }, ...r.warnings && { warnings: r.warnings }, ...r.stage && { stage: r.stage, stageChecks: r.checks } }), pngFile(r.path)] },
       python: {}
     });
     conformance2 = defineOp({
@@ -47260,9 +47374,11 @@ var init_art_production = __esm({
         body: p.str("quadruped, serpent, flyer or large (non-humanoid rigs)"),
         object: p.str('the drawable thing, for an effect: "ice lance", "ring of fire"'),
         notes: p.str("notes for the maker"),
-        gates: p.list("string", "stages the user approves before the pipeline goes on: placeholder, shape (replaces review.gates for this brief)"),
+        gates: p.list("string", "stages the user approves before the pipeline goes on: placeholder, shape, size (replaces review.gates for this brief)"),
         rotate: p.oneOf(["rotsprite"], "make the facings by rotating one drawn facing with RotSprite (vehicles, ships, turrets, projectiles); needs directions 4 or 8", { error: "rotsprite" }),
         rotate_from: p.str("the facing a rotated asset draws (default e)"),
+        layered: p.bool("start from the layered template (docs/LAYERS.md): named layers a revision changes one at a time"),
+        pieces: p.num("separate pieces the silhouette may have (default 1): a floating shield, a swarm (shape-connected)"),
         rigged: p.bool("a rigged 3D figure built along the 3D body rig of its body (humanoid, or with --body quadruped, large, flyer or serpent); artgen rig exports its skinned .glb"),
         footprint: p.str("a building's footprint in grid cells, WxD (its building block; set cell, storeys, roof and door there)"),
         form: p.str("a plant's family: tree, bush, grass or rock"),
@@ -47299,6 +47415,8 @@ var init_art_production = __esm({
           ...i.rotate && { rotate: i.rotate },
           ...i.rotate_from && { rotateFrom: i.rotate_from },
           ...i.rigged && { rigged: true },
+          ...i.layered && { layered: true },
+          ...i.pieces !== void 0 && { pieces: i.pieces },
           ...i.footprint && { building: { footprint: footprintOf(i.footprint) } },
           ...i.form && { plant: { form: i.form } },
           ...i.vary !== void 0 && { vary: { variants: i.vary, ...i.open && { open: openValues(i.open) } } }
@@ -47514,6 +47632,7 @@ warning: ${w}`).join("")}`,
         by: p.str("user (default), roster or agent: who the note is from", { schema: { type: "string", enum: ["user", "roster", "agent"] } }),
         region: p.list("number", "x,y,w,h in sprite pixels of the cell"),
         cell: p.str("state/facing/frame"),
+        layer: p.str("a layered module's one layer to change (body, clothing, gear, face, decoration, colour, outline, lighting); route base"),
         force: p.bool("record it even when the asset is not final"),
         via: p.str("where the feedback came from, recorded in the ledger (pr: a pull request comment)", { mcp: false })
       },
@@ -47523,10 +47642,10 @@ warning: ${w}`).join("")}`,
         if (typeof i.note !== "string" || !i.note) throw new Error(mcp ? "note: the user's words (or the roster note) are required" : 'feedback: --note "<what the user asked for>" is required');
         if (!mcp && i.by !== void 0 && !["user", "roster", "agent"].includes(i.by)) throw new Error("feedback --by user (default) | roster | agent");
         const agent = i.by === "roster" || i.by === "agent";
-        return feedback(ctx.project(), i.id, { route: i.route, note: i.note, region: Array.isArray(i.region) ? i.region : void 0, cell: typeof i.cell === "string" ? i.cell : void 0, force: i.force === true, ...agent && { by: "agent", source: i.by }, ...typeof i.via === "string" && { via: i.via } });
+        return feedback(ctx.project(), i.id, { route: i.route, note: i.note, region: Array.isArray(i.region) ? i.region : void 0, cell: typeof i.cell === "string" ? i.cell : void 0, layer: typeof i.layer === "string" ? i.layer : void 0, force: i.force === true, ...agent && { by: "agent", source: i.by }, ...typeof i.via === "string" && { via: i.via } });
       },
       cli: {
-        usage: '       artgen feedback <id> --route base|finish --note "..." [--region x,y,w,h] [--cell s/f/n] [--by roster] [--via pr] [--force]',
+        usage: '       artgen feedback <id> --route base|finish --note "..." [--region x,y,w,h] [--cell s/f/n] [--layer name] [--by roster] [--via pr] [--force]',
         text: (r, i) => `feedback recorded (${i.by === "roster" || i.by === "agent" ? `${i.by} revision` : "user iteration"} ${r.iterations}): opens ${r.opens}
 next: ${r.next.action} ${"version" in r.next ? r.next.version : ""} \u2014 ${r.next.why}`
       },

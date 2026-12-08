@@ -31,6 +31,18 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   with drawn heights against the briefs. `review --stage size`, and PR answers `approve <id> size` / `<id>: size: …`.
 - New shape check `shape-connected`: more big pieces than the brief's `pieces` (default 1) fails.
 
+**Layers and size tiers (Phase 2)**
+- Layered asset modules (docs/LAYERS.md): `export const layers` (body, clothing, gear, face, decoration, colour,
+  outline, lighting) and an optional `layout` instead of `render`; the engine composes them in that order, and a spec's
+  `z` moves it within it. New template `iso/character-layered`, picked by a brief's `layered: true`
+  (`brief add --layered`).
+- `feedback --route base --layer <name>`: the base it opens is written as a change to that layer only; `review` lists the
+  layers that drew, those skipped, and those changed since the previous base (`layersChanged` in the ledger), and warns
+  when a version changes more than the layer asked for.
+- Size tier: sprites of 40 px or less skip the face and decoration layers; a brief's `detailLayers` overrides it.
+- New conformance check `min-feature` (flag): named shapes thinner than the direction's `detail.minFeaturePx` at 1x.
+- `brief add --pieces n` (the size gate's `shape-connected`).
+
 ## 0.14.0 — 2026-11-09
 
 mapgen 0.13.0 → 0.14.0

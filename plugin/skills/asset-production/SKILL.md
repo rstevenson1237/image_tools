@@ -158,6 +158,10 @@ gated, so the user sees the cheap thing before the expensive one is built on it.
   changes base.v1 itself). After the approval v2 is drawn on the blockout. The gate compares sizes with a tolerance (height ±10 %, width ±25 %, 1 px on
   the ground row and bones, same number of pieces), so gear, decoration and the outline never reopen it. A shield or wings apart from the body: set the
   brief's `pieces: 2`, or `shape-connected` fails.
+- **Layers.** A brief with `layered: true` (`brief add --layered`) starts from a layered template (docs/LAYERS.md): `export const layers` with body, clothing,
+  gear, face, decoration, colour, outline, lighting, composed in that order. When the user's feedback is about one part, pass `--layer <name>` with
+  `feedback --route base`; the maker changes only that layer and the review warns if others changed. Sprites of 40 px or less skip the face and decoration
+  layers (they do not read at that size); `min-feature` flags named shapes thinner than the direction's `detail.minFeaturePx`.
 - **Decals** (stage 4). Damage, dirt, emblems and team colours go in as `decal` proc layers (`.add('decal', { name, part, mat, shape })`), not as extra body shapes: each is
   its own mask on its own ramp, shaded with the surface, and `artgen stages <id>` shows the `decal` key and the `decal-inside` check (a decal that lands on nothing fails).
   A decal on `accent` follows the brief's `swaps`, so a team colour is one layer.
