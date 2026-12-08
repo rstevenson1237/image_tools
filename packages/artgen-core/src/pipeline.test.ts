@@ -21,6 +21,12 @@ describe('pass state machine', () => {
     expect(plan(['base.v1', 'base.v2'], [['base.v1', 6], ['base.v2', 6]])).toMatchObject({ version: 'base.v3', from: 'base.v2' }); // ties → later
   });
 
+  test('a base that feedback opened on one layer says to change only that layer, whatever step writes it', () => {
+    const n = plan(['base.v1'], [['base.v1', 5]], { feedback: [{ route: 'base', opens: 'base.v2', layer: 'gear', note: 'shorter blade' }] }) as { version: string; why: string };
+    expect(n.version).toBe('base.v2'); expect(n.why).toContain('change only `layers.gear`');
+    expect((plan(['base.v1'], [['base.v1', 5]]) as { why: string }).why).not.toContain('layers.');
+  });
+
   test('finishes the best base, reviews it, then is ready; a later score replaces an earlier one', () => {
     const bases = ['base.v1', 'base.v2', 'base.v3'], s: [string, number][] = [['base.v1', 5], ['base.v2', 7], ['base.v3', 6.5]];
     expect(plan(bases, s)).toMatchObject({ action: 'write-finish', version: 'finish.v1', base: 'base.v2', pass: 'f' });

@@ -34,7 +34,9 @@ Steps:
    - `write-base` / `write-finish` for a user round (u1, f2…): do what the quoted user note asks, nothing else.
    - `write-finish`: `{{ARTGEN}} finish <id> --base <step.base>`, then fill in the finishing ops the review asked for.
    - `review base.v1` (a fresh template): adapt `base.v1.js` to the brief (it is unscored, so editing it is allowed).
-     Under a **size gate**, v1 is a blockout: flat primitive shapes on the rig at the brief's size, one colour per piece, no
+     A **layered** module (`export const layers`, docs/LAYERS.md): when the step says "change only `layers.<name>`", edit that
+     layer and copy every other layer and the layout unchanged. Spend no effort on the face and decoration layers at 40 px or
+     less: they are skipped there. Under a **size gate**, v1 is a blockout: flat primitive shapes on the rig at the brief's size, one colour per piece, no
      outline, shading or detail. Do not review or score it: build its size sheet
      (`{{ARTGEN}} review <id> --version base.v1 --stage size`), which sends it to the user's size gate. v2 is drawn on the approved blockout: keep its height, width,
      ground row and pieces (the gate allows ±10 % height, ±25 % width).

@@ -26,6 +26,8 @@ export interface ConformanceInput {
   source?: string;
   /** T2+ scene lint messages (`RenderResult.lint`): R4/R11 violations fail, the rest flag. */
   lint?: string[];
+  /** Named shapes thinner than `detail.minFeaturePx` at 1x (`RenderResult.small`): they flag (docs/LAYERS.md §3). */
+  small?: string[];
   /**
    * Real-world height (brief `height`, metres) and the direction's world scale: the drawn body is checked against it.
    * `frames` are the cells it is measured on (`standFrames`: the first state of the first facing — what the roster
@@ -246,6 +248,12 @@ export function conformance(input: ConformanceInput): ConformanceReport {
   else {
     const hard = input.lint.filter(m => /\((R4|R11)\)/.test(m));
     add('lint', hard.length ? 'fail' : input.lint.length ? 'flag' : 'pass', input.lint.length ? input.lint.slice(0, 3).join(' | ') : 'clean');
+  }
+
+  // features too thin to read at 1x (Phase 2): the direction's detail.minFeaturePx, until now only printed
+  if (input.small !== undefined) {
+    const n = input.dir.detail.minFeaturePx, xs = input.small;
+    add('min-feature', xs.length ? 'flag' : 'pass', xs.length ? `${xs.length} shape${xs.length > 1 ? 's' : ''} under ${n} px at 1x (they will not read; drop or enlarge them): ${xs.slice(0, 4).join(', ')}${xs.length > 4 ? ', …' : ''}` : `every named shape is at least ${n} px`);
   }
 
   // real-world height (rev 9; 0.10.0: upright figures fail past `heightFail` when the project sets it, the rest flag)

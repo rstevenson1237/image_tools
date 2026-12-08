@@ -2,6 +2,7 @@
  * Asset module contract (SPEC §6.2) and the render loop over states × facings × frames.
  * Every render gets the direction through `ctx.dir`; `ctx.lib` hands out engine pieces pre-bound to it.
  */
+import { composeLayers, layerPlan, type LayerName, type LayeredModule } from './layers.ts';
 import { dirContext, kindPalette, pxPerMetre, resolveSize, type DirContext, type Direction, type Size, type View } from 'artgen-scene/direction.ts';
 import * as blitLib from 'artgen-primitives/lib/blit.ts';
 import { Grid } from 'artgen-primitives/lib/grid.ts';
@@ -83,7 +84,10 @@ export interface AssetModule {
   meta?: { brief?: string; pass?: string; notes?: string; /** Render west-side facings as mirrored east ones (default true). */ mirror?: boolean };
   /** Fixed values and/or a param schema (`{ type: 'range' | 'toggle' | 'choice' | 'swap', … }`) sampled per variant. */
   params?: Record<string, unknown>;
-  render(ctx: RenderContext): Grid;
+  /** Draw one cell. A layered module (docs/LAYERS.md) exports `layers` (and an optional `layout`) instead. */
+  render?(ctx: RenderContext): Grid;
+  layers?: Partial<Record<LayerName, (ctx: RenderContext, target: any, layout: any) => unknown>>;
+  layout?(ctx: RenderContext): unknown;
   anchors?(ctx: RenderContext): Anchors;
   /**
    * The cell's 3D-mode scene without drawing it (A6): what `render` builds before it draws. A model is generated from
@@ -351,6 +355,10 @@ export interface RenderResult {
   cells: Cell[];
   /** T2+ scene lint over every cell (R4 strokes, R11 colours, R5 interpenetration, empty shapes), deduplicated. */
   lint: string[];
+  /** Named shapes thinner than the direction's `detail.minFeaturePx` at 1x (`Scene2D.smallFeatures`), deduplicated. */
+  small?: string[];
+  /** A layered module's layers: those that drew, and those the size tier skipped (docs/LAYERS.md). */
+  layers?: { ran: LayerName[]; skipped: LayerName[] };
   /** Body rigs per cell (R6b), keyed `state/facing/frame`, one entry per `lib.rigs.body` call; mirrored cells take their source's. Absent when no cell is rigged. */
   rigs?: Record<string, RigReport[]>;
 }
@@ -373,13 +381,16 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
   const from = brief.rotate ? brief.rotateFrom ?? 'e' : undefined;
   if (from && !facings.includes(from)) throw new Error(`brief ${brief.id}: rotateFrom ${from} is not one of its ${facings.length} facings (${facings.join(', ')})`);
   const mirror = mod.meta?.mirror !== false && !from, cells: Cell[] = [], cache = new Map<string, Cell>(), lint = new Set<string>(), rigs: Record<string, RigReport[]> = {};
-  const allParams = resolveParams(mod.params, variant, params);
+  const allParams = resolveParams(mod.params, variant, params), small = new Set<string>();
+  if (!mod.render && !mod.layers) throw new Error(`${brief.id}: the module exports neither render nor layers`);
+  const draw = mod.render ? mod.render.bind(mod) : composeLayers(mod as LayeredModule);
+  const layered = !mod.render && mod.layers ? layerPlan(mod as LayeredModule, size, (brief as { detailLayers?: boolean }).detailLayers) : undefined;
 
   const renderCell = (state: string, facing: string, frame: number): Cell => {
     const key = `${state}/${facing}/${frame}`;
     let n = 0;
     const stage = stages ? (name: string, g: Grid) => { stages.set(`${key}/${n++}-${name}`, g.clone()); } : undefined;
-    const scenes: { lint(): string[] }[] = [], built: RigReport[] = [];
+    const scenes: { lint(): string[]; smallFeatures?(minPx: number): string[] }[] = [], built: RigReport[] = [];
     const tm = timing[state], ct = cellTiming(frame, tm.n, tm.sub, tm.durations);
     const ctx: RenderContext = {
       dir: dc, brief, size, seed, variant, params: allParams, state, facing, frame, t: frame / frames[state], rng: rng(seed),
@@ -394,9 +405,9 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
       if (sc?.unit) { onScene?.(key, sc); return { state, facing, frame, grid: new Grid(size[0], size[1]), mirrored: false }; }
       scenes.length = 0;
     }
-    const grid = mod.render(ctx);
+    const grid = draw(ctx);
     const anchors = mod.anchors?.(ctx);
-    for (const sc of scenes) { for (const m of sc.lint()) lint.add(m); onScene?.(key, sc); }
+    for (const sc of scenes) { for (const m of sc.lint()) lint.add(m); for (const m of sc.smallFeatures?.(dir.detail.minFeaturePx) ?? []) small.add(m); onScene?.(key, sc); }
     if (grid.w !== size[0] || grid.h !== size[1]) throw new Error(`${brief.id} ${key}: rendered ${grid.w}x${grid.h}, brief size is ${size.join('x')}`);
     // render and anchors both build the cell's rig: one report per distinct rig
     const seen = new Set<string>(), mine = built.filter(r => { const k = JSON.stringify(r); return !seen.has(k) && !!seen.add(k); });
@@ -451,7 +462,7 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
       cells.push(c);
     }
   }
-  return { brief, size, states, facings, frames, cells, lint: [...lint], ...(Object.keys(rigs).length && { rigs }) };
+  return { brief, size, states, facings, frames, cells, lint: [...lint], small: [...small], ...(layered && { layers: layered }), ...(Object.keys(rigs).length && { rigs }) };
 }
 
 export interface SheetRect { state: string; facing: string; frame: number; x: number; y: number; w: number; h: number; mirrored: boolean }

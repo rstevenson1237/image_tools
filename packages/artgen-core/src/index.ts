@@ -6,6 +6,7 @@ export * from 'artgen-scene';
 export * from 'artgen-workflow';
 export { map, dungeon, settlement, subjects, mapDirection } from 'artgen-mapgen';
 export * from './render.ts';
+export * from './layers.ts';
 export * from './qa/metrics.ts';
 export * from './qa/conformance.ts';
 export * from './qa/sheet.ts';

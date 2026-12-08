@@ -584,6 +584,11 @@ text: {
       "detail": "clean"
     },
     {
+      "id": "min-feature",
+      "status": "pass",
+      "detail": "every named shape is at least 2 px"
+    },
+    {
       "id": "height",
       "status": "skip",
       "detail": "no real-world height in the brief"
@@ -667,6 +672,11 @@ text: {
       "id": "lint",
       "status": "pass",
       "detail": "clean"
+    },
+    {
+      "id": "min-feature",
+      "status": "pass",
+      "detail": "every named shape is at least 2 px"
     },
     {
       "id": "height",
@@ -754,6 +764,11 @@ text: {
       "detail": "clean"
     },
     {
+      "id": "min-feature",
+      "status": "pass",
+      "detail": "every named shape is at least 2 px"
+    },
+    {
       "id": "height",
       "status": "skip",
       "detail": "no real-world height in the brief"
@@ -825,6 +840,11 @@ text: {
       "id": "lint",
       "status": "pass",
       "detail": "clean"
+    },
+    {
+      "id": "min-feature",
+      "status": "pass",
+      "detail": "every named shape is at least 2 px"
     },
     {
       "id": "height",
@@ -1463,6 +1483,11 @@ text: {
         "id": "lint",
         "status": "pass",
         "detail": "clean"
+      },
+      {
+        "id": "min-feature",
+        "status": "pass",
+        "detail": "every named shape is at least 2 px"
       },
       {
         "id": "height",

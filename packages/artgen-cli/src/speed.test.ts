@@ -48,13 +48,13 @@ test('the kit is far under its old triangle count (A6 step 2; the crate is in ar
 test('a scene with a real size is built from `scene(ctx)`, with no sprite drawn (A6 step 3)', async () => {
   const { a, recipe } = await load('a4/cask');
   let drawn = 0;
-  const counted = { ...recipe.module, render: (ctx: unknown) => { drawn++; return recipe.module.render(ctx as never); } };
+  const counted = { ...recipe.module, render: (ctx: unknown) => { drawn++; return recipe.module.render!(ctx as never); } };
   const { scene } = modelScene(counted, a.dir, a.brief, {}, { form: 'static' });
   expect(drawn).toBe(0);
   expect(scene.unit).toBeGreaterThan(0);
   // a scene without `unit` takes its size from the drawing, so it is drawn (the tank's metres per unit come from the sprite)
   const tank = await load('a4/tank');
   drawn = 0;
-  modelScene({ ...tank.recipe.module, render: (ctx: unknown) => { drawn++; return tank.recipe.module.render(ctx as never); } }, tank.a.dir, tank.a.brief, {}, { form: 'articulated' });
+  modelScene({ ...tank.recipe.module, render: (ctx: unknown) => { drawn++; return tank.recipe.module.render!(ctx as never); } }, tank.a.dir, tank.a.brief, {}, { form: 'articulated' });
   expect(drawn).toBe(1);
 });

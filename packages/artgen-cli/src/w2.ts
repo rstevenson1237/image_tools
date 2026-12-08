@@ -20,10 +20,10 @@ import {
   applyRecommendations, briefMaterialIssues, gatesFor, mergeConfig, recommend, recommendMarkdown, type LedgerSet,
   diffStageKeys, placeholderKey, placeholderModule, renderAsset, STAGES, type StageId,
   type AnimContract, type AssetMeta, type AssetStatus, type BriefEntry, type Direction, type LedgerEntry, type NextStep, type PackInput, type RenderResult,
-  isVersionScore,
+  isVersionScore, isLayerName, MODULE_LAYERS,
 } from 'artgen-core';
 import {
-  effectivePlaceholder, feedbackOf, finalHash, gatesOf, ledgerFor, openAsset, passState, renderVersion, versionsIn, type AssetBrief, type AssetDir,
+  effectivePlaceholder, feedbackOf, finalHash, gatesOf, ledgerFor, loadBase, openAsset, passState, renderVersion, versionsIn, type AssetBrief, type AssetDir,
   parseBriefsText,
 } from './asset.ts';
 import { strip } from './bench.ts';
@@ -106,6 +106,8 @@ export function templateFor(b: BriefEntry, dir: Direction): TemplateRef {
   if (b.kind === 'kit') return findTemplate('fp', 'kit');
   // vehicles, buildings and plants (A4c) are 3D-mode models too, with templates under fp/
   if (b.kind === 'vehicle' || b.kind === 'building' || b.kind === 'plant') return findTemplate('fp', b.kind);
+  // a layered humanoid (docs/LAYERS.md) where the view has the template; elsewhere the usual one
+  if (figure && b.layered) { const t = findTemplate(view, 'character-layered'); if (t.kind === 'character-layered') return t; }
   const walker = figure && ((b.directions ?? 1) > 1 || !!b.anims?.walk);
   return walker ? findTemplate(view, 'character-walk') : findTemplate(view, b.kind);
 }
@@ -114,6 +116,7 @@ export function templateFor(b: BriefEntry, dir: Direction): TemplateRef {
 export function briefWarnings(b: BriefEntry, dir: Direction): string[] {
   const out = briefMaterialIssues(b, dir), t = templateFor(b, dir), view = b.view ?? dir.camera.view;
   if (t.view !== view) out.push(`no ${view} template for it: it starts from ${t.view}/${t.kind} — check the review sheets for the ${view} camera`);
+  if (b.layered && t.kind !== 'character-layered') out.push(`layered: there is no layered ${view} template for a ${b.kind}${b.body ? ` (${b.body})` : ''} yet; it starts from ${t.view}/${t.kind} (write \`export const layers\` by hand to layer it)`);
   return out;
 }
 
@@ -476,7 +479,7 @@ export function rosterRecord(p: Project, file: string, reviewer = 'self'): { iss
  * revision recorded as the agent's, within `review.rosterRevisions` per asset; the user's iteration budget is untouched.
  * `force` passes the iteration budget, and gives feedback on an asset not finished yet (one held at a gate).
  */
-export async function feedback(p: Project, id: string, o: { route: 'base' | 'finish'; note: string; region?: number[]; cell?: string; force?: boolean; by?: 'user' | 'agent'; source?: string; via?: string }): Promise<{ opens: string; next: NextStep; iterations: number }> {
+export async function feedback(p: Project, id: string, o: { route: 'base' | 'finish'; note: string; region?: number[]; cell?: string; layer?: string; force?: boolean; by?: 'user' | 'agent'; source?: string; via?: string }): Promise<{ opens: string; next: NextStep; iterations: number }> {
   const b = readBriefs(p).find(x => x.id === id);
   if (!b) throw new Error(`no brief ${id}`);
   requireLocked(p);
@@ -488,9 +491,15 @@ export async function feedback(p: Project, id: string, o: { route: 'base' | 'fin
   if (iterations > max && !o.force) throw new Error(agent
     ? `${id}: ${iterations - 1} revisions from roster notes already (review.rosterRevisions ${max}) — list the note for the user instead, or pass --force`
     : `${id}: ${iterations - 1} user iterations already (budget.maxUserIterations ${max}) — escalate: talk it through with the user, or pass --force`);
+  if (o.layer !== undefined) {
+    if (!isLayerName(o.layer)) throw new Error(`feedback --layer: ${o.layer} is not a layer (${MODULE_LAYERS.join(', ')})`);
+    if (o.route !== 'base') throw new Error('feedback --layer goes with --route base: a layer is changed in a new base');
+    const top = versionsIn(a).map(parseVersion).filter(v => v?.kind === 'base').map(v => v!.n).sort((x, y) => y - x)[0];
+    if (top !== undefined && !(await loadBase(a, `base.v${top}`)).module.layers) throw new Error(`feedback --layer: ${id} base.v${top} is not a layered module (docs/LAYERS.md); give the feedback without --layer`);
+  }
   const vs = versionsIn(a), kind = o.route === 'base' ? 'base' : 'finish';
   const opens = `${kind}.v${Math.max(0, ...vs.map(parseVersion).filter(v => v!.kind === kind).map(v => v!.n)) + 1}`;
-  appendLedger(ledgerFile(p), { type: 'feedback', asset: id, route: o.route, opens, on: row.final, note: o.note, ...(o.region && { region: o.region }), ...(o.cell && { cell: o.cell }), ...(agent ? { by: 'agent', source: o.source ?? 'roster' } : { by: 'user' }), ...(o.via && { via: o.via }) });
+  appendLedger(ledgerFile(p), { type: 'feedback', asset: id, route: o.route, opens, on: row.final, note: o.note, ...(o.region && { region: o.region }), ...(o.cell && { cell: o.cell }), ...(o.layer && { layer: o.layer }), ...(agent ? { by: 'agent', source: o.source ?? 'roster' } : { by: 'user' }), ...(o.via && { via: o.via }) });
   return { opens, next: (await passState(openAsset(assetPathOf(p, b)))).next, iterations };
 }
 

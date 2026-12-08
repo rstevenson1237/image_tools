@@ -81,7 +81,7 @@ describe('stage keys', () => {
     const longer = stageKeys(render(dir, sprite(dir), brief({ anims: { walk: { frames: 4 } } })), dir);
     expect(moved.animation).not.toBe(base.animation); expect(moved.shape).toBe(base.shape);
     expect(longer.animation).not.toBe(base.animation);
-    const lit: AssetModule = { render: ctx => { const g = sprite(dir).render(ctx); g.normal = new Grid(g.w, g.h).fill(0, 0, g.w, g.h, '#8080ff'); return g; } };
+    const lit: AssetModule = { render: ctx => { const g = sprite(dir).render!(ctx); g.normal = new Grid(g.w, g.h).fill(0, 0, g.w, g.h, '#8080ff'); return g; } };
     expect(stageKeys(render(dir, lit), dir).lighting).toMatch(/^[0-9a-f]{8}$/);
     expect(base.lighting).toBeUndefined();
   });
