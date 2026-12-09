@@ -89,6 +89,14 @@ Other artgen skills, agents and CLI messages cite these by number.
   `ctx.lib.rigs.body('biped'|'quadruped'|'large'|'serpent'|'flyer'|'turret', ctx, { height })` and draw along `pose.start/end/at(bone, u, fwd, side, up)`; bone lengths are fixed per asset. Keep the rig's proportions
   relative to the brief's `height`: an upright character or creature more than 15 % off its height fails the gate in
   a project (`review.heightFail`); low bodies (quadruped, serpent, flyer) and first-person billboards only flag.
+- Form and held objects: `ctx.lib.form` (`loft`, `neck`, `membrane`, `cloth`, `head(preset)`) and the `smooth` spec join
+  shapes without notches; `ctx.lib.attach(kind, anchor, { size, angle, sx, behind })` puts a blade, staff, shield, pouch,
+  quiver, plume, hat or extra head on a rig anchor so it follows facings and animation (`references/t2.md`, docs/FORM.md).
+- Layered modules (`export const layers`, brief `layered`): body, clothing, gear, face, decoration (shape layers, in that
+  order, one scene) then colour, outline, lighting (finish layers on the proc chain); 40 px and smaller sprites skip face
+  and decoration and lose the face anchors. A revision changes one layer and copies the rest.
+- The blockout: `blockout: true` in a base.v1's meta draws it flat (one colour per piece, no outline, shading or proc
+  layers) for the size gate; it counts on base.v1 only. Never draw the outline as shapes: the engine adds it last.
 - Markings and variation: the `detail` procedural layer stamps a seeded mask template (Bollinger-style) onto a part;
   pass `seed: ctx.variant` so every variant gets its own markings.
 

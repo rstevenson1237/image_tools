@@ -1,34 +1,34 @@
 {
-  "release": "0.14.0",
+  "release": "0.15.0",
   "repo": "rstevenson1237/image_tools",
   "packages": {
     "artgen-runtime": {
-      "version": "1.5.0",
-      "file": "artgen-runtime-1.5.0.tgz"
+      "version": "1.6.0",
+      "file": "artgen-runtime-1.6.0.tgz"
     },
     "artgen-primitives": {
-      "version": "0.14.0",
-      "file": "artgen-primitives-0.14.0.tgz"
+      "version": "0.15.0",
+      "file": "artgen-primitives-0.15.0.tgz"
     },
     "artgen-scene": {
-      "version": "0.14.0",
-      "file": "artgen-scene-0.14.0.tgz"
+      "version": "0.15.0",
+      "file": "artgen-scene-0.15.0.tgz"
     },
     "artgen-workflow": {
-      "version": "0.14.0",
-      "file": "artgen-workflow-0.14.0.tgz"
+      "version": "0.15.0",
+      "file": "artgen-workflow-0.15.0.tgz"
     },
     "artgen-imagekit": {
-      "version": "0.14.0",
-      "file": "artgen-imagekit-0.14.0.tgz"
+      "version": "0.15.0",
+      "file": "artgen-imagekit-0.15.0.tgz"
     },
     "artgen-mapgen": {
-      "version": "0.14.0",
-      "file": "artgen-mapgen-0.14.0.tgz"
+      "version": "0.14.1",
+      "file": "artgen-mapgen-0.14.1.tgz"
     },
     "artgen-generate": {
-      "version": "0.14.0",
-      "file": "artgen-generate-0.14.0.tgz"
+      "version": "0.15.0",
+      "file": "artgen-generate-0.15.0.tgz"
     }
   }
 }

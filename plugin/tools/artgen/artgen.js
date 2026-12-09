@@ -5171,7 +5171,17 @@ var init_gltf = __esm({
 });
 
 // ../artgen-scene/src/t2/scene.ts
-var N43, GEOM_TYPES, Scene2D;
+function blockoutSpecs(specs, ramps) {
+  const flat3 = (s2, mat) => {
+    const o = { ...s2, mat, shade: "flat", band: Math.min(1, mat.length - 1), underlay: false };
+    for (const k of BLOCKOUT_DROP) delete o[k];
+    if (s2.children) o.children = s2.children.map((c) => flat3(c, mat));
+    if (s2.shapes) o.shapes = s2.shapes.map((c) => flat3(c, mat));
+    return o;
+  };
+  return specs.map((s2, i) => flat3(s2, [...ramps[i % ramps.length]]));
+}
+var BLOCKOUT_DROP, N43, GEOM_TYPES, Scene2D;
 var init_scene = __esm({
   "../artgen-scene/src/t2/scene.ts"() {
     "use strict";
@@ -5181,6 +5191,7 @@ var init_scene = __esm({
     init_post();
     init_geom();
     init_raster();
+    BLOCKOUT_DROP = ["color", "pattern", "ink", "cast", "ao", "round", "gain", "axis"];
     N43 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     GEOM_TYPES = /* @__PURE__ */ new Set(["rect", "ellipse", "circle", "poly", "path", "line", "capsule", "tube", "ring", "arc", "star", "union", "subtract", "intersect", "smooth"]);
     Scene2D = class {
@@ -5404,13 +5415,19 @@ var init_scene = __esm({
           });
           return out;
         };
-        const top = this.specs.map((s2, i) => ({ s: s2, i })).sort((p2, q) => (p2.s.z ?? 0) - (q.s.z ?? 0) || p2.i - q.i);
+        const specs = this.opts.blockout ? blockoutSpecs(this.specs, this.blockoutRamps()) : this.specs;
+        const top = specs.map((s2, i) => ({ s: s2, i })).sort((p2, q) => (p2.s.z ?? 0) - (q.s.z ?? 0) || p2.i - q.i);
         for (const { s: s2, i } of top) items.push(...walk2(s2, IDENTITY, [s2.z ?? 0, i], {}));
         items.forEach((it, r) => {
           it.rank = r;
         });
         this.compiled = items.filter((it) => !it.underlay);
         return items;
+      }
+      /** The blockout's piece colours: the ramps the kind's palette holds whole (else every ramp). */
+      blockoutRamps() {
+        const all = Object.values(this.env.dir.pal), mine = all.filter((r) => r.every((c) => this.env.palette.includes(c)));
+        return mine.length ? mine : all;
       }
       underlayItem(of, width, S4, key3, name) {
         const w = width === true ? 1 : +width, u = new Mask(this.w * S4, this.h * S4, S4);
@@ -25464,6 +25481,10 @@ function layerPlan(mod4, size2, detailLayers) {
   const on = detailLayersOn(size2, detailLayers), have = MODULE_LAYERS.filter((n) => typeof mod4.layers[n] === "function");
   return { ran: have.filter((n) => on || !DETAIL_LAYERS.includes(n)), skipped: have.filter((n) => !on && DETAIL_LAYERS.includes(n)) };
 }
+function tierAnchors(anchors2, skipped) {
+  if (!anchors2 || !skipped.includes("face")) return anchors2;
+  return Object.fromEntries(Object.entries(anchors2).filter(([k]) => !FACE_ANCHORS.includes(k)));
+}
 function checkLayers(mod4) {
   const bad = Object.keys(mod4.layers).filter((k) => !isLayerName(k));
   if (bad.length) throw new Error(`unknown layer${bad.length > 1 ? "s" : ""} ${bad.join(", ")}: layers are ${MODULE_LAYERS.join(", ")}`);
@@ -25493,7 +25514,7 @@ function changedLayers(a, b) {
   for (const n of MODULE_LAYERS) if (src(a.layers?.[n]) !== src(b.layers?.[n])) out.push(n);
   return out;
 }
-var MODULE_LAYERS, SHAPE_LAYERS, FINISH_LAYERS, DETAIL_LAYERS, DETAIL_TIER_MAX_PX, isLayerName;
+var MODULE_LAYERS, SHAPE_LAYERS, FINISH_LAYERS, DETAIL_LAYERS, DETAIL_TIER_MAX_PX, FACE_ANCHORS, isLayerName;
 var init_layers = __esm({
   "../artgen-core/src/layers.ts"() {
     "use strict";
@@ -25502,14 +25523,15 @@ var init_layers = __esm({
     FINISH_LAYERS = MODULE_LAYERS.slice(5);
     DETAIL_LAYERS = ["face", "decoration"];
     DETAIL_TIER_MAX_PX = 40;
+    FACE_ANCHORS = ["eye", "eye2", "mouth"];
     isLayerName = (s2) => MODULE_LAYERS.includes(s2);
   }
 });
 
 // ../artgen-core/src/render.ts
-function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
+function makeLib(dir, kind, stage, seed = 1, onScene, onRig, blockout = false) {
   const rampList = Object.values(dir.pal);
-  const line3 = (g) => dir.line.outer === "none" ? g : dir.line.outer === "selout" ? selout(g, rampList, dir.outline) : outline(g, dir.outline);
+  const line3 = (g) => dir.line.outer === "none" || blockout ? g : dir.line.outer === "selout" ? selout(g, rampList, dir.outline) : outline(g, dir.outline);
   const sceneOpts = { light: dir.camera.light, bands: dir.shading.bands, outlineColor: dir.outline, shadowColor: dir.shadow, applyLine: line3 };
   return {
     Grid,
@@ -25571,7 +25593,7 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
     /** T2+ (S1): 2D scenes and 3D mode, bound to the direction. */
     t2: {
       scene: (w, h, opts = {}) => {
-        const s2 = new Scene2D(w, h, { dir, palette: kindPalette(dir, kind), line: line3 }, { stage, ...opts });
+        const s2 = new Scene2D(w, h, { dir, palette: kindPalette(dir, kind), line: line3 }, { stage, ...opts, ...blockout && { blockout: true, outline: false, shadow: null, groundShadow: null } });
         onScene?.(s2);
         return s2;
       },
@@ -25682,14 +25704,20 @@ function makeLib(dir, kind, stage, seed = 1, onScene, onRig) {
       line: line3
     },
     /** Procedural pass (S2) over a T2+ scene or a finished grid. */
-    proc: (source) => new Proc(source, { dir, seed, line: line3 }, stage),
+    // a blockout runs no procedural layer (noise, rim, AO, shadows): flat pieces only
+    proc: (source) => {
+      const p2 = new Proc(source, { dir, seed, line: line3 }, stage);
+      if (blockout) p2.plan = () => [];
+      return p2;
+    },
     /** RotSprite (R6d): a copy of `g` turned `deg` degrees clockwise about `o.pivot` (default the centre); `o.size` makes a larger frame. Colours stay the input's. */
     rotsprite: (g, deg, o) => rotsprite(g, deg, o),
     palette: palette_exports,
     rng
   };
 }
-function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only2, sceneOnly }) {
+function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only2, sceneOnly, blockout }) {
+  const isBlockout = blockout ?? mod4.meta?.blockout === true;
   const dc = dirContext(dir), size2 = resolveSize(dir, brief.size, brief.kind);
   const states2 = brief.states?.length ? brief.states : ["idle"];
   const facings = FACINGS[brief.directions ?? 1];
@@ -25733,7 +25761,7 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
       sub: ct.sub,
       ms: ct.ms,
       duration: ct.duration,
-      lib: makeLib(dc, brief.kind, stage, seed, (sc) => scenes.push(sc), (r) => built.push(r)),
+      lib: makeLib(dc, brief.kind, stage, seed, (sc) => scenes.push(sc), (r) => built.push(r), isBlockout),
       palette: (names) => names ? restrict(dc.pal, names, [dc.outline]) : kindPalette(dir, brief.kind),
       stage: stage ?? (() => {
       })
@@ -25747,7 +25775,7 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
       scenes.length = 0;
     }
     const grid5 = draw(ctx);
-    const anchors2 = mod4.anchors?.(ctx);
+    const anchors2 = layered ? tierAnchors(mod4.anchors?.(ctx), layered.skipped) : mod4.anchors?.(ctx);
     for (const sc of scenes) {
       for (const m of sc.lint()) lint.add(m);
       for (const m of sc.smallFeatures?.(dir.detail.minFeaturePx) ?? []) small.add(m);
@@ -25837,7 +25865,7 @@ function renderAsset(mod4, { dir, brief, seed = 1, variant = 0, params = {}, sta
       cells.push(c);
     }
   }
-  return { brief, size: size2, states: states2, facings, frames, cells, lint: [...lint], small: [...small], ...layered && { layers: layered }, ...Object.keys(rigs).length && { rigs } };
+  return { brief, size: size2, states: states2, facings, frames, cells, lint: [...lint], small: [...small], ...layered && { layers: layered }, ...Object.keys(rigs).length && { rigs }, ...isBlockout && { blockout: true } };
 }
 function assembleSheet(r, gap = 0) {
   const [w, h] = r.size, cols = Math.max(...Object.values(r.frames)), rows3 = r.states.length * r.facings.length;
@@ -26377,7 +26405,8 @@ function conformance(input) {
     if (c === outline2 || dir.line.outer === "selout" && darkest.has(c)) inked++;
   }
   const share3 = edge2 ? inked / edge2 : 0, pctS = `${(100 * share3).toFixed(1)}% of ${edge2} edge px`;
-  if (!edge2) add2("line", "skip", wraps ? `${kind}: no silhouette once laid` : "empty frames");
+  if (input.blockout) add2("line", "skip", "blockout: the outline comes with the drawing");
+  else if (!edge2) add2("line", "skip", wraps ? `${kind}: no silhouette once laid` : "empty frames");
   else if (dir.line.outer === "none") add2("line", share3 <= th.lineNoneMax ? "pass" : "fail", `outline-coloured edge ${pctS} (want none)`);
   else add2("line", share3 >= th.lineMin ? "pass" : "fail", `${dir.line.outer} edge ${pctS} (min ${100 * th.lineMin}%)`);
   const lx = Math.sign(dir.camera.light[0]), ly = Math.sign(dir.camera.light[1]);
@@ -26402,7 +26431,8 @@ function conformance(input) {
       shN++;
     }
   }
-  if (kind && EMISSIVE_KINDS.has(kind)) add2("light", "skip", `${kind}: emissive, no light direction`);
+  if (input.blockout) add2("light", "skip", "blockout: flat pieces, no shading");
+  else if (kind && EMISSIVE_KINDS.has(kind)) add2("light", "skip", `${kind}: emissive, no light direction`);
   else if (wraps) add2("light", "skip", `${kind}: ground plane, no silhouette lighting`);
   else if (wrapsX) add2("light", "skip", `${kind}: scenery layer, lit by its own depth`);
   else if (litN < 4 || shN < 4) add2("light", "skip", "too few lit/shaded edge pixels");
@@ -27660,7 +27690,7 @@ function planPasses(input) {
     if (!from && blockout && i === 2) {
       const g = shapeGate("base.v1", "base.v2", "r2");
       if (g) return state(g);
-      return state({ action: "write-base", version: "base.v2", pass: "r2", from: "base.v1", why: "draw the asset on the approved blockout (base.v1): keep its size, proportions and pieces (the size gate allows \xB110 % height, \xB125 % width, 1 px on bones and the ground row); form, materials, gear, then the outline" });
+      return state({ action: "write-base", version: "base.v2", pass: "r2", from: "base.v1", why: "draw the asset on the approved blockout (base.v1): keep its size, proportions and pieces (the size gate allows \xB110 % height, \xB125 % width, 1 px on bones and the ground row); drop `blockout: true` from meta, then form, materials and gear; the outline is drawn last, by the engine and the finish" });
     }
     if (from && sil && i >= 2) {
       const g = shapeGate(from.version, `base.v${i}`, `r${i}`);
@@ -27701,7 +27731,7 @@ function planPasses(input) {
   const mode = !finishPass ? "never" : input.finish ?? "always", bar = input.approveMin ?? input.blind?.minScore ?? 6.5;
   const finishedTarget = finishes.some((f) => (input.finishBase?.[f.name] ?? target.version) === target.version);
   if (!finishedTarget && (mode === "always" || mode === "auto" && wantsFinish(scores.get(target.version).note, target.score, bar))) {
-    if (!lastFinish) return state({ action: "write-finish", version: "finish.v1", pass: "f", base: target.version, why: `one direct-pixel pass on the best base, ${target.version} (${target.score}) \u2014 R2, R12${mode === "auto" ? target.score >= bar ? ": it clears the bar, so only polish is left" : ": its review names a finish-level problem" : ""}` });
+    if (!lastFinish) return state({ action: "write-finish", version: "finish.v1", pass: "f", base: target.version, why: `one direct-pixel pass on the best base, ${target.version} (${target.score}) \u2014 R2, R12${mode === "auto" ? target.score >= bar ? ": it clears the bar, so only polish is left" : ": its review names a finish-level problem" : ""}; the outline is finished here, after colour (px.outline.*, docs/STAGES.md \xA714)` });
     const why = userBases.some((b) => b.name === target.version) ? `a user iteration produced ${target.version}; re-finish it` : `${target.version} (${target.score}) now beats ${bound}, which ${lastFinish.name} finishes; re-finish the best \u2014 R12`;
     return state({ action: "write-finish", version: nextFinish, pass: pid(nextFinish), base: target.version, why });
   }
@@ -27754,7 +27784,7 @@ var init_pipeline = __esm({
     init_ledger2();
     init_stages();
     init_stages2();
-    BLOCKOUT_WHY = "first build, the blockout: flat primitive shapes (boxes, ellipses, capsules) on the rig at the brief's size, one colour per piece, no outline, shading or detail; it goes to the size gate unscored (docs/STAGES.md \xA714)";
+    BLOCKOUT_WHY = "first build, the blockout: primitive shapes (boxes, ellipses, capsules) on the rig at the brief's size; keep `blockout: true` in meta and the engine draws it flat, one colour per piece, with no outline, shading or procedural layers; it goes to the size gate unscored (docs/STAGES.md \xA714)";
     userWords = (f) => {
       if (!f.note) return "";
       const where = f.region ? ` (region x,y,w,h ${f.region.join(",")}${f.cell ? ` of ${f.cell}` : ""})` : f.cell ? ` (${f.cell})` : "";
@@ -38517,8 +38547,8 @@ var VERSION, BUILD_SHA, VERSION_LINE;
 var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
-    VERSION = true ? "0.14.0" : "dev";
-    BUILD_SHA = true ? "9127f42" : void 0;
+    VERSION = true ? "0.15.0" : "dev";
+    BUILD_SHA = true ? "a32fa50" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -38615,12 +38645,12 @@ async function renderVersion(a, version, opts = {}) {
   if (!existsSync9(file)) throw new Error(`${file} does not exist`);
   const source = readFileSync9(file, "utf8");
   let render11, base, patches, stale, src = source;
-  if (v.kind === "base") render11 = renderAsset(await load(file), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene });
+  if (v.kind === "base") render11 = renderAsset(await load(file), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene, ...v.name !== "base.v1" && { blockout: false } });
   else {
     const fin = await load(file);
     base = fin.base;
     if (!parseVersion(base ?? "")) throw new Error(`${file}: export const base = 'base.vN' is required`);
-    const baseRender = renderAsset(await load(join9(a.path, `${base}.js`)), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene });
+    const baseRender = renderAsset(await load(join9(a.path, `${base}.js`)), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene, ...base !== "base.v1" && { blockout: false } });
     const f = applyFinish(baseRender, fin, a.dir);
     render11 = f.render;
     patches = f.patches;
@@ -38638,6 +38668,7 @@ async function renderVersion(a, version, opts = {}) {
     symAxis: a.brief.review?.sym ?? "x",
     lint: render11.lint,
     small: render11.small,
+    blockout: render11.blockout,
     periodic: a.brief.review?.periodic,
     autotile: a.brief.autotile,
     ...a.brief.height && { height: { metres: a.brief.height, pxPerMetre: pxPerMetre(a.dir), frames: standFrames(render11), view: a.brief.view ?? a.dir.camera.view, body: a.brief.body } },
@@ -39058,7 +39089,7 @@ var init_pack2 = __esm({
     init_autotile2();
     init_facing();
     init_stack();
-    RUNTIME_VERSION = "1.5.0";
+    RUNTIME_VERSION = "1.6.0";
   }
 });
 
@@ -40539,18 +40570,182 @@ var init_w1 = __esm({
   }
 });
 
+// ../artgen-cli/src/stages.ts
+import { existsSync as existsSync15, mkdirSync as mkdirSync13, writeFileSync as writeFileSync13 } from "node:fs";
+import { dirname as dirname13, join as join15 } from "node:path";
+function placeholderRun(a, o = {}) {
+  const file = placeholderPath(a);
+  if (existsSync15(file) && !o.force) throw new Error(`${a.brief.id}: ${file} exists \u2014 pass --force to write the defaults over it`);
+  if (a.project) ensureAssetDir(a.project, a.brief, a.dir);
+  else mkdirSync13(a.path, { recursive: true });
+  const ph = { ...defaultPlaceholder(a.brief, a.dir), ...o.size && { size: o.size }, ...o.pivot && { pivot: o.pivot }, ...o.ramp && { ramp: o.ramp } };
+  writeFileSync13(file, JSON.stringify(ph, null, 2) + "\n");
+  const r = renderAsset(placeholderModule(ph), { dir: a.dir, brief: a.brief }), png = join15(outDir(a), "placeholder.png"), sc = a.brief.review?.scale ?? 4;
+  writeGrid(png, strip2(r).scale(sc));
+  const key3 = placeholderKey(ph);
+  appendLedger(a.ledgerPath, { type: "stage", asset: a.brief.id, stage: "placeholder", event: "written", key: key3, by: "agent" });
+  return { file, png, key: key3, placeholder: ph, checks: placeholderChecks(ph, a.brief, a.dir) };
+}
+async function stagesRun(a, version) {
+  const r = await renderVersion(a, version), ledger = ledgerFor(a), keys = r.stages.keys;
+  const approval = [...ledger].reverse().find((e) => e.type === "approve" && e.by === "user" && e.stages && typeof e.stages === "object");
+  const states2 = Object.fromEntries(STAGES.map((s2) => {
+    const key3 = keys[s2];
+    if (key3 === void 0) return [s2, "n/a"];
+    if (s2 === "placeholder" || s2 === "shape" || s2 === "size") {
+      const sv = stageState(ledger, s2), same4 = (k) => k !== void 0 && (s2 === "size" ? sizeMatches(k, key3) : k === key3);
+      if (same4(sv.latest?.key)) return [s2, sv.latest.verdict === "approve" ? "approved" : "rejected"];
+      return [s2, stageVerdicts(ledger, s2).some((v) => v.verdict === "approve") ? "changed" : "new"];
+    }
+    const was = approval?.stages?.[s2];
+    return [s2, was === void 0 ? "new" : was === key3 ? "approved" : "changed"];
+  }));
+  return { id: a.brief.id, version, keys, states: states2, checks: r.stages.checks, gates: gatesOf(a) };
+}
+async function stageVerdict(a, stage, verdict2, o = {}) {
+  let version = o.version, key3, checks;
+  if (stage === "placeholder") {
+    const ph = effectivePlaceholder(a);
+    key3 = placeholderKey(ph);
+    checks = placeholderChecks(ph, a.brief, a.dir);
+    version = void 0;
+  } else {
+    if (!version) {
+      const next4 = (await passState(a)).next;
+      version = next4.action === "stage-gate" && next4.stage === stage ? next4.version : void 0;
+      if (!version && stage === "size" && existsSync15(join15(a.path, "base.v1.js"))) version = "base.v1";
+      if (!version) {
+        const scored = ledgerFor(a).filter((e) => isVersionScore(e) && e.version && parseVersion(e.version)?.kind === "base").map((e) => parseVersion(e.version));
+        version = scored.sort((x, y) => x.n - y.n).pop()?.name;
+      }
+      if (!version) throw new Error(`${a.brief.id}: no scored base to ${verdict2} the ${stage} of \u2014 pass --version`);
+    }
+    const r = await renderVersion(a, version);
+    key3 = r.stages.keys[stage];
+    checks = r.stages.checks.filter((c) => c.stage === "shape");
+  }
+  const failing = checks.filter((c) => c.status === "fail");
+  if (verdict2 === "approve" && failing.length && !o.force) throw new Error(`${a.brief.id}: the ${stage} checks fail (${failing.map((c) => `${c.id}: ${c.detail}`).join("; ")}) \u2014 fix it, or pass --force to approve it as it is`);
+  const entry2 = {
+    type: "stage",
+    asset: a.brief.id,
+    stage,
+    verdict: verdict2,
+    key: key3,
+    ...version && { version },
+    ...o.note && { note: o.note },
+    ...verdict2 === "approve" && failing.length && { forced: true },
+    by: "user",
+    ...o.via && { via: o.via }
+  };
+  appendLedger(a.ledgerPath, entry2);
+  return { entry: entry2, checks };
+}
+async function shapeReview(a, version, stage = "shape") {
+  const cur = await renderVersion(a, version), cfg = a.project ? projectConfig(a.project) : void 0;
+  let placeholder;
+  try {
+    placeholder = readPlaceholder(a);
+  } catch {
+  }
+  const checks = cur.stages.checks.filter((c) => c.stage === "shape"), R3 = a.brief.review ?? {};
+  const title = stage === "size" ? `${R3.label ?? a.brief.id} - ${version} size: ${sizeLine(cur.stages.keys.size)}` : `${R3.label ?? a.brief.id} - ${version} shape`;
+  const sheet = shapeSheet(cur.render, a.dir, { title, placeholder, checks, maxEdge: cfg?.budget?.maxSheetEdge });
+  const path = join15(outDir(a), `${stage}-${version}.png`), tokens = imageTokens(sheet.w, sheet.h);
+  mkdirSync13(dirname13(path), { recursive: true });
+  writeGrid(path, sheet);
+  appendLedger(a.ledgerPath, { type: "review", asset: a.brief.id, version, pass: passOf(a, version), stage, sheet: relPath(a, path), imageTokens: tokens, by: "agent" });
+  return { path, tokens, render: cur, stage, checks };
+}
+function sizeLine(key3) {
+  const m = key3 ? parseSizeKey(key3) : void 0;
+  return m ? Object.entries(m.facings).map(([f, v]) => `${f} ${v.h}x${v.w} px`).join(", ") : "no shape";
+}
+var WHY_NA, whyNotApplicable;
+var init_stages3 = __esm({
+  "../artgen-cli/src/stages.ts"() {
+    "use strict";
+    init_src5();
+    init_src5();
+    init_asset();
+    init_bench2();
+    init_node();
+    init_project();
+    init_w2();
+    WHY_NA = {
+      placeholder: "no placeholder",
+      shape: "no shape",
+      size: "no shape",
+      rig: "not rigged",
+      decorate: "",
+      decal: "no decals",
+      lighting: "no normal maps",
+      rotation: "not rotated",
+      animation: ""
+    };
+    whyNotApplicable = (s2) => WHY_NA[s2];
+  }
+});
+
+// ../artgen-cli/src/refsheet.ts
+import { existsSync as existsSync16, statSync as statSync2 } from "node:fs";
+import { join as join16, relative as relative10 } from "node:path";
+function sheetVersion(vs, given) {
+  if (given) {
+    if (!vs.includes(given)) throw new Error(`refsheet: no ${given} (have ${vs.join(", ") || "no versions"})`);
+    return given;
+  }
+  return vs.includes("base.v1") ? "base.v1" : vs.filter((v) => parseVersion(v)?.kind === "base").pop();
+}
+async function refsheet(p2, id2, o = {}) {
+  const dir = requireLocked(p2), b = readBriefs(p2).find((x) => x.id === id2);
+  if (!b) throw new Error(`no brief ${id2}`);
+  const a = openAsset(assetPathOf(p2, b)), anchors2 = anchorsFor(a), version = sheetVersion(versionsIn(a), o.version);
+  const items = anchors2.map((x) => ({ id: x.label, kind: b.kind, grid: x.grid }));
+  if (version) {
+    const v = await renderVersion(a, version);
+    items.push({ id: `${id2} ${version}`, kind: b.kind, grid: v.render.cells[0].grid, drawn: drawnHeight(standFrames(v.render)), height: b.height });
+  }
+  const rows3 = items.length ? [{ label: `size: ${version ? `${id2} ${version} beside ` : ""}${anchors2.length ? anchors2.map((x) => x.label).join(", ") : "no anchors in the direction"}`, grid: roster(items, { bg: dir.background ?? "#202020", pxPerMetre: pxPerMetre(dir), seed: 1, scale: 3 }).pages[0].lineup, scale: 1 }] : [];
+  const { refs, warnings } = loadRefs(p2, [...b.refs ?? [], ...o.images ?? []]);
+  const reads = b.reads ?? b.notes;
+  const sheet = reviewSheet({ title: `${id2} (${b.kind}) - must read: ${reads ?? "no reads line in the brief"}`, rows: rows3, ...refs.length && { refs } });
+  const path = join16(outDir(a), "refsheet.png");
+  writeGrid(path, sheet);
+  return { path, tokens: imageTokens(sheet.w, sheet.h), ...version && { version }, anchors: anchors2.map((x) => x.label), refs: refs.length, ...reads && { reads }, warnings };
+}
+async function packetRefsheet(p2, id2) {
+  const b = readBriefs(p2).find((x) => x.id === id2);
+  if (!b || !(b.reads || b.refs?.length)) return void 0;
+  const a = openAsset(assetPathOf(p2, b)), path = join16(outDir(a), "refsheet.png"), version = sheetVersion(versionsIn(a));
+  const inputs = [join16(p2.art, "briefs.yaml"), ...version ? [join16(a.path, `${version}.js`)] : [], ...(b.refs ?? []).map((r) => join16(p2.art, r))];
+  const at4 = (f) => existsSync16(f) ? statSync2(f).mtimeMs : 0;
+  if (!existsSync16(path) || inputs.some((f) => at4(f) > at4(path))) await refsheet(p2, id2);
+  return relative10(p2.root, path).split("\\").join("/");
+}
+var init_refsheet = __esm({
+  "../artgen-cli/src/refsheet.ts"() {
+    "use strict";
+    init_src5();
+    init_asset();
+    init_node();
+    init_w2();
+    init_workflow2();
+  }
+});
+
 // ../artgen-cli/src/w2.ts
-import { copyFileSync as copyFileSync3, existsSync as existsSync15, mkdirSync as mkdirSync13, readdirSync as readdirSync9, readFileSync as readFileSync14, writeFileSync as writeFileSync13 } from "node:fs";
-import { dirname as dirname13, join as join15, relative as relative10, resolve as resolve9 } from "node:path";
+import { copyFileSync as copyFileSync3, existsSync as existsSync17, mkdirSync as mkdirSync14, readdirSync as readdirSync9, readFileSync as readFileSync14, writeFileSync as writeFileSync14 } from "node:fs";
+import { dirname as dirname14, join as join17, relative as relative11, resolve as resolve9 } from "node:path";
 function readBriefs(p2) {
-  if (!existsSync15(briefsFile(p2))) return [];
+  if (!existsSync17(briefsFile(p2))) return [];
   const r = parseBriefsText(readFileSync14(briefsFile(p2), "utf8"));
   if (!r.ok) throw new Error(`art/briefs.yaml:
   ${r.errors.join("\n  ")}`);
   return structuredClone(r.briefs);
 }
 function readContract(p2, id2) {
-  return existsSync15(contractFile(p2, id2)) ? readJson(contractFile(p2, id2)) : void 0;
+  return existsSync17(contractFile(p2, id2)) ? readJson(contractFile(p2, id2)) : void 0;
 }
 function addBrief(p2, b, o = {}) {
   const old = readContract(p2, b.id), dir = old && lockedDirection(p2);
@@ -40560,17 +40755,17 @@ function addBrief(p2, b, o = {}) {
   ${d.breaking.join("\n  ")}
 game code may depend on it; re-run with --break-contract if that is intended`);
   }
-  const text2 = existsSync15(briefsFile(p2)) ? readFileSync14(briefsFile(p2), "utf8") : "";
-  writeFileSync13(briefsFile(p2), upsertBrief(text2, b));
+  const text2 = existsSync17(briefsFile(p2)) ? readFileSync14(briefsFile(p2), "utf8") : "";
+  writeFileSync14(briefsFile(p2), upsertBrief(text2, b));
   return readBriefs(p2);
 }
 function removeBriefFile(p2, id2) {
   const text2 = readFileSync14(briefsFile(p2), "utf8"), out = removeBrief(text2, id2);
-  if (out !== text2) writeFileSync13(briefsFile(p2), out);
+  if (out !== text2) writeFileSync14(briefsFile(p2), out);
   return out !== text2;
 }
 function resolveAssetArg(p2, arg) {
-  if (existsSync15(arg)) return arg;
+  if (existsSync17(arg)) return arg;
   if (p2) {
     const b = readBriefs(p2).find((x) => x.id === arg);
     if (b) return assetPathOf(p2, b);
@@ -40601,21 +40796,24 @@ function briefWarnings(b, dir) {
 }
 function ensureAssetDir(p2, b, dir) {
   const path = assetPathOf(p2, b), t = templateFor(b, dir), template = `${t.view}/${t.kind}`;
-  mkdirSync13(path, { recursive: true });
-  if (!existsSync15(join15(path, "brief.json"))) writeJson(join15(path, "brief.json"), { id: b.id, template, review: readJson(join15(t.dir, "brief.json")).review ?? {} });
+  mkdirSync14(path, { recursive: true });
+  if (!existsSync17(join17(path, "brief.json"))) writeJson(join17(path, "brief.json"), { id: b.id, template, review: readJson(join17(t.dir, "brief.json")).review ?? {} });
   return { path, template, t };
 }
 function scaffoldAsset(p2, b, dir) {
   const path = assetPathOf(p2, b), t = templateFor(b, dir), template = `${t.view}/${t.kind}`;
-  if (existsSync15(join15(path, "base.v1.js"))) return { path, created: false, template };
+  if (existsSync17(join17(path, "base.v1.js"))) return { path, created: false, template };
   ensureAssetDir(p2, b, dir);
-  writeFileSync13(join15(path, "base.v1.js"), readFileSync14(join15(t.dir, "base.js"), "utf8").replace(/\{\{ID\}\}/g, b.id));
-  return { path, created: true, template };
+  let src = readFileSync14(join17(t.dir, "base.js"), "utf8").replace(/\{\{ID\}\}/g, b.id);
+  const blockout = gatesFor(projectConfig(p2).review.gates, b).includes("size") && /export const meta = \{/.test(src);
+  if (blockout) src = src.replace(/export const meta = \{/, "export const meta = { blockout: true,");
+  writeFileSync14(join17(path, "base.v1.js"), src);
+  return { path, created: true, template, ...blockout && { blockout } };
 }
 async function assetRow(p2, b) {
   const path = assetPathOf(p2, b);
   const base = { id: b.id, kind: b.kind, path: rel4(p2, path), issues: effectObjectIssues(b).map((x) => `brief: ${x}`), imageTokens: 0 };
-  if (!existsSync15(join15(path, "base.v1.js")) && !versionsInPath(path).length) {
+  if (!existsSync17(join17(path, "base.v1.js")) && !versionsInPath(path).length) {
     if (gatesFor(projectConfig(p2).review.gates, b).includes("placeholder")) {
       const a2 = openAsset(path), st2 = await passState(a2);
       if (st2.next.action === "stage-gate") return { ...base, status: "in-pipeline", next: st2.next, why: st2.next.why, imageTokens: 0 };
@@ -40675,9 +40873,10 @@ async function make(p2, ids, o = {}) {
   }
   const scaffolded = [], finals = [], overBudget = [], rows3 = [], reviewed = /* @__PURE__ */ new Map();
   for (const b of briefs) {
-    const gateOpen = !existsSync15(join15(assetPathOf(p2, b), "base.v1.js")) && (await assetRow(p2, b)).next?.action === "stage-gate";
+    const gateOpen = !existsSync17(join17(assetPathOf(p2, b), "base.v1.js")) && (await assetRow(p2, b)).next?.action === "stage-gate";
     const sc = gateOpen ? { path: assetPathOf(p2, b), created: false, template: "" } : scaffoldAsset(p2, b, dir);
-    if (sc.created) scaffolded.push(rel4(p2, join15(sc.path, "base.v1.js")));
+    if (sc.created) scaffolded.push(rel4(p2, join17(sc.path, "base.v1.js")));
+    if (sc.created && "blockout" in sc && sc.blockout) await shapeReview(openAsset(sc.path), "base.v1", "size");
     let row = await assetRow(p2, b);
     const a = openAsset(sc.path), ledger = ledgerFor(a);
     if (row.next?.action === "review") {
@@ -40704,12 +40903,25 @@ async function make(p2, ids, o = {}) {
   const roster3 = earlyRoster(p2, rows3.filter((r) => active.has(r.id)));
   const held = new Set(roster3?.ids ?? []), pending = rows3.filter((r) => active.has(r.id) && r.next && r.next.action !== "ready" && !held.has(r.id));
   const n0 = pending.find((r) => r.next.action !== "stage-gate") ?? pending[0], next4 = n0 && { id: n0.id, path: n0.path, step: n0.next };
-  const finalRoster = rows3.filter((r) => r.status === "final" && !TILE_KINDS.has(r.kind) && !ledgerFor(openAsset(join15(p2.root, r.path))).some((e) => e.type === "roster" && e.version === r.final && Array.isArray(e.issues))).map((r) => r.id);
+  const finalRoster = rows3.filter((r) => r.status === "final" && !TILE_KINDS.has(r.kind) && !ledgerFor(openAsset(join17(p2.root, r.path))).some((e) => e.type === "roster" && e.version === r.final && Array.isArray(e.issues))).map((r) => r.id);
+  const sheets = /* @__PURE__ */ new Map(), sheetFor2 = async (id2) => {
+    if (!sheets.has(id2)) sheets.set(id2, await packetRefsheet(p2, id2));
+    return sheets.get(id2);
+  };
+  const drawsOrScores = (st) => st.action === "write-base" || st.action === "write-finish" || st.action === "blind-review";
+  if (next4 && drawsOrScores(next4.step)) {
+    const r = await sheetFor2(next4.id);
+    if (r) Object.assign(next4, { refsheet: r });
+  }
   const res = { rows: rows3, ...next4 && { next: next4 }, scaffolded, finals, overBudget, ...roster3 && { roster: roster3 }, ...finalRoster.length >= 2 && { finalRoster } };
   if (!o.parallel) return res;
   const packets = pending.map((r) => workPacket(r, reviewed.get(r.id) ?? true)).filter((x) => !!x), makers = packets.filter((x) => x.role === "maker");
   const waiting = rows3.filter((r) => !active.has(r.id) && !DONE.includes(r.status) && !r.why.startsWith("over budget")).map((r) => workPacket(r, reviewed.get(r.id) ?? true)).filter((x) => !!x && x.role === "maker");
   const k = Math.max(1, Math.floor(o.perAgent ?? 1)), n = o.parallel * k, main3 = packets.filter((x) => x.role === "main"), round6 = makers.slice(0, n);
+  for (const x of [...round6, ...main3]) if (x.role === "maker" || drawsOrScores(x.step)) {
+    const r = await sheetFor2(x.id);
+    if (r) x.refsheet = r;
+  }
   const agents = k > 1 ? [
     ...groups("maker", round6, k),
     ...groups("reviewer", main3.filter((x) => x.step.action === "review"), k),
@@ -40723,7 +40935,7 @@ function earlyRoster(p2, rows3) {
   if (figures.length < 2) return void 0;
   const atV1 = v1Rows(p2, figures), ready2 = new Set(atV1.map((r) => r.id));
   const beforeV1 = figures.filter((r) => !ready2.has(r.id) && r.next?.action !== "ready" && (r.next?.action === "review" || r.next?.action === "write-base") && "version" in r.next && r.next.version === "base.v1");
-  const uncovered2 = atV1.filter((r) => !ledgerFor(openAsset(join15(p2.root, r.path))).some((e) => e.type === "roster" && e.version === "base.v1" && Array.isArray(e.issues)));
+  const uncovered2 = atV1.filter((r) => !ledgerFor(openAsset(join17(p2.root, r.path))).some((e) => e.type === "roster" && e.version === "base.v1" && Array.isArray(e.issues)));
   if (uncovered2.length < 2 && !(uncovered2.length && atV1.length >= 2)) return void 0;
   if (beforeV1.length) return { stage: "v1", ids: uncovered2.map((r) => r.id), why: `holding v2 for the v1 roster until ${beforeV1.map((r) => r.id).join(", ")} ${beforeV1.length > 1 ? "have" : "has"} a scored v1` };
   return { stage: "v1", ids: uncovered2.map((r) => r.id), why: "every v1 is scored: run the v1 roster (`roster --stage v1`, a fresh art-reviewer, `roster record`) before any v2 \u2014 its notes go into each v2 brief" };
@@ -40733,7 +40945,7 @@ function thumb(r) {
   return cells.length > 1 ? strip2({ ...r, cells }) : cells[0].grid;
 }
 function atTheBar(p2, approveMin, also) {
-  const ledger = parseLedger(existsSync15(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : ""), approved = /* @__PURE__ */ new Map();
+  const ledger = parseLedger(existsSync17(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : ""), approved = /* @__PURE__ */ new Map();
   for (const e of ledger) if (e.type === "approve" && e.by === "user" && typeof e.version === "string" && e.asset !== "direction" && !isSubjectKey(e.asset)) approved.set(e.asset, e.version);
   if (also) approved.set(also[0], also[1]);
   if (approved.size < 4) return void 0;
@@ -40750,7 +40962,7 @@ async function gallery(p2, opts = {}) {
   const dir = requireLocked(p2), want2 = opts.statuses ?? ["final"], rows3 = (await projectStatus(p2, opts.ids)).filter((r) => r.final && (opts.ids?.length || want2.includes(r.status)));
   const items = [], assets = [];
   for (const r of rows3) {
-    const a = openAsset(join15(p2.root, r.path)), v = await renderVersion(a, r.final);
+    const a = openAsset(join17(p2.root, r.path)), v = await renderVersion(a, r.final);
     const rv = reviewOf(a, r.final);
     const tag = `${r.id} ${r.final} ${r.score ?? "-"}${rv.blind !== void 0 ? ` b${rv.blind}` : rv.reviewer === "self" ? " SELF" : ""}${r.gate === false ? " GATE" : ""}${r.belowBar ? " BELOW BAR" : ""}${r.top ? ` final\u2260best ${r.top.version} ${r.top.score}` : ""}${r.issues.length ? ` !${r.issues.length}` : ""}`;
     items.push({ label: tag, grid: thumb(v.render), bg: a.brief.review?.bg ?? dir.background });
@@ -40759,10 +40971,10 @@ async function gallery(p2, opts = {}) {
   if (!items.length) return { sheets: [], tokens: 0, assets };
   const sheets = [];
   let tokens = 0;
-  const n0 = (existsSync15(join15(p2.art, "sheets")) ? readdirCount(join15(p2.art, "sheets"), /^gallery-\d+\.png$/) : 0) + 1;
+  const n0 = (existsSync17(join17(p2.art, "sheets")) ? readdirCount(join17(p2.art, "sheets"), /^gallery-\d+\.png$/) : 0) + 1;
   for (let i = 0; i < items.length; i += 12) {
     const page2 = items.slice(i, i + 12), sheet = contactSheet(`${dir.id} v${dir.version}: finished assets ${i + 1}-${i + page2.length} of ${items.length} (score, b blind score, !issues; BELOW BAR under ${projectConfig(p2).review.approveMin})`, page2, 4, Math.min(4, page2.length));
-    const f = join15(p2.art, "sheets", `gallery-${n0 + i / 12}.png`);
+    const f = join17(p2.art, "sheets", `gallery-${n0 + i / 12}.png`);
     writeGrid(f, sheet);
     sheets.push(rel4(p2, f));
     tokens += imageTokens(sheet.w, sheet.h);
@@ -40774,14 +40986,14 @@ function v1Rows(p2, rows3) {
   const out = [];
   for (const r of rows3) {
     if (TILE_KINDS.has(r.kind) || r.status === "brief") continue;
-    const a = openAsset(join15(p2.root, r.path)), vs = versionsIn(a);
+    const a = openAsset(join17(p2.root, r.path)), vs = versionsIn(a);
     if (!vs.includes("base.v1") || vs.includes("base.v2") || (a.budget?.revisionPasses ?? 3) < 2) continue;
     if (ledgerFor(a).some((e) => isVersionScore(e) && e.version === "base.v1")) out.push(r);
   }
   return out;
 }
 async function rosterRun(p2, o = {}) {
-  const dir = requireLocked(p2), briefs = readBriefs(p2), ledgerAll = parseLedger(existsSync15(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : ""), stage = o.stage ?? "final";
+  const dir = requireLocked(p2), briefs = readBriefs(p2), ledgerAll = parseLedger(existsSync17(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : ""), stage = o.stage ?? "final";
   const ids = o.ids?.length ? o.ids : void 0;
   const all = await projectStatus(p2, ids), rows3 = stage === "v1" ? v1Rows(p2, all) : all.filter((r) => r.final);
   const items = [], versions = {}, skipped = [];
@@ -40791,14 +41003,14 @@ async function rosterRun(p2, o = {}) {
       skipped.push(`${r.id} (${b.kind})`);
       continue;
     }
-    const v = await renderVersion(openAsset(join15(p2.root, r.path)), version);
+    const v = await renderVersion(openAsset(join17(p2.root, r.path)), version);
     items.push({ id: r.id, kind: b.kind, grid: v.render.cells[0].grid, drawn: drawnHeight(standFrames(v.render)), notes: b.notes, height: b.height });
     versions[r.id] = version;
   }
   if (items.length < 2) throw new Error(`roster: needs at least two ${stage === "v1" ? "non-tile assets with a scored base.v1 and no v2" : "finished non-tile assets"} (have ${items.length})`);
   const seed = o.seed ?? ledgerAll.filter((e) => e.type === "roster" && e.asset === "roster" && e.key).length + 1;
   const res = roster(items, { bg: dir.background ?? "#202020", pxPerMetre: pxPerMetre(dir), heightFail: projectConfig(p2).review.heightFail, seed });
-  const f = (n) => join15(p2.art, "sheets", n), many = res.pages.length > 1, sheets = [];
+  const f = (n) => join17(p2.art, "sheets", n), many = res.pages.length > 1, sheets = [];
   let tokens = 0;
   res.pages.forEach((pg, i) => {
     const sfx = many ? `-${i + 1}` : "";
@@ -40813,7 +41025,7 @@ async function rosterRun(p2, o = {}) {
     ...many && { pages: res.pages.map((pg, i) => ({ lineup: `roster-lineup-${i + 1}.png`, silhouettes: `roster-silhouettes-${i + 1}.png`, ids: pg.ids })) },
     assets: [...items].sort((a, b) => a.id.localeCompare(b.id)).map((it) => ({ id: it.id, kind: it.kind, notes: it.notes ?? "", ...it.height && { height: it.height } }))
   });
-  appendLedger(ledgerFile(p2), { type: "roster", asset: "roster", stage, key: res.key, versions, seed, sizes: res.sizes, pairs: res.pairs, sheet: sheets.map((x) => relative10(p2.art, join15(p2.root, x)).split("\\").join("/")).join(","), imageTokens: tokens, by: "agent" });
+  appendLedger(ledgerFile(p2), { type: "roster", asset: "roster", stage, key: res.key, versions, seed, sizes: res.sizes, pairs: res.pairs, sheet: sheets.map((x) => relative11(p2.art, join17(p2.root, x)).split("\\").join("/")).join(","), imageTokens: tokens, by: "agent" });
   return { lineup: sheets[0], silhouettes: sheets[1], sheets, assets: rel4(p2, f("roster-assets.json")), tokens, seed, stage, sizes: res.sizes, pairs: res.pairs, skipped };
 }
 async function lineupRun(p2, o = {}) {
@@ -40823,14 +41035,14 @@ async function lineupRun(p2, o = {}) {
   const anchorRows = (o.ids?.length ? await projectStatus(p2) : all).filter((r) => r.final && !TILE_KINDS.has(r.kind) && !waiting.includes(r)).slice(0, o.anchors ?? 4);
   const items = [];
   for (const [r, version] of [...waiting.map((r5) => [r5, r5.next.version]), ...anchorRows.map((r5) => [r5, r5.final])]) {
-    const b = briefs.find((x) => x.id === r.id), v = await renderVersion(openAsset(join15(p2.root, r.path)), version);
+    const b = briefs.find((x) => x.id === r.id), v = await renderVersion(openAsset(join17(p2.root, r.path)), version);
     items.push({ id: r.id, kind: b.kind, grid: v.render.cells[0].grid, drawn: drawnHeight(standFrames(v.render)), notes: b.notes, height: b.height });
   }
   const res = roster(items, { bg: dir.background ?? "#202020", pxPerMetre: pxPerMetre(dir), heightFail: projectConfig(p2).review.heightFail });
   const many = res.pages.length > 1, sheets = [];
   let tokens = 0;
   res.pages.forEach((pg, i) => {
-    const f = join15(p2.art, "sheets", `lineup${many ? `-${i + 1}` : ""}.png`);
+    const f = join17(p2.art, "sheets", `lineup${many ? `-${i + 1}` : ""}.png`);
     writeGrid(f, pg.lineup);
     sheets.push(rel4(p2, f));
     tokens += imageTokens(pg.lineup.w, pg.lineup.h);
@@ -40838,7 +41050,7 @@ async function lineupRun(p2, o = {}) {
   return { sheets, tokens, waiting: waiting.map((r) => r.id), anchors: anchorRows.map((r) => r.id), sizes: res.sizes };
 }
 function rosterRecord(p2, file, reviewer = "self") {
-  const ledgerAll = parseLedger(existsSync15(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : "");
+  const ledgerAll = parseLedger(existsSync17(ledgerFile(p2)) ? readFileSync14(ledgerFile(p2), "utf8") : "");
   const run3 = [...ledgerAll].reverse().find((e) => e.type === "roster" && e.asset === "roster" && e.key);
   if (!run3) throw new Error("roster record: run `artgen roster` first");
   const review2 = readJson(resolve9(file)), key3 = run3.key, versions = run3.versions;
@@ -40881,9 +41093,9 @@ async function approve(p2, id2, note = "", via) {
   if (!r.report.pass) throw new Error(`${id2} ${row.final}: the gate fails (${r.report.checks.filter((c) => c.status === "fail").map((c) => c.id).join(", ")}) \u2014 give feedback instead (R6)`);
   const sheet = [...ledgerFor(a)].reverse().find((e2) => e2.type === "review" && e2.version === row.final && !e2.stage)?.sheet;
   if (!sheet) throw new Error(`${id2} ${row.final}: no review sheet yet \u2014 artgen review first (R6)`);
-  const kept = join15(p2.art, "sheets", "approved", `${id2}-${row.final}.png`), src = resolve9(dirname13(ledgerFile(p2)), String(sheet));
-  if (existsSync15(src)) {
-    mkdirSync13(dirname13(kept), { recursive: true });
+  const kept = join17(p2.art, "sheets", "approved", `${id2}-${row.final}.png`), src = resolve9(dirname14(ledgerFile(p2)), String(sheet));
+  if (existsSync17(src)) {
+    mkdirSync14(dirname14(kept), { recursive: true });
     copyFileSync3(src, kept);
   }
   const rv = reviewOf(a, row.final), cfg = projectConfig(p2).review, warnings = [];
@@ -40893,7 +41105,7 @@ async function approve(p2, id2, note = "", via) {
   const bar = atTheBar(p2, cfg.approveMin, [id2, row.final]);
   if (bar) warnings.push(bar);
   const stages = [...ledgerFor(a)].reverse().find((x) => isVersionScore(x) && x.version === row.final)?.stages;
-  const e = { type: "approve", asset: id2, version: row.final, sourceHash: finalHash(a, row.final), outputHash: r.strip.hash(), ...stages && typeof stages === "object" ? { stages } : {}, sheet: existsSync15(kept) ? relative10(p2.art, kept).split("\\").join("/") : sheet, direction: { id: dir.id, version: dir.version }, note, ...warnings.length && { warnings }, by: "user", ...via && { via } };
+  const e = { type: "approve", asset: id2, version: row.final, sourceHash: finalHash(a, row.final), outputHash: r.strip.hash(), ...stages && typeof stages === "object" ? { stages } : {}, sheet: existsSync17(kept) ? relative11(p2.art, kept).split("\\").join("/") : sheet, direction: { id: dir.id, version: dir.version }, note, ...warnings.length && { warnings }, by: "user", ...via && { via } };
   appendLedger(ledgerFile(p2), e);
   const vary = b.vary ? await approveVary(openAsset(assetPathOf(p2, b)), { note, via }) : void 0;
   return { ts: (/* @__PURE__ */ new Date()).toISOString(), ...e, ...vary && { vary } };
@@ -40941,11 +41153,11 @@ async function exportPacks(p2, o = {}) {
       const b = briefs.find((x) => x.id === r.id);
       if (!(ok(r.status) || standIn(r)) || !inPack(b, pack, def.include)) continue;
       if (!ok(r.status)) {
-        const a2 = openAsset(join15(p2.root, r.path)), ph = effectivePlaceholder(a2), key3 = placeholderKey(ph);
+        const a2 = openAsset(join17(p2.root, r.path)), ph = effectivePlaceholder(a2), key3 = placeholderKey(ph);
         inputs.push({ brief: a2.brief, view: a2.brief.view ?? dir.camera.view, renders: [renderAsset(placeholderModule(ph), { dir: a2.dir, brief: a2.brief })], version: "placeholder", sourceHash: key3, placeholder: true });
         continue;
       }
-      const a = openAsset(join15(p2.root, r.path)), n = Math.max(1, b.variants ?? 1), renders = [];
+      const a = openAsset(join17(p2.root, r.path)), n = Math.max(1, b.variants ?? 1), renders = [];
       for (let k = 0; k < n; k++) renders.push((await renderVersion(a, r.final, { variant: k })).render);
       inputs.push({ brief: a.brief, view: a.brief.view ?? dir.camera.view, renders, version: r.final, sourceHash: finalHash(a, r.final), draft: r.status === "final" });
     }
@@ -40969,15 +41181,15 @@ async function exportPacks(p2, o = {}) {
   ${refused.join("\n  ")}
 game code indexes these states and frames (art/contracts/<id>.json). Restore the brief's anims/states/directions and the base's anchors, or re-run with --break-contract <id> once the game code is updated`);
   for (const { pack, built, inputs } of builds) {
-    const pdir = join15(p2.root, cfg.export.packDir, pack);
+    const pdir = join17(p2.root, cfg.export.packDir, pack);
     built.atlases.forEach((g, i) => {
-      writeGrid(join15(pdir, built.manifest.atlases[i]), g);
-      writeJson(join15(pdir, built.manifest.atlases[i].replace(/\.png$/, ".aseprite.json")), built.aseprite[i]);
+      writeGrid(join17(pdir, built.manifest.atlases[i]), g);
+      writeJson(join17(pdir, built.manifest.atlases[i].replace(/\.png$/, ".aseprite.json")), built.aseprite[i]);
     });
-    built.normals?.forEach((g, i) => writeGrid(join15(pdir, built.manifest.normals[i]), g));
-    writeJson(join15(pdir, "pack.json"), built.manifest);
+    built.normals?.forEach((g, i) => writeGrid(join17(pdir, built.manifest.normals[i]), g));
+    writeJson(join17(pdir, "pack.json"), built.manifest);
     for (const inp of inputs) appendLedger(ledgerFile(p2), { type: "export", asset: inp.brief.id, version: inp.version, sourceHash: inp.sourceHash, pack, direction: { id: dir.id, version: dir.version }, ...inp.draft && { draft: true }, ...inp.placeholder && { placeholder: true }, by: "agent" });
-    out.push({ pack, dir: rel4(p2, pdir), atlases: built.manifest.atlases.map((f) => rel4(p2, join15(pdir, f))), assets: inputs.map((i) => i.brief.id), drafts: built.manifest.drafts ?? [], ...built.manifest.placeholders && { placeholders: built.manifest.placeholders } });
+    out.push({ pack, dir: rel4(p2, pdir), atlases: built.manifest.atlases.map((f) => rel4(p2, join17(pdir, f))), assets: inputs.map((i) => i.brief.id), drafts: built.manifest.drafts ?? [], ...built.manifest.placeholders && { placeholders: built.manifest.placeholders } });
     const pub = cfg.export.packDir.replace(/\\/g, "/").replace(/^\.?\/?/, "");
     forTs.push({ manifest: built.manifest, url: pub.startsWith("public/") || pub === "public" ? `/${pub.slice(7)}${pub.length > 7 ? "/" : ""}${pack}/pack.json`.replace(/\/+/g, "/") : `${pub}/${pack}/pack.json` });
   }
@@ -40987,11 +41199,11 @@ game code indexes these states and frames (art/contracts/<id>.json). Restore the
   }
   const recipes = o.recipes ? await exportRecipes(p2, dir, rows3, { includeDrafts: o.includeDrafts, generator: o.generator }) : void 0;
   const models = o.models ? await exportModels(p2, rows3, { generator: o.generator }) : void 0;
-  const tsFile = join15(p2.root, cfg.export.assetsTs), listed2 = modelsTs(p2), tsPacks = extrasOnly ? packsOnDisk(p2) : forTs;
+  const tsFile = join17(p2.root, cfg.export.assetsTs), listed2 = modelsTs(p2), tsPacks = extrasOnly ? packsOnDisk(p2) : forTs;
   const writeTs = forTs.length > 0 || !!models;
   if (writeTs) {
-    mkdirSync13(dirname13(tsFile), { recursive: true });
-    writeFileSync13(tsFile, assetsTs(tsPacks, listed2));
+    mkdirSync14(dirname14(tsFile), { recursive: true });
+    writeFileSync14(tsFile, assetsTs(tsPacks, listed2));
   }
   const runtime = o.runtime ? vendorRuntime(p2, { force: o.force, generator: o.generator }) : void 0;
   return { packs: out, assetsTs: writeTs ? rel4(p2, tsFile) : "", skipped: extrasOnly ? [] : skipped, contracts: contracts.map((c) => c.change), ...runtime && { runtime }, ...recipes && { recipes }, ...models && { models } };
@@ -41000,10 +41212,10 @@ async function restyle(p2, o = {}) {
   const to = requireLocked(p2), from = directionVersion(p2, o.from ?? to.version - 1);
   if (from.version === to.version) throw new Error(`nothing to restyle: direction is v${to.version}`);
   const rows3 = (await projectStatus(p2)).filter((r) => r.final), sheetRows = [], assets = [];
-  const fromFile = join15(p2.art, "directions", `v${from.version}.json`);
+  const fromFile = join17(p2.art, "directions", `v${from.version}.json`);
   for (const r of rows3) {
-    const path = join15(p2.root, r.path), a = openAsset(path), old = openAsset(path, { direction: existsSync15(fromFile) ? fromFile : void 0 });
-    if (!existsSync15(fromFile)) old.dir = from;
+    const path = join17(p2.root, r.path), a = openAsset(path), old = openAsset(path, { direction: existsSync17(fromFile) ? fromFile : void 0 });
+    if (!existsSync17(fromFile)) old.dir = from;
     const [before, after] = [await renderVersion(old, r.final), await renderVersion(a, r.final)];
     const d = restyleDiff(before.strip, after.strip, from, to);
     const diff2 = diffStageKeys(before.stages.keys, after.stages.keys), stages = { same: STAGES.filter((k) => diff2[k] === "same"), changed: STAGES.filter((k) => diff2[k] !== "same" && diff2[k] !== "n/a") };
@@ -41013,7 +41225,7 @@ async function restyle(p2, o = {}) {
     appendLedger(ledgerFile(p2), { type: "restyle", asset: r.id, version: r.final, from: { id: from.id, version: from.version }, direction: { id: to.id, version: to.version }, changedPct: d.changedPct, tokenSame: d.tokenSame, consistent: d.consistent, gate: after.report.pass, outputHash: after.strip.hash(), stages, ...after.stale?.length && { stale: after.stale }, by: "agent" });
   }
   const sheet = restyleSheet(`restyle ${from.id} v${from.version} -> ${to.id} v${to.version}`, sheetRows);
-  const f = join15(p2.art, "sheets", `restyle-v${from.version}-v${to.version}.png`);
+  const f = join17(p2.art, "sheets", `restyle-v${from.version}-v${to.version}.png`);
   writeGrid(f, sheet);
   return { from: from.version, to: to.version, sheet: rel4(p2, f), tokens: imageTokens(sheet.w, sheet.h), assets };
 }
@@ -41055,9 +41267,9 @@ async function importEdit(p2, id2, png, o = {}) {
   if (!pixels) throw new Error(`${png}: no pixel differs from ${row.final}`);
   const vs = versionsIn(a), n = Math.max(0, ...vs.map(parseVersion).filter((v) => v.kind === "finish").map((v) => v.n)) + 1;
   const fin = parseVersion(row.final), base = fin.kind === "finish" ? r.base : row.final, prev = fin.kind === "finish" ? row.final : void 0;
-  const file = join15(a.path, `finish.v${n}.js`);
+  const file = join17(a.path, `finish.v${n}.js`);
   const body3 = Object.entries(edits).map(([k, ops]) => `  '${k}': ${JSON.stringify(ops)},`).join("\n");
-  writeFileSync13(file, `// finish.v${n} \u2014 hand edit imported from ${relative10(a.path, resolve9(png)).split("\\").join("/")} (artgen import-edit):
+  writeFileSync14(file, `// finish.v${n} \u2014 hand edit imported from ${relative11(a.path, resolve9(png)).split("\\").join("/")} (artgen import-edit):
 // ${pixels} pixels in ${Object.keys(edits).length} cells, as colour tokens so the edit survives a restyle.${prev ? ` Replays ${prev} first.` : ""}
 ${prev ? `import * as prev from './${prev}.js';
 ` : ""}export const base = '${base}';
@@ -41115,32 +41327,32 @@ function projectAnalytics(p2, title) {
 }
 function projectMetas(p2, dir) {
   return readBriefs(p2).map((b) => {
-    const bj = join15(assetPathOf(p2, b), "brief.json"), local2 = existsSync15(bj) ? readJson(bj) : {};
+    const bj = join17(assetPathOf(p2, b), "brief.json"), local2 = existsSync17(bj) ? readJson(bj) : {};
     const size2 = Array.isArray(b.size) ? b.size.join("x") : b.size ?? b.kind;
     return { id: b.id, kind: b.kind, view: b.view ?? dir?.camera.view, size: size2, template: local2.template, importance: b.importance ?? "standard" };
   });
 }
 function ledgerSet(dir) {
-  const root = resolve9(dir), name = relative10(process.cwd(), root).split("\\").join("/") || ".";
-  if (existsSync15(join15(root, "art", "artgen.config.json"))) {
-    const p2 = { root, art: join15(root, "art") };
+  const root = resolve9(dir), name = relative11(process.cwd(), root).split("\\").join("/") || ".";
+  if (existsSync17(join17(root, "art", "artgen.config.json"))) {
+    const p2 = { root, art: join17(root, "art") };
     return { project: name, ledger: parseAll(ledgerFile(p2)), metas: projectMetas(p2, lockedDirection(p2)), config: projectConfig(p2) };
   }
-  if (!existsSync15(join15(root, "ledger.jsonl"))) throw new Error(`${dir}: neither a project (art/artgen.config.json) nor a folder with ledger.jsonl`);
+  if (!existsSync17(join17(root, "ledger.jsonl"))) throw new Error(`${dir}: neither a project (art/artgen.config.json) nor a folder with ledger.jsonl`);
   const metas = [];
   for (const d of readdirSync9(root, { withFileTypes: true })) {
-    const bj = join15(root, d.name, "brief.json");
-    if (!d.isDirectory() || !existsSync15(bj)) continue;
+    const bj = join17(root, d.name, "brief.json");
+    if (!d.isDirectory() || !existsSync17(bj)) continue;
     const b = readJson(bj);
     metas.push({ id: b.id ?? d.name, kind: b.kind, view: b.view, size: Array.isArray(b.size) ? b.size.join("x") : b.size, template: b.template, importance: b.importance ?? "standard" });
   }
-  return { project: name, ledger: parseAll(join15(root, "ledger.jsonl")), metas };
+  return { project: name, ledger: parseAll(join17(root, "ledger.jsonl")), metas };
 }
 function pooledAnalytics(dirs, o = {}) {
   const r = recommend(dirs.map(ledgerSet), { minAssets: o.minAssets });
   let applied;
   if (o.apply) {
-    const f = join15(o.apply.art, "artgen.config.json"), raw = readJson(f), next4 = applyRecommendations(mergeConfig(raw), r.patch);
+    const f = join17(o.apply.art, "artgen.config.json"), raw = readJson(f), next4 = applyRecommendations(mergeConfig(raw), r.patch);
     writeJson(f, { ...raw, budget: { ...raw.budget, ...next4.budget.perKind && { perKind: next4.budget.perKind } }, models: next4.models });
     applied = rel4(o.apply, f);
   }
@@ -41149,12 +41361,12 @@ function pooledAnalytics(dirs, o = {}) {
 function writeAssetSheet(p2, id2) {
   const b = readBriefs(p2).find((x) => x.id === id2);
   if (!b) throw new Error(`no brief ${id2}`);
-  const dir = requireLocked(p2), folder = assetPathOf(p2, b), bj = join15(folder, "brief.json"), local2 = existsSync15(bj) ? readJson(bj) : {};
+  const dir = requireLocked(p2), folder = assetPathOf(p2, b), bj = join17(folder, "brief.json"), local2 = existsSync17(bj) ? readJson(bj) : {};
   const brief = { ...local2, ...b }, sheet = assetDataSheet(brief, dir, budgetFor(projectConfig(p2), brief, dir), readContract(p2, id2)), { refs, warnings } = loadRefs(p2, brief.refs ?? []);
-  const png = join15(folder, "out", "sheet.png"), json2 = join15(folder, "out", "sheet.json");
-  mkdirSync13(dirname13(png), { recursive: true });
-  writeFileSync13(png, encodePNG(renderDataSheet(sheet, { refs })));
-  writeFileSync13(json2, JSON.stringify(sheet, null, 2) + "\n");
+  const png = join17(folder, "out", "sheet.png"), json2 = join17(folder, "out", "sheet.json");
+  mkdirSync14(dirname14(png), { recursive: true });
+  writeFileSync14(png, encodePNG(renderDataSheet(sheet, { refs })));
+  writeFileSync14(json2, JSON.stringify(sheet, null, 2) + "\n");
   return { png: rel4(p2, png), pngFile: png, json: rel4(p2, json2), sheet, markdown: dataSheetMarkdown(sheet), warnings };
 }
 var briefsFile, ledgerFile, rel4, contractFile, allowed, assetPathOf, versionsInPath, chunk3, groups, DONE, readdirCount, TOKEN_PHASES, parseAll;
@@ -41172,20 +41384,22 @@ var init_w2 = __esm({
     init_project();
     init_templates();
     init_w1();
+    init_stages3();
+    init_refsheet();
     init_workflow2();
-    briefsFile = (p2) => join15(p2.art, "briefs.yaml");
-    ledgerFile = (p2) => join15(p2.art, "ledger.jsonl");
-    rel4 = (p2, f) => relative10(p2.root, f).split("\\").join("/");
-    contractFile = (p2, id2) => join15(p2.art, "contracts", `${id2}.json`);
+    briefsFile = (p2) => join17(p2.art, "briefs.yaml");
+    ledgerFile = (p2) => join17(p2.art, "ledger.jsonl");
+    rel4 = (p2, f) => relative11(p2.root, f).split("\\").join("/");
+    contractFile = (p2, id2) => join17(p2.art, "contracts", `${id2}.json`);
     allowed = (list6, id2) => !!list6 && (list6.includes("*") || list6.includes(id2));
-    assetPathOf = (p2, b) => join15(p2.art, briefDir(b));
-    versionsInPath = (path) => existsSync15(path) ? versionsIn({ path }) : [];
+    assetPathOf = (p2, b) => join17(p2.art, briefDir(b));
+    versionsInPath = (path) => existsSync17(path) ? versionsIn({ path }) : [];
     chunk3 = (xs, k) => Array.from({ length: Math.ceil(xs.length / k) }, (_, i) => xs.slice(i * k, i * k + k));
     groups = (role, xs, k) => chunk3(xs, k).map((packets) => ({ role, ids: packets.map((x) => x.id), packets }));
     DONE = ["final", "approved", "exported"];
     readdirCount = (d, re) => readdirSync9(d).filter((f) => re.test(f)).length;
     TOKEN_PHASES = ["make", "review", "blind", "roster", "other"];
-    parseAll = (f) => existsSync15(f) ? parseLedger(readFileSync14(f, "utf8")) : [];
+    parseAll = (f) => existsSync17(f) ? parseLedger(readFileSync14(f, "utf8")) : [];
   }
 });
 
@@ -41411,8 +41625,8 @@ var init_cli = __esm({
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
 import { execFileSync } from "node:child_process";
-import { copyFileSync as copyFileSync4, cpSync, existsSync as existsSync16, mkdirSync as mkdirSync14, readdirSync as readdirSync10, readFileSync as readFileSync15, statSync as statSync2, writeFileSync as writeFileSync14 } from "node:fs";
-import { basename as basename4, dirname as dirname14, join as join16, relative as relative11, resolve as resolve10, sep } from "node:path";
+import { copyFileSync as copyFileSync4, cpSync, existsSync as existsSync18, mkdirSync as mkdirSync15, readdirSync as readdirSync10, readFileSync as readFileSync15, statSync as statSync3, writeFileSync as writeFileSync15 } from "node:fs";
+import { basename as basename4, dirname as dirname15, join as join18, relative as relative12, resolve as resolve10, sep } from "node:path";
 function consumerOf(root) {
   const url = run2(root, "config", "--get", "remote.origin.url"), name = url?.replace(/\.git$/, "").split(/[/:]/).slice(-2).join("/") ?? basename4(root);
   return { name, commit: run2(root, "rev-parse", "HEAD") ?? "unknown", branch: run2(root, "rev-parse", "--abbrev-ref", "HEAD") ?? "unknown" };
@@ -41426,18 +41640,18 @@ function kindOfFile(raw) {
   return void 0;
 }
 function assetDirOf(p2, id2) {
-  const base = join16(p2.art, "assets");
-  if (!existsSync16(base)) return void 0;
+  const base = join18(p2.art, "assets");
+  if (!existsSync18(base)) return void 0;
   for (const k of readdirSync10(base, { withFileTypes: true })) {
-    const d = join16(base, k.name, id2);
-    if (k.isDirectory() && existsSync16(d) && statSync2(d).isDirectory()) return d;
+    const d = join18(base, k.name, id2);
+    if (k.isDirectory() && existsSync18(d) && statSync3(d).isDirectory()) return d;
   }
   return void 0;
 }
 function candidates(p2, id2) {
   const out = [];
   if (/^[\w-]+$/.test(id2)) {
-    for (const [kind, file] of [["map", mapFile(p2, id2)], ["dungeon", dungeonFile(p2, id2)], ["settlement", settlementFile(p2, id2)]]) if (existsSync16(file)) out.push({ kind, file });
+    for (const [kind, file] of [["map", mapFile(p2, id2)], ["dungeon", dungeonFile(p2, id2)], ["settlement", settlementFile(p2, id2)]]) if (existsSync18(file)) out.push({ kind, file });
     const a = assetDirOf(p2, id2);
     if (a) out.push({ kind: "asset", file: a });
   }
@@ -41455,8 +41669,8 @@ function briefOf(yaml, id2) {
 }
 function freshDir(parent, name) {
   for (let n = 1; ; n++) {
-    const d = join16(parent, n === 1 ? name : `${name}-${n}`);
-    if (!existsSync16(d)) return d;
+    const d = join18(parent, n === 1 ? name : `${name}-${n}`);
+    if (!existsSync18(d)) return d;
   }
 }
 function caseMd(o) {
@@ -41495,7 +41709,7 @@ async function writeBundle(p2, target, o = {}) {
   let kind, input, id2;
   if (o.file) {
     input = resolve10(o.file);
-    if (!existsSync16(input)) throw new Error(`report: no such file ${o.file}`);
+    if (!existsSync18(input)) throw new Error(`report: no such file ${o.file}`);
     let raw;
     try {
       raw = JSON.parse(readFileSync15(input, "utf8"));
@@ -41505,10 +41719,10 @@ async function writeBundle(p2, target, o = {}) {
     const k = o.kind ?? kindOfFile(raw);
     if (!k || k === "asset") throw new Error(`report --file ${o.file}: is it a map, a dungeon or a settlement? say so with --kind`);
     kind = k;
-    id2 = safeId(target ?? (raw?.id ?? basename4(dirname14(input))));
+    id2 = safeId(target ?? (raw?.id ?? basename4(dirname15(input))));
   } else {
     if (!target) throw new Error("report: name an asset, map, dungeon or settlement id (or --file <path>)");
-    if (existsSync16(target) && statSync2(target).isDirectory() && !candidates(p2 ?? { root: ".", art: "." }, target).length) throw new Error(`report: ${target} is a folder: a benchmark report on a folder of asset directories is now \`artgen bench-report ${target}\`; \`report\` sends feedback about one asset or map`);
+    if (existsSync18(target) && statSync3(target).isDirectory() && !candidates(p2 ?? { root: ".", art: "." }, target).length) throw new Error(`report: ${target} is a folder: a benchmark report on a folder of asset directories is now \`artgen bench-report ${target}\`; \`report\` sends feedback about one asset or map`);
     if (!p2) throw new Error("report: no artgen project here \u2014 name a file with --file <path>");
     const found = candidates(p2, target).filter((c) => !o.kind || c.kind === o.kind);
     if (!found.length) throw new Error(`report: ${target} is not an asset, a map, a dungeon or a settlement in this project`);
@@ -41516,18 +41730,18 @@ async function writeBundle(p2, target, o = {}) {
     ({ kind, file: input } = { kind: found[0].kind, file: found[0].file });
     id2 = target;
   }
-  const root = p2?.root ?? run2(dirname14(input), "rev-parse", "--show-toplevel") ?? dirname14(input), consumer = consumerOf(root);
-  const dir = resolve10(o.out ?? (p2 ? freshDir(join16(p2.art, "feedback"), `${dateOf(now2)}-${id2}`) : freshDir(join16(root, "artgen-feedback"), `${dateOf(now2)}-${id2}`)));
-  mkdirSync14(dir, { recursive: true });
-  if (!p2 && !o.out && !existsSync16(join16(root, "artgen-feedback", ".gitignore"))) writeFileSync14(join16(root, "artgen-feedback", ".gitignore"), "*\n");
+  const root = p2?.root ?? run2(dirname15(input), "rev-parse", "--show-toplevel") ?? dirname15(input), consumer = consumerOf(root);
+  const dir = resolve10(o.out ?? (p2 ? freshDir(join18(p2.art, "feedback"), `${dateOf(now2)}-${id2}`) : freshDir(join18(root, "artgen-feedback"), `${dateOf(now2)}-${id2}`)));
+  mkdirSync15(dir, { recursive: true });
+  if (!p2 && !o.out && !existsSync18(join18(root, "artgen-feedback", ".gitignore"))) writeFileSync15(join18(root, "artgen-feedback", ".gitignore"), "*\n");
   const files = [], put = (rel5, text2) => {
-    mkdirSync14(dirname14(join16(dir, rel5)), { recursive: true });
-    writeFileSync14(join16(dir, rel5), text2);
+    mkdirSync15(dirname15(join18(dir, rel5)), { recursive: true });
+    writeFileSync15(join18(dir, rel5), text2);
     files.push(rel5);
   };
   const mapgen = (() => {
     try {
-      return readFileSync15(join16(root, "tools", "artgen", "VERSION"), "utf8").trim();
+      return readFileSync15(join18(root, "tools", "artgen", "VERSION"), "utf8").trim();
     } catch {
       return void 0;
     }
@@ -41535,20 +41749,20 @@ async function writeBundle(p2, target, o = {}) {
   let briefsNote;
   let check4 = "ok", render11 = o.noRender ? "not made (--no-render)" : "ok", format, command, assetPath;
   if (kind === "asset") {
-    assetPath = p2 ? relative11(p2.art, input).split("\\").join("/") : void 0;
-    const dst = join16(dir, "asset");
-    cpSync(input, dst, { recursive: true, filter: (f) => relative11(input, f).split(sep)[0] !== "out" });
+    assetPath = p2 ? relative12(p2.art, input).split("\\").join("/") : void 0;
+    const dst = join18(dir, "asset");
+    cpSync(input, dst, { recursive: true, filter: (f) => relative12(input, f).split(sep)[0] !== "out" });
     files.push(...list2(dst).map((f) => `asset/${f}`));
-    for (const f of ["direction.json", "artgen.config.json"]) if (p2 && existsSync16(join16(p2.art, f))) {
-      copyFileSync4(join16(p2.art, f), join16(dir, f));
+    for (const f of ["direction.json", "artgen.config.json"]) if (p2 && existsSync18(join18(p2.art, f))) {
+      copyFileSync4(join18(p2.art, f), join18(dir, f));
       files.push(f);
     }
-    if (p2 && existsSync16(join16(p2.art, "briefs.yaml"))) {
-      const all = readFileSync15(join16(p2.art, "briefs.yaml"), "utf8"), mine = briefOf(all, id2);
+    if (p2 && existsSync18(join18(p2.art, "briefs.yaml"))) {
+      const all = readFileSync15(join18(p2.art, "briefs.yaml"), "utf8"), mine = briefOf(all, id2);
       put("briefs.yaml", mine ?? all);
       if (!mine) briefsNote = "briefs.yaml is the whole file: the brief of this asset could not be cut out of it";
     }
-    const ledger = p2 && existsSync16(join16(p2.art, "ledger.jsonl")) ? readFileSync15(join16(p2.art, "ledger.jsonl"), "utf8").split("\n").filter((l) => {
+    const ledger = p2 && existsSync18(join18(p2.art, "ledger.jsonl")) ? readFileSync15(join18(p2.art, "ledger.jsonl"), "utf8").split("\n").filter((l) => {
       try {
         return JSON.parse(l).asset === id2;
       } catch {
@@ -41564,9 +41778,9 @@ async function writeBundle(p2, target, o = {}) {
       }
     }).find((e) => e.type === "review" && !e.stage && typeof e.sheet === "string")?.sheet;
     const sheetFile = p2 && sheet ? resolve10(p2.art, sheet.split(",")[0]) : void 0;
-    if (!o.noRender && sheetFile && existsSync16(sheetFile)) {
-      mkdirSync14(join16(dir, "render"), { recursive: true });
-      copyFileSync4(sheetFile, join16(dir, "render", basename4(sheetFile)));
+    if (!o.noRender && sheetFile && existsSync18(sheetFile)) {
+      mkdirSync15(join18(dir, "render"), { recursive: true });
+      copyFileSync4(sheetFile, join18(dir, "render", basename4(sheetFile)));
       files.push(`render/${basename4(sheetFile)}`);
     } else if (!o.noRender) render11 = "no review sheet on disk (run `artgen review`)";
     const last = [...ledger].reverse().map((l) => {
@@ -41580,7 +41794,7 @@ async function writeBundle(p2, target, o = {}) {
     check4 = ledger.length ? `${ledger.length} ledger lines${briefsNote ? `; ${briefsNote}` : ""}` : "no ledger lines for it";
   } else {
     const ref = { file: input };
-    writeFileSync14(join16(dir, INPUT[kind]), readFileSync15(input));
+    writeFileSync15(join18(dir, INPUT[kind]), readFileSync15(input));
     files.push(INPUT[kind]);
     let raw;
     try {
@@ -41595,7 +41809,7 @@ async function writeBundle(p2, target, o = {}) {
     if (!o.noRender) {
       try {
         const rr = kind === "map" ? await renderMapFiles(p2, ref, { out: dir }) : kind === "dungeon" ? await renderDungeonFiles(p2, ref, { out: dir }) : await renderSettlementFiles(p2, ref, { out: dir });
-        for (const f of [...new Set((Array.isArray(rr) ? rr.flatMap((x) => x.files) : rr.files).map((f3) => basename4(f3)))]) if (existsSync16(join16(dir, f))) files.push(f);
+        for (const f of [...new Set((Array.isArray(rr) ? rr.flatMap((x) => x.files) : rr.files).map((f3) => basename4(f3)))]) if (existsSync18(join18(dir, f))) files.push(f);
       } catch (e) {
         render11 = `failed: ${e.message.split("\n")[0]}`;
       }
@@ -41606,11 +41820,11 @@ async function writeBundle(p2, target, o = {}) {
   put("case.md", md);
   put("report.json", JSON.stringify({ schema: 1, id: id2, kind, ...format !== void 0 && { format }, artgen: VERSION, build: VERSION_LINE, ...mapgen && { installed: mapgen }, consumer, note, check: check4, render: render11, createdAt: now2.toISOString(), command, ...o.madeBy && { madeBy: o.madeBy } }, null, 2) + "\n");
   const title = `[artgen report] ${kind} ${id2}${note ? `: ${note.split("\n")[0].slice(0, 60)}` : ""}`;
-  const inputText = kind === "asset" ? void 0 : readFileSync15(join16(dir, INPUT[kind]), "utf8");
+  const inputText = kind === "asset" ? void 0 : readFileSync15(join18(dir, INPUT[kind]), "utf8");
   const inline = inputText !== void 0 && inputText.length <= INLINE_MAX;
   const body3 = [
     md,
-    ...inline ? [`<!-- artgen:input ${INPUT[kind]} -->`, "```json", inputText.trimEnd(), "```", ""] : [kind === "asset" ? `The asset files, ledger lines and render are in \`${relative11(p2?.root ?? process.cwd(), dir)}\`: zip the folder and attach it to this issue.` : `The input file is too large to paste: attach \`${INPUT[kind]}\` from \`${relative11(p2?.root ?? process.cwd(), dir)}\` to this issue.`, ""]
+    ...inline ? [`<!-- artgen:input ${INPUT[kind]} -->`, "```json", inputText.trimEnd(), "```", ""] : [kind === "asset" ? `The asset files, ledger lines and render are in \`${relative12(p2?.root ?? process.cwd(), dir)}\`: zip the folder and attach it to this issue.` : `The input file is too large to paste: attach \`${INPUT[kind]}\` from \`${relative12(p2?.root ?? process.cwd(), dir)}\` to this issue.`, ""]
   ].join("\n");
   put("ISSUE.md", `# ${title}
 
@@ -41650,7 +41864,7 @@ var init_feedback_bundle = __esm({
     };
     dateOf = (d) => d.toISOString().slice(0, 10);
     safeId = (id2) => id2.replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "") || "file";
-    list2 = (dir) => readdirSync10(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? list2(join16(dir, e.name)).map((f) => `${e.name}/${f}`) : [e.name]);
+    list2 = (dir) => readdirSync10(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? list2(join18(dir, e.name)).map((f) => `${e.name}/${f}`) : [e.name]);
     issueLink = (repo, title, body3) => `https://github.com/${repo}/issues/new?${new URLSearchParams({ labels: "artgen-feedback", title, body: body3.length > LINK_BODY_MAX ? `${body3.slice(0, LINK_BODY_MAX)}
 \u2026
 (the rest is in ISSUE.md of the bundle: paste it here)` : body3 }).toString()}`;
@@ -41659,12 +41873,12 @@ var init_feedback_bundle = __esm({
 });
 
 // ../artgen-cli/src/loop/metrics.ts
-import { existsSync as existsSync17, mkdirSync as mkdirSync15, readdirSync as readdirSync11, readFileSync as readFileSync16, statSync as statSync3, writeFileSync as writeFileSync15 } from "node:fs";
+import { existsSync as existsSync19, mkdirSync as mkdirSync16, readdirSync as readdirSync11, readFileSync as readFileSync16, statSync as statSync4, writeFileSync as writeFileSync16 } from "node:fs";
 import { createHash as createHash2 } from "node:crypto";
-import { basename as basename5, dirname as dirname15, join as join17, resolve as resolve11 } from "node:path";
+import { basename as basename5, dirname as dirname16, join as join19, resolve as resolve11 } from "node:path";
 function modulesOf(root) {
   try {
-    return JSON.parse(readFileSync16(join17(root, "tools", "artgen", "MANIFEST.json"), "utf8")).modules ?? {};
+    return JSON.parse(readFileSync16(join19(root, "tools", "artgen", "MANIFEST.json"), "utf8")).modules ?? {};
   } catch {
     return {};
   }
@@ -41687,9 +41901,9 @@ function metricsOf(p2, o = {}) {
   };
 }
 function exportMetrics(p2, o = {}) {
-  const metrics = metricsOf(p2, o), file = resolve11(o.out ?? join17(p2.art, "metrics", `${metrics.artgen}.json`));
-  mkdirSync15(dirname15(file), { recursive: true });
-  writeFileSync15(file, JSON.stringify(metrics, null, 2) + "\n");
+  const metrics = metricsOf(p2, o), file = resolve11(o.out ?? join19(p2.art, "metrics", `${metrics.artgen}.json`));
+  mkdirSync16(dirname16(file), { recursive: true });
+  writeFileSync16(file, JSON.stringify(metrics, null, 2) + "\n");
   return { file, metrics };
 }
 function exportsIn(paths) {
@@ -41706,10 +41920,10 @@ function exportsIn(paths) {
     out.push(j);
   };
   const walk2 = (x) => {
-    if (!existsSync17(x)) throw new Error(`${x}: no such file or folder`);
-    if (statSync3(x).isDirectory()) for (const e of readdirSync11(x).sort()) {
-      const f = join17(x, e);
-      if (statSync3(f).isDirectory() ? e !== "node_modules" && e !== ".git" : e.endsWith(".json")) walk2(f);
+    if (!existsSync19(x)) throw new Error(`${x}: no such file or folder`);
+    if (statSync4(x).isDirectory()) for (const e of readdirSync11(x).sort()) {
+      const f = join19(x, e);
+      if (statSync4(f).isDirectory() ? e !== "node_modules" && e !== ".git" : e.endsWith(".json")) walk2(f);
     }
     else add2(x);
   };
@@ -41795,8 +42009,8 @@ var init_diff = __esm({
 
 // ../artgen-cli/src/loop/upstream.ts
 import { createHash as createHash3 } from "node:crypto";
-import { existsSync as existsSync18, mkdirSync as mkdirSync16, readFileSync as readFileSync17, writeFileSync as writeFileSync16 } from "node:fs";
-import { dirname as dirname16, join as join18, resolve as resolve12 } from "node:path";
+import { existsSync as existsSync20, mkdirSync as mkdirSync17, readFileSync as readFileSync17, writeFileSync as writeFileSync17 } from "node:fs";
+import { dirname as dirname17, join as join20, resolve as resolve12 } from "node:path";
 function distPathOf(installed) {
   const t = TARGETS.find(([, to]) => installed.startsWith(to));
   if (!t) throw new Error(`${installed}: not under a folder the installer writes to`);
@@ -41808,7 +42022,7 @@ function unfill(text2) {
 async function baseOf(version, installed, o) {
   const dist3 = distPathOf(installed);
   if (o.base) {
-    for (const f of [join18(o.base, "dist", dist3), join18(o.base, dist3)]) if (existsSync18(f)) return readFileSync17(f);
+    for (const f of [join20(o.base, "dist", dist3), join20(o.base, dist3)]) if (existsSync20(f)) return readFileSync17(f);
     return void 0;
   }
   try {
@@ -41820,14 +42034,14 @@ async function baseOf(version, installed, o) {
 }
 async function upstream(root, o = {}) {
   root = resolve12(root);
-  const mf = join18(root, MANIFEST);
-  if (!existsSync18(mf)) throw new Error("upstream: artgen is not installed here (tools/artgen/MANIFEST.json not found)");
+  const mf = join20(root, MANIFEST);
+  if (!existsSync20(mf)) throw new Error("upstream: artgen is not installed here (tools/artgen/MANIFEST.json not found)");
   const m = JSON.parse(readFileSync17(mf, "utf8"));
   if (!m.sources) throw new Error(`upstream: this install (${m.version}) does not record where its files come from \u2014 run \`npx -y github:${o.repo ?? DEFAULT_REPO}#artgen-dist update\` once, then try again`);
   const files = [], patches = [];
   for (const [installed, hash3] of Object.entries(m.files)) {
-    const f = join18(root, installed);
-    if (!existsSync18(f)) {
+    const f = join20(root, installed);
+    if (!existsSync20(f)) {
       files.push({ installed, source: m.sources[installed], status: "deleted", note: "deleted here; remove it in the source by hand if that is meant" });
       continue;
     }
@@ -41860,9 +42074,9 @@ async function upstream(root, o = {}) {
   let out;
   if (patch) {
     const date = (o.now ?? /* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-    out = resolve12(o.out ?? join18(root, existsSync18(join18(root, "art")) ? join18("art", "feedback") : ".", `upstream-${date}.patch`));
-    mkdirSync16(dirname16(out), { recursive: true });
-    writeFileSync16(out, patch);
+    out = resolve12(o.out ?? join20(root, existsSync20(join20(root, "art")) ? join20("art", "feedback") : ".", `upstream-${date}.patch`));
+    mkdirSync17(dirname17(out), { recursive: true });
+    writeFileSync17(out, patch);
   }
   return { version: m.version, patch, files, ...out && { out } };
 }
@@ -41880,9 +42094,9 @@ var init_upstream = __esm({
 
 // ../artgen-cli/src/ui-server.ts
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { appendFileSync as appendFileSync2, existsSync as existsSync19, lstatSync, mkdirSync as mkdirSync17, readdirSync as readdirSync12, readFileSync as readFileSync18, realpathSync, statSync as statSync4, writeFileSync as writeFileSync17 } from "node:fs";
+import { appendFileSync as appendFileSync2, existsSync as existsSync21, lstatSync, mkdirSync as mkdirSync18, readdirSync as readdirSync12, readFileSync as readFileSync18, realpathSync, statSync as statSync5, writeFileSync as writeFileSync18 } from "node:fs";
 import { createServer } from "node:http";
-import { basename as basename6, dirname as dirname17, extname as extname3, join as join19, resolve as resolve13, sep as sep2 } from "node:path";
+import { basename as basename6, dirname as dirname18, extname as extname3, join as join21, resolve as resolve13, sep as sep2 } from "node:path";
 function artPath(raw) {
   if (raw.includes("\0") || raw.includes("\\") || raw.startsWith("/") || /^[a-zA-Z]:/.test(raw)) throw new HttpError(400, `bad path ${JSON.stringify(raw)}`);
   const parts = raw.split("/").filter(Boolean);
@@ -41901,7 +42115,7 @@ async function body2(req) {
 }
 async function startUiServer(o) {
   const files = new ArtFiles(o.root), ui = resolve13(o.uiDir), token = o.token ?? randomBytes(16).toString("hex");
-  if (!existsSync19(join19(ui, "index.html"))) throw new Error(`no web tools in ${ui} \u2014 install the ui module: npx -y github:rstevenson1237/image_tools#artgen-dist add ui`);
+  if (!existsSync21(join21(ui, "index.html"))) throw new Error(`no web tools in ${ui} \u2014 install the ui module: npx -y github:rstevenson1237/image_tools#artgen-dist add ui`);
   let port = 0;
   const hostOk = (h) => h === `127.0.0.1:${port}` || h === `localhost:${port}`;
   const api = async (req, res, url) => {
@@ -41938,7 +42152,7 @@ async function startUiServer(o) {
     const base = o.shared && (rel5 === "resvg.wasm" || /^fonts\/[^/]+$/.test(rel5)) ? resolve13(o.shared) : ui;
     const f = resolve13(base, rel5);
     if (f !== base && !f.startsWith(base + sep2)) throw new HttpError(403, "outside the web tools");
-    if (!statSync4(f, { throwIfNoEntry: false })?.isFile()) throw new HttpError(404, "not found");
+    if (!statSync5(f, { throwIfNoEntry: false })?.isFile()) throw new HttpError(404, "not found");
     send(res, 200, req.method === "HEAD" ? "" : readFileSync18(f), TYPES[extname3(f).toLowerCase()] ?? "application/octet-stream", { "cache-control": "no-cache" });
   };
   const server = createServer((req, res) => {
@@ -42001,8 +42215,8 @@ var init_ui_server = __esm({
     ArtFiles = class {
       art;
       constructor(root) {
-        const art = join19(resolve13(root), "art");
-        if (!existsSync19(art)) throw new Error(`${art} does not exist`);
+        const art = join21(resolve13(root), "art");
+        if (!existsSync21(art)) throw new Error(`${art} does not exist`);
         this.art = realpathSync(art);
       }
       /**
@@ -42012,7 +42226,7 @@ var init_ui_server = __esm({
       at(parts) {
         let cur = this.art;
         for (const part2 of parts) {
-          cur = join19(cur, part2);
+          cur = join21(cur, part2);
           const l = lstatSync(cur, { throwIfNoEntry: false });
           if (!l) break;
           if (l.isSymbolicLink()) {
@@ -42025,34 +42239,34 @@ var init_ui_server = __esm({
             if (real !== this.art && !real.startsWith(this.art + sep2)) throw new HttpError(403, "path leaves art/");
           }
         }
-        return join19(this.art, ...parts);
+        return join21(this.art, ...parts);
       }
       list(dir) {
         const p2 = this.at(artPath(dir));
-        if (!existsSync19(p2) || !statSync4(p2).isDirectory()) return [];
-        return readdirSync12(p2, { withFileTypes: true }).filter((e) => e.name !== ".git").map((e) => e.isDirectory() || e.isSymbolicLink() && statSync4(join19(p2, e.name), { throwIfNoEntry: false })?.isDirectory() ? `${e.name}/` : e.name).sort();
+        if (!existsSync21(p2) || !statSync5(p2).isDirectory()) return [];
+        return readdirSync12(p2, { withFileTypes: true }).filter((e) => e.name !== ".git").map((e) => e.isDirectory() || e.isSymbolicLink() && statSync5(join21(p2, e.name), { throwIfNoEntry: false })?.isDirectory() ? `${e.name}/` : e.name).sort();
       }
       stat(path) {
-        const s2 = statSync4(this.at(artPath(path)), { throwIfNoEntry: false });
+        const s2 = statSync5(this.at(artPath(path)), { throwIfNoEntry: false });
         return s2?.isFile() ? { size: s2.size, lastModified: Math.trunc(s2.mtimeMs) } : void 0;
       }
       read(path) {
         const p2 = this.at(artPath(path));
-        return statSync4(p2, { throwIfNoEntry: false })?.isFile() ? readFileSync18(p2) : void 0;
+        return statSync5(p2, { throwIfNoEntry: false })?.isFile() ? readFileSync18(p2) : void 0;
       }
       write(path, data) {
         const parts = artPath(path);
         if (!parts.length) throw new HttpError(400, "no file name");
         const p2 = this.at(parts);
-        mkdirSync17(dirname17(p2), { recursive: true });
+        mkdirSync18(dirname18(p2), { recursive: true });
         this.at(parts);
-        writeFileSync17(p2, data);
+        writeFileSync18(p2, data);
       }
       append(path, data) {
         const parts = artPath(path);
         if (!parts.length) throw new HttpError(400, "no file name");
         const p2 = this.at(parts);
-        mkdirSync17(dirname17(p2), { recursive: true });
+        mkdirSync18(dirname18(p2), { recursive: true });
         appendFileSync2(p2, data);
       }
     };
@@ -42769,10 +42983,10 @@ var init_src7 = __esm({
 });
 
 // ../artgen-cli/src/ops/image.ts
-import { existsSync as existsSync20, mkdirSync as mkdirSync18, readFileSync as readFileSync19, writeFileSync as writeFileSync18 } from "node:fs";
-import { basename as basename7, dirname as dirname18, extname as extname4, join as join20, resolve as resolve14 } from "node:path";
+import { existsSync as existsSync22, mkdirSync as mkdirSync19, readFileSync as readFileSync19, writeFileSync as writeFileSync19 } from "node:fs";
+import { basename as basename7, dirname as dirname19, extname as extname4, join as join22, resolve as resolve14 } from "node:path";
 function readPicture(file) {
-  if (!existsSync20(file)) throw new Error(`${file}: not found`);
+  if (!existsSync22(file)) throw new Error(`${file}: not found`);
   try {
     return decodePNG(new Uint8Array(readFileSync19(file)));
   } catch (e) {
@@ -42780,8 +42994,8 @@ function readPicture(file) {
   }
 }
 function writePicture(file, img) {
-  mkdirSync18(dirname18(file), { recursive: true });
-  writeFileSync18(file, encodePNG(img instanceof Grid ? img : new Grid(img.w, img.h, Uint8ClampedArray.from(img.d))));
+  mkdirSync19(dirname19(file), { recursive: true });
+  writeFileSync19(file, encodePNG(img instanceof Grid ? img : new Grid(img.w, img.h, Uint8ClampedArray.from(img.d))));
 }
 function traceOptions(i) {
   const t = i.threshold;
@@ -42804,7 +43018,7 @@ function hexFlag(v, flag) {
   return v;
 }
 function paletteColors(src, n) {
-  if (existsSync20(src)) return /\.png$/i.test(src) ? paletteOf2(readPicture(src), n).colors : parsePaletteText(readFileSync19(src, "utf8"));
+  if (existsSync22(src)) return /\.png$/i.test(src) ? paletteOf2(readPicture(src), n).colors : parsePaletteText(readFileSync19(src, "utf8"));
   if (/^#?([0-9a-f]{3}|[0-9a-f]{6})(,#?([0-9a-f]{3}|[0-9a-f]{6}))*$/i.test(src)) return src.split(",").map((c) => normHex("#" + c.replace("#", "")));
   throw new Error(`${src}: not found (a .hex, .gpl or .png file, or colours like #ff0000,#00aa11)`);
 }
@@ -42815,7 +43029,7 @@ var init_image = __esm({
     init_src7();
     init_src();
     init_registry();
-    stemOf2 = (file) => join20(dirname18(file), basename7(file, extname4(file)));
+    stemOf2 = (file) => join22(dirname19(file), basename7(file, extname4(file)));
     traceParams = () => ({
       threshold: p.str("grey level 0\u2013255 that splits subject from background, or otsu (default: otsu picks one)"),
       invert: p.bool("the lighter region is the subject, not the darker one"),
@@ -42844,8 +43058,8 @@ var init_image = __esm({
       run(i) {
         const fill2 = hexFlag(i.fill, "--fill"), background2 = hexFlag(i.background, "--background"), file = resolve14(i.image);
         const t = traceImage2(readPicture(file), traceOptions(i)), out = resolve14(i.out ?? `${stemOf2(file)}.svg`);
-        mkdirSync18(dirname18(out), { recursive: true });
-        writeFileSync18(out, traceToSvg(t, { fill: fill2, background: background2 }));
+        mkdirSync19(dirname19(out), { recursive: true });
+        writeFileSync19(out, traceToSvg(t, { fill: fill2, background: background2 }));
         return { out, ...traceSummary(t) };
       },
       cli: {
@@ -42883,8 +43097,8 @@ next: artgen trace-base <asset> <image> turns it into an asset's base; artgen ma
         if (!cells.length) throw new Error(`${i.image}: no sprites found${i.auto ? " (raise --gap or lower --min-size?)" : ""}`);
         const pad = String(cells.length - 1).length, stem = basename7(file, extname4(file));
         const files = cells.map((c) => ({ ...c, file: `${stem}-${String(c.index).padStart(Math.max(2, pad), "0")}.png` }));
-        for (const c of files) writePicture(join20(dir, c.file), crop2(img, c));
-        writeFileSync18(join20(dir, "slices.json"), JSON.stringify({ sheet: basename7(file), width: img.w, height: img.h, cells: files }, null, 2) + "\n");
+        for (const c of files) writePicture(join22(dir, c.file), crop2(img, c));
+        writeFileSync19(join22(dir, "slices.json"), JSON.stringify({ sheet: basename7(file), width: img.w, height: img.h, cells: files }, null, 2) + "\n");
         return { dir, sheet: { width: img.w, height: img.h }, cells: files };
       },
       cli: {
@@ -42912,7 +43126,7 @@ next: artgen trace-base <asset> <image> turns it into an asset's base; artgen ma
         if (!colors.length) throw new Error(`${i.image}: nothing opaque to take colours from`);
         const out = resolve14(i.out ?? `${stemOf2(file)}.quantized.png`);
         writePicture(out, snapToPalette(img, colors, { dither: i.dither }));
-        if (i.save) writeFileSync18(resolve14(i.save), i.save.endsWith(".gpl") ? formatGpl(colors, basename7(i.save, ".gpl")) : formatHex(colors));
+        if (i.save) writeFileSync19(resolve14(i.save), i.save.endsWith(".gpl") ? formatGpl(colors, basename7(i.save, ".gpl")) : formatHex(colors));
         return { out, colors };
       },
       cli: {
@@ -42959,8 +43173,8 @@ next: artgen trace-base <asset> <image> turns it into an asset's base; artgen ma
 
 // ../artgen-cli/src/ops/core.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync21, readFileSync as readFileSync20, writeFileSync as writeFileSync19 } from "node:fs";
-import { dirname as dirname19, join as join21 } from "node:path";
+import { existsSync as existsSync23, readFileSync as readFileSync20, writeFileSync as writeFileSync20 } from "node:fs";
+import { dirname as dirname20, join as join23 } from "node:path";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
 function openBrowser(url) {
   const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
@@ -42972,7 +43186,7 @@ function openBrowser(url) {
 }
 function installedModules(root) {
   try {
-    return Object.keys(JSON.parse(readFileSync20(join21(root, "tools", "artgen", "MANIFEST.json"), "utf8")).modules ?? {});
+    return Object.keys(JSON.parse(readFileSync20(join23(root, "tools", "artgen", "MANIFEST.json"), "utf8")).modules ?? {});
   } catch {
     return [];
   }
@@ -42998,8 +43212,8 @@ var init_core = __esm({
         open: p.bool("open the link in the default browser", { mcp: false })
       },
       async run(i, ctx) {
-        const project2 = ctx.project(), here = dirname19(fileURLToPath5(import.meta.url)), uiDir = i.dir ?? join21(here, "ui");
-        if (!existsSync21(join21(uiDir, "index.html"))) throw new Error(`ui: no web tools in ${uiDir} \u2014 install the ui module: npx -y github:rstevenson1237/image_tools#artgen-dist add ui`);
+        const project2 = ctx.project(), here = dirname20(fileURLToPath5(import.meta.url)), uiDir = i.dir ?? join23(here, "ui");
+        if (!existsSync23(join23(uiDir, "index.html"))) throw new Error(`ui: no web tools in ${uiDir} \u2014 install the ui module: npx -y github:rstevenson1237/image_tools#artgen-dist add ui`);
         const modules = installedModules(project2.root), s2 = await startUiServer({ root: project2.root, uiDir, shared: here, port: i.port, info: { modules } });
         console.log(`artgen ui: ${s2.url}
 serving ${project2.art} \u2014 Ctrl-C to stop`);
@@ -43116,7 +43330,7 @@ read it before you share it: it holds counts and ratios only`;
       params: { paths: p.str("export files or folders of them", { positional: "rest", required: "metrics pool: name the export files or folders to pool", schema: { type: "array", items: { type: "string" } }, mcp: false }), out: p.str("also write the markdown here", { mcp: false }) },
       run(i) {
         const r = pool(i.paths), markdown = poolMarkdown(r);
-        if (i.out) writeFileSync19(i.out, markdown);
+        if (i.out) writeFileSync20(i.out, markdown);
         return { markdown, pool: r };
       },
       cli: { usage: "       artgen metrics pool <file|folder>\u2026 [--out pool.md]   exports from several repos, per artgen version", text: (r) => r.markdown, json: (r) => r.pool },
@@ -43218,8 +43432,8 @@ var init_maps_shared = __esm({
 });
 
 // ../artgen-cli/src/ops/maps-dungeon.ts
-import { existsSync as existsSync22, mkdirSync as mkdirSync19, readdirSync as readdirSync13, readFileSync as readFileSync22, writeFileSync as writeFileSync20 } from "node:fs";
-import { dirname as dirname20, join as join22 } from "node:path";
+import { existsSync as existsSync24, mkdirSync as mkdirSync20, readdirSync as readdirSync13, readFileSync as readFileSync22, writeFileSync as writeFileSync21 } from "node:fs";
+import { dirname as dirname21, join as join24 } from "node:path";
 function applyGenFlags(m, i) {
   if (typeof i.seed === "number") m.seed = i.seed;
   if (i.size) [m.cols, m.rows] = i.size;
@@ -43234,8 +43448,8 @@ function applyGenFlags(m, i) {
 async function renderPreview(r, i, ctx) {
   const P2 = ctx.project(), layers = layersOf(i.layers, (v) => parseLayers(v, dungeon_exports.DUNGEON_LAYERS));
   const files = r.files.map((f) => ctx.rel(f));
-  const look = typeof i.ppu === "number" ? files.filter((f) => f.endsWith(".png")) : (await renderDungeonFiles(P2, i.id, { ppu: 24, layers, formats: ["png"], out: join22(P2.art, "dungeons", i.id, "out", "preview") })).files.map((f) => ctx.rel(f));
-  return [text({ ...r, files }), ...look.map((f) => pngFile(join22(P2.root, f)))];
+  const look = typeof i.ppu === "number" ? files.filter((f) => f.endsWith(".png")) : (await renderDungeonFiles(P2, i.id, { ppu: 24, layers, formats: ["png"], out: join24(P2.art, "dungeons", i.id, "out", "preview") })).files.map((f) => ctx.rel(f));
+  return [text({ ...r, files }), ...look.map((f) => pngFile(join24(P2.root, f)))];
 }
 function layoutLibrary(i, ctx) {
   const from = Object.fromEntries(dungeon_exports.LAYOUTS.map((l) => [l.id, "bundled"])), byId2 = new Map(dungeon_exports.LAYOUTS.map((l) => [l.id, l]));
@@ -43245,15 +43459,15 @@ function layoutLibrary(i, ctx) {
   } catch {
     project2 = null;
   }
-  const dirs = [...project2 ? [join22(project2, "dungeons", "layouts")] : [], ...typeof i.layouts === "string" ? [i.layouts] : []];
+  const dirs = [...project2 ? [join24(project2, "dungeons", "layouts")] : [], ...typeof i.layouts === "string" ? [i.layouts] : []];
   for (const dir of dirs) {
-    if (!existsSync22(dir)) continue;
+    if (!existsSync24(dir)) continue;
     for (const f of readdirSync13(dir).filter((f3) => f3.endsWith(".json")).sort()) {
-      const l = readJson(join22(dir, f)), errs = dungeon_exports.validateLayout(l);
-      if (errs.length) throw new Error(`${join22(dir, f)}:
+      const l = readJson(join24(dir, f)), errs = dungeon_exports.validateLayout(l);
+      if (errs.length) throw new Error(`${join24(dir, f)}:
   ${errs.join("\n  ")}`);
       byId2.set(l.id, l);
-      from[l.id] = ctx.rel(join22(dir, f));
+      from[l.id] = ctx.rel(join24(dir, f));
     }
   }
   return { layouts: [...byId2.values()], from };
@@ -44313,7 +44527,7 @@ ${next(i, m.id)}`, json: (m) => V({ cols: m.cols, rows: m.rows }) },
         const d = i.design_file ? readJson(i.design_file) : i.design;
         if (!d?.uses) throw new Error("dungeon design: a design is required (--design d.json)");
         const { graph, report: report2 } = dungeon_exports.expandDesign(d, layoutLibrary(i, ctx).layouts);
-        if (typeof i.out === "string") writeFileSync20(i.out, JSON.stringify(graph, null, 2) + "\n");
+        if (typeof i.out === "string") writeFileSync21(i.out, JSON.stringify(graph, null, 2) + "\n");
         return { graph, report: report2, out: typeof i.out === "string" ? ctx.rel(i.out) : void 0 };
       },
       cli: {
@@ -44357,11 +44571,11 @@ ${next(i, m.id)}`, json: (m) => V({ cols: m.cols, rows: m.rows }) },
         let file = typeof i.out === "string" ? i.out : null;
         if (!file) {
           const P2 = ctx.project();
-          file = join22(P2.art, "dungeons", "layouts", `${l.id}.json`);
+          file = join24(P2.art, "dungeons", "layouts", `${l.id}.json`);
         }
-        if (existsSync22(file) && i.force !== true) throw new Error(`${ctx.rel(file)} exists: --force replaces it`);
-        mkdirSync19(dirname20(file), { recursive: true });
-        writeFileSync20(file, JSON.stringify(l, null, 2) + "\n");
+        if (existsSync24(file) && i.force !== true) throw new Error(`${ctx.rel(file)} exists: --force replaces it`);
+        mkdirSync20(dirname21(file), { recursive: true });
+        writeFileSync21(file, JSON.stringify(l, null, 2) + "\n");
         return { file: ctx.rel(file), layout: l };
       },
       cli: {
@@ -44504,8 +44718,8 @@ ${next(i, m.id)}`, json: (m) => V({ cols: m.cols, rows: m.rows }) },
           if (i.sheet.endsWith(".png")) {
             await initNodeMapSvg();
             const m = svg4.match(/width="(\d+)" height="(\d+)"/);
-            writeFileSync20(i.sheet, encodePNG(rasterizeSvg(svg4, +m[1], +m[2])));
-          } else writeFileSync20(i.sheet, svg4);
+            writeFileSync21(i.sheet, encodePNG(rasterizeSvg(svg4, +m[1], +m[2])));
+          } else writeFileSync21(i.sheet, svg4);
           sheet = ctx.rel(i.sheet);
         }
         const best = keep[0];
@@ -44544,12 +44758,12 @@ ${next(i, m.id)}`, json: (m) => V({ cols: m.cols, rows: m.rows }) },
 });
 
 // ../artgen-cli/src/ops/maps-map.ts
-import { join as join23 } from "node:path";
+import { join as join25 } from "node:path";
 async function renderPreview2(r, i, ctx) {
   const P2 = ctx.project(), theme = i.theme ?? "color", themes = theme === "both" ? ["color", "bw"] : [theme === "bw" ? "bw" : "color"], layers = layersOf(i.layers, (v) => parseLayers(v));
   const files = r.files.map((f) => ctx.rel(f));
-  const look = typeof i.ppu === "number" ? files.filter((f) => f.endsWith(".png")) : (await renderMapFiles(P2, i.id, { themes, ppu: 24, layers, formats: ["png"], out: join23(P2.art, "maps", i.id, "out", "preview") })).files.map((f) => ctx.rel(f));
-  return [text({ ...r, files }), ...look.map((f) => pngFile(join23(P2.root, f)))];
+  const look = typeof i.ppu === "number" ? files.filter((f) => f.endsWith(".png")) : (await renderMapFiles(P2, i.id, { themes, ppu: 24, layers, formats: ["png"], out: join25(P2.art, "maps", i.id, "out", "preview") })).files.map((f) => ctx.rel(f));
+  return [text({ ...r, files }), ...look.map((f) => pngFile(join25(P2.root, f)))];
 }
 var V2, next2, LAYER_DOC, list4, symbols2, show4, create2, gen2, update2, edit2, grid3, label2, symbol2, overlay2, set, render8, facts2, check2, sync2, MAP_MAP_OPS;
 var init_maps_map = __esm({
@@ -45339,7 +45553,7 @@ reviews use ${Object.entries(direction_exports.DEFAULT_THEME).map(([k, t]) => `$
 });
 
 // ../artgen-cli/src/ops/maps-settlement.ts
-import { join as join24 } from "node:path";
+import { join as join26 } from "node:path";
 function applyGenFlags2(m, i) {
   if (typeof i.seed === "number") m.seed = i.seed;
   if (i.size) [m.cols, m.rows] = i.size;
@@ -45408,8 +45622,8 @@ async function renderPreview3(rs, i, ctx) {
   const P2 = ctx.project(), o = renderOptions(i, ctx), files = rs.flatMap((r) => r.files.map((f) => ctx.rel(f)));
   if (i.plans === true) return [text({ renders: rs.length, files })];
   const spec = readSettlement(P2, i.id);
-  const look = typeof i.ppu === "number" ? files.filter((f) => f.endsWith(".png")) : (await renderSettlementFiles(P2, i.id, { ...o, ppu: o.view === "plan" ? 28 : Math.max(4, Math.min(16, Math.round(1100 / Math.max(spec.cols, spec.rows)))), formats: ["png"], out: join24(P2.art, "settlements", i.id, "out", "preview") })).flatMap((r) => r.files.map((f) => ctx.rel(f)));
-  return [text({ ...rs[0], files }), ...look.map((f) => pngFile(join24(P2.root, f)))];
+  const look = typeof i.ppu === "number" ? files.filter((f) => f.endsWith(".png")) : (await renderSettlementFiles(P2, i.id, { ...o, ppu: o.view === "plan" ? 28 : Math.max(4, Math.min(16, Math.round(1100 / Math.max(spec.cols, spec.rows)))), formats: ["png"], out: join26(P2.art, "settlements", i.id, "out", "preview") })).flatMap((r) => r.files.map((f) => ctx.rel(f)));
+  return [text({ ...rs[0], files }), ...look.map((f) => pngFile(join26(P2.root, f)))];
 }
 var V3, next3, CELLS2, numberOf2, pointOf, OBJ, GEN_PARAMS2, list5, symbols3, fixtures, show5, create3, gen3, update3, edit3, editText, editJson, id, level, LEVEL, AT, SIZE, BUILDING_PARAMS, building2, interior, floor3, room2, KINDS_DOOR, connect2, disconnect2, openingParams, door2, windowOp, fixture2, prop, LINE_PARAMS, road, water, wall, area, tree, grid4, style2, label3, symbol3, overlay3, check3, facts3, renderOptions, render9, layout3, SETTLEMENT_OPS_LIST;
 var init_maps_settlement = __esm({
@@ -46138,19 +46352,19 @@ ${next3(i, m.id)}`,
 });
 
 // ../artgen-cli/src/tilemap.ts
-import { existsSync as existsSync23, mkdirSync as mkdirSync20, readFileSync as readFileSync23, writeFileSync as writeFileSync21 } from "node:fs";
-import { dirname as dirname21, join as join25, relative as relative12, resolve as resolve16 } from "node:path";
+import { existsSync as existsSync25, mkdirSync as mkdirSync21, readFileSync as readFileSync23, writeFileSync as writeFileSync22 } from "node:fs";
+import { dirname as dirname22, join as join27, relative as relative13, resolve as resolve16 } from "node:path";
 function loadPack2(path) {
-  const file = path.endsWith(".json") ? resolve16(path) : join25(resolve16(path), "pack.json");
-  if (!existsSync23(file)) throw new Error(`no pack at ${path} (an exported pack.json, e.g. public/assets/main/pack.json)`);
+  const file = path.endsWith(".json") ? resolve16(path) : join27(resolve16(path), "pack.json");
+  if (!existsSync25(file)) throw new Error(`no pack at ${path} (an exported pack.json, e.g. public/assets/main/pack.json)`);
   const manifest = JSON.parse(readFileSync23(file, "utf8"));
   if (manifest.format !== 1 || !manifest.assets || !Array.isArray(manifest.atlases)) throw new Error(`${path}: not an artgen pack.json`);
-  return { name: manifest.pack, dir: dirname21(file), manifest };
+  return { name: manifest.pack, dir: dirname22(file), manifest };
 }
 function bind(pk, cls, asset) {
   const a = pk.manifest.assets[asset];
   if (!a) throw new Error(`no asset ${JSON.stringify(asset)} in pack ${pk.name} (tiles: ${Object.entries(pk.manifest.assets).filter(([, v]) => ["tile", "tileset", "texture"].includes(v.kind)).map(([k]) => k).join(", ") || "none"})`);
-  pk.atlases ??= pk.manifest.atlases.map((n) => decodePNG(new Uint8Array(readFileSync23(join25(pk.dir, n)))));
+  pk.atlases ??= pk.manifest.atlases.map((n) => decodePNG(new Uint8Array(readFileSync23(join27(pk.dir, n)))));
   return tilemap_exports.bindTiles(cls, pk.name, asset, a, pk.atlases);
 }
 function parseTileBindings(v) {
@@ -46161,10 +46375,10 @@ function parseTileBindings(v) {
   });
 }
 function write(out, files) {
-  mkdirSync20(out, { recursive: true });
+  mkdirSync21(out, { recursive: true });
   return files.map((f) => {
-    const path = join25(out, f.name);
-    writeFileSync21(path, f.data);
+    const path = join27(out, f.name);
+    writeFileSync22(path, f.data);
     return path;
   });
 }
@@ -46192,17 +46406,17 @@ function exportTilemapFiles(p2, kind, ref, o = {}) {
   if (kind === "dungeon") {
     g = tilemap_exports.dungeonTiles(readDungeon(p2, ref));
     file = dungeonFile(p2, ref);
-    dir = typeof ref === "string" ? join25(dungeonsDir(p2), id2, "out") : dirname21(file);
+    dir = typeof ref === "string" ? join27(dungeonsDir(p2), id2, "out") : dirname22(file);
   } else if (kind === "settlement") {
     g = tilemap_exports.settlementTiles(readSettlement(p2, ref));
     file = settlementFile(p2, ref);
-    dir = typeof ref === "string" ? join25(settlementsDir(p2), id2, "out") : dirname21(file);
+    dir = typeof ref === "string" ? join27(settlementsDir(p2), id2, "out") : dirname22(file);
   } else {
     const m = readMap(p2, ref);
     if (o.cell !== void 0 && !(o.cell > 0)) throw new Error("--cell: map units per cell, above 0");
     g = tilemap_exports.mapTiles(m, map_exports.generateMap(m), { cell: o.cell });
     file = mapFile(p2, ref);
-    dir = typeof ref === "string" ? join25(mapsDir(p2), id2, "out") : dirname21(file);
+    dir = typeof ref === "string" ? join27(mapsDir(p2), id2, "out") : dirname22(file);
   }
   const pairs2 = parseTileBindings(o.tiles);
   if (pairs2.length && !o.pack) throw new Error("--tiles needs --pack <pack.json>");
@@ -46216,7 +46430,7 @@ function exportTilesetFiles(o) {
   const g = tilemap_exports.tilesetTiles(o.asset, { id: o.asset, name: o.asset, color: "#808080" }, { size: o.size, island: !!b.autotile });
   const to = editors(o.to);
   const r = tilemap_exports.exportTilemap(g, { to, xml: o.xml, view: o.view, bindings: [b], name: o.asset });
-  return summarise(null, g, r, write(o.out ?? join25(pk.dir, "tilesets"), r.files));
+  return summarise(null, g, r, write(o.out ?? join27(pk.dir, "tilesets"), r.files));
 }
 function tilemapText(r) {
   const counts = Object.entries(r.counts).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(", ");
@@ -46237,7 +46451,7 @@ var init_tilemap2 = __esm({
     init_map2();
     init_settlement2();
     init_projectfs();
-    shown4 = (p2, f) => relative12(p2?.root ?? process.cwd(), f);
+    shown4 = (p2, f) => relative13(p2?.root ?? process.cwd(), f);
     editors = (v) => v === "both" ? ["tiled", "ldtk"] : v ? [v] : void 0;
   }
 });
@@ -46400,8 +46614,8 @@ ${CORE_OPS.flatMap(usageLines).join("\n")}`;
 
 // ../artgen-cli/src/mesh.ts
 import { createHash as createHash4 } from "node:crypto";
-import { existsSync as existsSync24, mkdirSync as mkdirSync21, readFileSync as readFileSync24, writeFileSync as writeFileSync22 } from "node:fs";
-import { basename as basename8, dirname as dirname22, join as join26, relative as relative13, resolve as resolve17 } from "node:path";
+import { existsSync as existsSync26, mkdirSync as mkdirSync22, readFileSync as readFileSync24, writeFileSync as writeFileSync23 } from "node:fs";
+import { basename as basename8, dirname as dirname23, join as join28, relative as relative14, resolve as resolve17 } from "node:path";
 function baseOf2(a, version) {
   const v = version ?? versionsIn(a).filter((x) => x.startsWith("base.")).pop();
   if (!v) throw new Error(`${a.brief.id}: no base version`);
@@ -46420,16 +46634,16 @@ async function scene3dOf(a, o = {}) {
 async function rigExport(a, o = {}) {
   const version = baseOf2(a, o.version), id2 = a.brief.id;
   const { result, rigged: m } = modelBuild(await recipeOf(a, version), a.dir, {}, { budget: o.budget, mode: o.mode, texels: o.texels, look: o.look, lods: o.lods, keys: o.keys, scale: o.scale, form: "rigged" }, `${id2} ${version}`);
-  const out = o.out ?? join26(a.path, "out"), glb = join26(out, `${id2}.rigged.glb`), strip3 = join26(out, `${id2}-clips.png`);
-  mkdirSync21(out, { recursive: true });
-  writeFileSync22(glb, result.glb);
+  const out = o.out ?? join28(a.path, "out"), glb = join28(out, `${id2}.rigged.glb`), strip3 = join28(out, `${id2}-clips.png`);
+  mkdirSync22(out, { recursive: true });
+  writeFileSync23(glb, result.glb);
   writeGrid(strip3, clipStrip(m, { light: worldLight(a.dir).light, background: background(a) }));
   const r0 = m.lods[0].result;
   return {
     asset: id2,
     version,
-    glb: relative13(process.cwd(), glb),
-    clips: relative13(process.cwd(), strip3),
+    glb: relative14(process.cwd(), glb),
+    clips: relative14(process.cwd(), strip3),
     plan: m.rig.set,
     bones: m.skeleton.bones,
     states: m.clips.map((c) => ({ state: c.state, duration: c.duration, loop: c.loop })),
@@ -46447,16 +46661,16 @@ async function meshExport(a, o = {}) {
   const version = baseOf2(a, o.version), id2 = a.brief.id, set2 = settingsOf(a, o), recipe = await recipeOf(a, version);
   const found = o.cell ? "static" : modelScene(recipe.module, a.dir, a.brief, {}, { label: `${id2} ${version}` }).form, form = found === "articulated" || found === "kit" ? found : "static";
   const { result, mesh: r, cell: cell3, articulated: m } = modelBuild(recipe, a.dir, {}, { ...set2, cell: o.cell, scale: o.scale, form, lods: o.lods, keys: o.keys }, `${id2} ${version}`);
-  const out = o.out ?? join26(a.path, "out"), glb = join26(out, `${id2}.${{ articulated: "parts", kit: "kit", static: "mesh" }[form]}.glb`), tt = join26(out, `${id2}-turntable.png`);
-  mkdirSync21(out, { recursive: true });
-  writeFileSync22(glb, result.glb);
+  const out = o.out ?? join28(a.path, "out"), glb = join28(out, `${id2}.${{ articulated: "parts", kit: "kit", static: "mesh" }[form]}.glb`), tt = join28(out, `${id2}-turntable.png`);
+  mkdirSync22(out, { recursive: true });
+  writeFileSync23(glb, result.glb);
   writeGrid(tt, turntable(viewOfMesh(r), { light: worldLight(a.dir).light, background: background(a) }));
   return {
     asset: id2,
     version,
     cell: cell3,
-    glb: relative13(process.cwd(), glb),
-    turntable: relative13(process.cwd(), tt),
+    glb: relative14(process.cwd(), glb),
+    turntable: relative14(process.cwd(), tt),
     triangles: r.mesh.indices.length / 3,
     vertices: r.mesh.positions.length / 3,
     budget: set2.budget,
@@ -46512,7 +46726,7 @@ function writeCells(c, k, into, src, warnings) {
   const a = into.asset, roles = rolesOf(into.dir, a?.brief.kind), { model, mats } = snapToVox(c, into.dir, roles), bytes = encodeVox(model);
   const base = { from: src.from, size: c.size, voxels: c.cells.length, k, mats, warnings };
   if (a) {
-    const n = Math.max(0, ...versionsIn(a).map((v) => parseVersion(v)).filter((v) => v?.kind === "base").map((v) => v.n)) + 1, version = `base.v${n}`, file2 = join26(a.path, `${version}.js`);
+    const n = Math.max(0, ...versionsIn(a).map((v) => parseVersion(v)).filter((v) => v?.kind === "base").map((v) => v.n)) + 1, version = `base.v${n}`, file2 = join28(a.path, `${version}.js`);
     const view = a.brief.view ?? a.dir.camera.view, pass = passOf(a, version), list6 = Object.values(mats).join(", "), name = basename8(src.from).replace(/[^\w.\- ]/g, "_");
     const draw = view === "stack" ? "  return model(ctx).slices(w, h)[ctx.frame] ?? new ctx.lib.Grid(w, h);" : `  return model(ctx).render(w, h, { renderer: 'raster', view: ${JSON.stringify(view === "fp" ? "billboard" : view)}, facing: ctx.facing${view === "topdown" ? ", at: [w / 2, h / 2]" : ""} });`;
     const source = [
@@ -46534,21 +46748,21 @@ function writeCells(c, k, into, src, warnings) {
       "}",
       ""
     ].join("\n");
-    writeFileSync22(file2, source);
+    writeFileSync23(file2, source);
     const hash3 = src.file ? createHash4("sha256").update(readFileSync24(src.file)).digest("hex").slice(0, 16) : void 0;
     appendLedger(into.ledger ?? a.ledgerPath, { type: "note", asset: a.brief.id, version, by: "agent", note: `${version} ${src.tool === "convert" ? "converted" : "extruded"} from ${name}`, source: { tool: src.tool, from: name, ...hash3 && { sha256: hash3 }, ...src.options, k } });
-    return { ...base, asset: a.brief.id, version, file: relative13(process.cwd(), file2) };
+    return { ...base, asset: a.brief.id, version, file: relative14(process.cwd(), file2) };
   }
   if (into.to === "mesh") {
     const s2 = new Scene3D(dirContext(into.dir), { k }).addVox(model, { mats }), r = buildMesh(s2, { budget: meshBudget() }), file2 = resolve17(into.out ?? `${src.from.replace(/\.[^.]+$/, "")}.mesh.glb`);
-    mkdirSync21(dirname22(file2), { recursive: true });
-    writeFileSync22(file2, meshGlb(r, { name: basename8(file2).replace(/\.mesh\.glb$|\.glb$/, ""), metresPerUnit: 2 / pxPerMetre(into.dir) }));
-    return { ...base, file: relative13(process.cwd(), file2), triangles: r.mesh.indices.length / 3 };
+    mkdirSync22(dirname23(file2), { recursive: true });
+    writeFileSync23(file2, meshGlb(r, { name: basename8(file2).replace(/\.mesh\.glb$|\.glb$/, ""), metresPerUnit: 2 / pxPerMetre(into.dir) }));
+    return { ...base, file: relative14(process.cwd(), file2), triangles: r.mesh.indices.length / 3 };
   }
   const file = resolve17(into.out ?? `${src.from.replace(/\.[^.]+$/, "")}.vox`);
-  mkdirSync21(dirname22(file), { recursive: true });
-  writeFileSync22(file, bytes);
-  return { ...base, file: relative13(process.cwd(), file) };
+  mkdirSync22(dirname23(file), { recursive: true });
+  writeFileSync23(file, bytes);
+  return { ...base, file: relative14(process.cwd(), file) };
 }
 function voxK(a, size2) {
   if (a.brief.height) return size2[2] / (a.brief.height * pxPerMetre(a.dir) / 2);
@@ -46564,7 +46778,7 @@ function voxK(a, size2) {
   return Math.ceil(k * 100) / 100;
 }
 function convertFile(file, into, o = {}) {
-  if (!existsSync24(file)) throw new Error(`${file}: not found`);
+  if (!existsSync26(file)) throw new Error(`${file}: not found`);
   const path = resolve17(file), bytes = new Uint8Array(readFileSync24(path)), unitsPerMetre = pxPerMetre(into.dir) / 2, warnings = [];
   if (/\.vox$/i.test(file)) {
     const m = decodeVox(bytes);
@@ -46612,7 +46826,7 @@ async function extrudeRun(target, into, o = {}) {
     g = (await renderVersion(a, version)).render.cells[0].grid;
     from = `${a.brief.id} ${version}`;
   } else {
-    if (!existsSync24(target)) throw new Error(`${target}: not found`);
+    if (!existsSync26(target)) throw new Error(`${target}: not found`);
     file = resolve17(target);
     g = decodePNG(new Uint8Array(readFileSync24(file)));
   }
@@ -46635,45 +46849,45 @@ var init_mesh = __esm({
 });
 
 // ../artgen-cli/src/p6.ts
-import { mkdirSync as mkdirSync22, writeFileSync as writeFileSync23 } from "node:fs";
-import { join as join27, relative as relative14 } from "node:path";
+import { mkdirSync as mkdirSync23, writeFileSync as writeFileSync24 } from "node:fs";
+import { join as join29, relative as relative15 } from "node:path";
 async function voxelExport(a, o = {}) {
   const { scene, cell: cell3 } = await scene3dOf(a, o);
-  const set2 = scene.voxelSet(), vox = voxFromSet(set2), out = o.out ?? join27(a.path, "out");
-  mkdirSync22(out, { recursive: true });
-  const id2 = a.brief.id, voxFile = join27(out, `${id2}.vox`), glbFile = join27(out, `${id2}.glb`);
-  writeFileSync23(voxFile, encodeVox(vox));
-  writeFileSync23(glbFile, voxelGlb(set2, { scale: o.scale ?? 0.1, name: id2 }));
-  return { vox: relative14(process.cwd(), voxFile), glb: relative14(process.cwd(), glbFile), voxels: set2.cells.length, materials: set2.mats.length, size: vox.size, cell: cell3 };
+  const set2 = scene.voxelSet(), vox = voxFromSet(set2), out = o.out ?? join29(a.path, "out");
+  mkdirSync23(out, { recursive: true });
+  const id2 = a.brief.id, voxFile = join29(out, `${id2}.vox`), glbFile = join29(out, `${id2}.glb`);
+  writeFileSync24(voxFile, encodeVox(vox));
+  writeFileSync24(glbFile, voxelGlb(set2, { scale: o.scale ?? 0.1, name: id2 }));
+  return { vox: relative15(process.cwd(), voxFile), glb: relative15(process.cwd(), glbFile), voxels: set2.cells.length, materials: set2.mats.length, size: vox.size, cell: cell3 };
 }
 function textureRun(dir, name, o) {
   if (!MATERIALS.includes(name)) throw new Error(`unknown material ${name} (have: ${MATERIALS.join(", ")})`);
   const [w, h] = o.size, t = material(name, dirContext(dir), { w, h, seed: o.seed, ramps: o.ramps, scale: o.scale });
   const pre = new Grid(w * 3, h * 3);
   for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) pre.blit(t.grid, i * w, j * h);
-  const files = [join27(o.out, `${name}.png`), join27(o.out, `${name}.n.png`), join27(o.out, `${name}-3x3@4x.png`)];
+  const files = [join29(o.out, `${name}.png`), join29(o.out, `${name}.n.png`), join29(o.out, `${name}-3x3@4x.png`)];
   writeGrid(files[0], t.grid);
   writeGrid(files[1], t.normal);
   writeGrid(files[2], pre.scale(4));
   const repetition = repetitionMetric(t.grid);
-  return { files: files.map((f) => relative14(process.cwd(), f)), seam: seamMetric(t.grid), repetition, issues: repetitionIssues(repetition), ramps: t.ramps };
+  return { files: files.map((f) => relative15(process.cwd(), f)), seam: seamMetric(t.grid), repetition, issues: repetitionIssues(repetition), ramps: t.ramps };
 }
 async function animPreview(a, o = {}) {
   const version = o.version ?? versionsIn(a).pop();
   if (!version) throw new Error(`${a.brief.id}: no versions yet`);
-  const { render: r } = await renderVersion(a, version), out = o.out ?? join27(a.path, "out"), sc = o.scale ?? a.brief.review?.scale ?? 4;
+  const { render: r } = await renderVersion(a, version), out = o.out ?? join29(a.path, "out"), sc = o.scale ?? a.brief.review?.scale ?? 4;
   const defs = stateDefs(a.brief, a.dir, Object.fromEntries(r.states.map((s2) => [s2, r.frames[s2] / Math.max(1, Math.floor(a.brief.anims?.[s2]?.sub ?? 1))])));
   const states2 = o.state ? [o.state] : r.states, facings = o.facing ? [o.facing] : [r.facings[0]];
   for (const s2 of states2) if (!r.states.includes(s2)) throw new Error(`${a.brief.id}: no state ${s2} (has ${r.states.join(", ")})`);
   for (const f of facings) if (!r.facings.includes(f)) throw new Error(`${a.brief.id}: no facing ${f} (has ${r.facings.join(", ")})`);
-  mkdirSync22(out, { recursive: true });
+  mkdirSync23(out, { recursive: true });
   const res = { files: [], states: [] };
   for (const s2 of states2) for (const f of facings) {
     const frames = r.cells.filter((c) => c.state === s2 && c.facing === f).sort((x, y) => x.frame - y.frame).map((c) => c.grid.scale(sc)), d = displayDurations(defs[s2]);
-    const base = join27(out, `${a.brief.id}-${version}-${s2}-${f}`);
-    writeFileSync23(`${base}.gif`, encodeGIF(frames, d));
-    writeFileSync23(`${base}.apng`, encodeAPNG(frames, d));
-    res.files.push(relative14(process.cwd(), `${base}.gif`), relative14(process.cwd(), `${base}.apng`));
+    const base = join29(out, `${a.brief.id}-${version}-${s2}-${f}`);
+    writeFileSync24(`${base}.gif`, encodeGIF(frames, d));
+    writeFileSync24(`${base}.apng`, encodeAPNG(frames, d));
+    res.files.push(relative15(process.cwd(), `${base}.gif`), relative15(process.cwd(), `${base}.apng`));
     res.states.push({ state: s2, facing: f, frames: frames.length, ms: d.reduce((x, y) => x + y, 0) });
   }
   return res;
@@ -46683,16 +46897,16 @@ function fxRun(dir, name, o) {
   const line3 = dir.line.outer === "none" ? false : (g) => dir.line.outer === "selout" ? post_exports.selout(g, Object.values(dc.pal), dc.outline) : post_exports.outline(g, dc.outline);
   const layers = preset(name, { w, h, duration });
   const frames = Array.from({ length: o.frames }, (_, i) => particles(dc, { w, h, t: i / o.frames, duration, layers, seed: o.seed ?? 1, line: line3 }));
-  mkdirSync22(o.out, { recursive: true });
+  mkdirSync23(o.out, { recursive: true });
   const strip3 = new Grid(o.frames * (w + 1) - 1, h);
   frames.forEach((f, i) => strip3.blit(f, i * (w + 1), 0));
-  const files = [join27(o.out, `${name}.png`), join27(o.out, `${name}-onion@${sc}x.png`), join27(o.out, `${name}.gif`), join27(o.out, `${name}.apng`)];
+  const files = [join29(o.out, `${name}.png`), join29(o.out, `${name}-onion@${sc}x.png`), join29(o.out, `${name}.gif`), join29(o.out, `${name}.apng`)];
   writeGrid(files[0], strip3);
   writeGrid(files[1], onionSkin(frames).scale(sc));
   const big = frames.map((f) => f.scale(sc)), d = frames.map(() => Math.round(1e3 / fps));
-  writeFileSync23(files[2], encodeGIF(big, d));
-  writeFileSync23(files[3], encodeAPNG(big, d));
-  return { files: files.map((f) => relative14(process.cwd(), f)), fill: fillQA(frames, dir), frames: o.frames };
+  writeFileSync24(files[2], encodeGIF(big, d));
+  writeFileSync24(files[3], encodeAPNG(big, d));
+  return { files: files.map((f) => relative15(process.cwd(), f)), fill: fillQA(frames, dir), frames: o.frames };
 }
 var init_p6 = __esm({
   "../artgen-cli/src/p6.ts"() {
@@ -46705,10 +46919,10 @@ var init_p6 = __esm({
 });
 
 // ../artgen-cli/src/report.ts
-import { existsSync as existsSync25, readdirSync as readdirSync14, writeFileSync as writeFileSync24 } from "node:fs";
-import { join as join28, resolve as resolve18 } from "node:path";
+import { existsSync as existsSync27, readdirSync as readdirSync14, writeFileSync as writeFileSync25 } from "node:fs";
+import { join as join30, resolve as resolve18 } from "node:path";
 function assetDirs(root) {
-  return readdirSync14(root, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync25(join28(root, d.name, "brief.json"))).map((d) => join28(root, d.name));
+  return readdirSync14(root, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync27(join30(root, d.name, "brief.json"))).map((d) => join30(root, d.name));
 }
 async function report(root, opts = {}) {
   const assets = assetDirs(root).map((p2) => openAsset(p2));
@@ -46763,7 +46977,7 @@ Price basis (same as artlab): $${PRICE2.inPerM}/M input (review images), $${PRIC
 Totals: ${tot.out} output tok, ${tot.inp} review tok, est. $${cost(tot.out, tot.inp).toFixed(3)}. Average gain from revisions ${avg((s2) => s2.revisionGain)}, from the finishing pass ${avg((s2) => s2.finishGain)}. ${summaries.filter((s2) => s2.met).length}/${summaries.length} assets at or above target.
 `;
   if (opts.out) {
-    writeFileSync24(opts.out, md);
+    writeFileSync25(opts.out, md);
     await finalComparison(assets, summaries, resolve18(opts.out, "..", "final-comparison.png"));
   }
   return { markdown: md, summaries };
@@ -46795,126 +47009,9 @@ var init_report = __esm({
   }
 });
 
-// ../artgen-cli/src/stages.ts
-import { existsSync as existsSync26, mkdirSync as mkdirSync23, writeFileSync as writeFileSync25 } from "node:fs";
-import { dirname as dirname23, join as join29 } from "node:path";
-function placeholderRun(a, o = {}) {
-  const file = placeholderPath(a);
-  if (existsSync26(file) && !o.force) throw new Error(`${a.brief.id}: ${file} exists \u2014 pass --force to write the defaults over it`);
-  if (a.project) ensureAssetDir(a.project, a.brief, a.dir);
-  else mkdirSync23(a.path, { recursive: true });
-  const ph = { ...defaultPlaceholder(a.brief, a.dir), ...o.size && { size: o.size }, ...o.pivot && { pivot: o.pivot }, ...o.ramp && { ramp: o.ramp } };
-  writeFileSync25(file, JSON.stringify(ph, null, 2) + "\n");
-  const r = renderAsset(placeholderModule(ph), { dir: a.dir, brief: a.brief }), png = join29(outDir(a), "placeholder.png"), sc = a.brief.review?.scale ?? 4;
-  writeGrid(png, strip2(r).scale(sc));
-  const key3 = placeholderKey(ph);
-  appendLedger(a.ledgerPath, { type: "stage", asset: a.brief.id, stage: "placeholder", event: "written", key: key3, by: "agent" });
-  return { file, png, key: key3, placeholder: ph, checks: placeholderChecks(ph, a.brief, a.dir) };
-}
-async function stagesRun(a, version) {
-  const r = await renderVersion(a, version), ledger = ledgerFor(a), keys = r.stages.keys;
-  const approval = [...ledger].reverse().find((e) => e.type === "approve" && e.by === "user" && e.stages && typeof e.stages === "object");
-  const states2 = Object.fromEntries(STAGES.map((s2) => {
-    const key3 = keys[s2];
-    if (key3 === void 0) return [s2, "n/a"];
-    if (s2 === "placeholder" || s2 === "shape" || s2 === "size") {
-      const sv = stageState(ledger, s2), same4 = (k) => k !== void 0 && (s2 === "size" ? sizeMatches(k, key3) : k === key3);
-      if (same4(sv.latest?.key)) return [s2, sv.latest.verdict === "approve" ? "approved" : "rejected"];
-      return [s2, stageVerdicts(ledger, s2).some((v) => v.verdict === "approve") ? "changed" : "new"];
-    }
-    const was = approval?.stages?.[s2];
-    return [s2, was === void 0 ? "new" : was === key3 ? "approved" : "changed"];
-  }));
-  return { id: a.brief.id, version, keys, states: states2, checks: r.stages.checks, gates: gatesOf(a) };
-}
-async function stageVerdict(a, stage, verdict2, o = {}) {
-  let version = o.version, key3, checks;
-  if (stage === "placeholder") {
-    const ph = effectivePlaceholder(a);
-    key3 = placeholderKey(ph);
-    checks = placeholderChecks(ph, a.brief, a.dir);
-    version = void 0;
-  } else {
-    if (!version) {
-      const next4 = (await passState(a)).next;
-      version = next4.action === "stage-gate" && next4.stage === stage ? next4.version : void 0;
-      if (!version && stage === "size" && existsSync26(join29(a.path, "base.v1.js"))) version = "base.v1";
-      if (!version) {
-        const scored = ledgerFor(a).filter((e) => isVersionScore(e) && e.version && parseVersion(e.version)?.kind === "base").map((e) => parseVersion(e.version));
-        version = scored.sort((x, y) => x.n - y.n).pop()?.name;
-      }
-      if (!version) throw new Error(`${a.brief.id}: no scored base to ${verdict2} the ${stage} of \u2014 pass --version`);
-    }
-    const r = await renderVersion(a, version);
-    key3 = r.stages.keys[stage];
-    checks = r.stages.checks.filter((c) => c.stage === "shape");
-  }
-  const failing = checks.filter((c) => c.status === "fail");
-  if (verdict2 === "approve" && failing.length && !o.force) throw new Error(`${a.brief.id}: the ${stage} checks fail (${failing.map((c) => `${c.id}: ${c.detail}`).join("; ")}) \u2014 fix it, or pass --force to approve it as it is`);
-  const entry2 = {
-    type: "stage",
-    asset: a.brief.id,
-    stage,
-    verdict: verdict2,
-    key: key3,
-    ...version && { version },
-    ...o.note && { note: o.note },
-    ...verdict2 === "approve" && failing.length && { forced: true },
-    by: "user",
-    ...o.via && { via: o.via }
-  };
-  appendLedger(a.ledgerPath, entry2);
-  return { entry: entry2, checks };
-}
-async function shapeReview(a, version, stage = "shape") {
-  const cur = await renderVersion(a, version), cfg = a.project ? projectConfig(a.project) : void 0;
-  let placeholder;
-  try {
-    placeholder = readPlaceholder(a);
-  } catch {
-  }
-  const checks = cur.stages.checks.filter((c) => c.stage === "shape"), R3 = a.brief.review ?? {};
-  const title = stage === "size" ? `${R3.label ?? a.brief.id} - ${version} size: ${sizeLine(cur.stages.keys.size)}` : `${R3.label ?? a.brief.id} - ${version} shape`;
-  const sheet = shapeSheet(cur.render, a.dir, { title, placeholder, checks, maxEdge: cfg?.budget?.maxSheetEdge });
-  const path = join29(outDir(a), `${stage}-${version}.png`), tokens = imageTokens(sheet.w, sheet.h);
-  mkdirSync23(dirname23(path), { recursive: true });
-  writeGrid(path, sheet);
-  appendLedger(a.ledgerPath, { type: "review", asset: a.brief.id, version, pass: passOf(a, version), stage, sheet: relPath(a, path), imageTokens: tokens, by: "agent" });
-  return { path, tokens, render: cur, stage, checks };
-}
-function sizeLine(key3) {
-  const m = key3 ? parseSizeKey(key3) : void 0;
-  return m ? Object.entries(m.facings).map(([f, v]) => `${f} ${v.h}x${v.w} px`).join(", ") : "no shape";
-}
-var WHY_NA, whyNotApplicable;
-var init_stages3 = __esm({
-  "../artgen-cli/src/stages.ts"() {
-    "use strict";
-    init_src5();
-    init_src5();
-    init_asset();
-    init_bench2();
-    init_node();
-    init_project();
-    init_w2();
-    WHY_NA = {
-      placeholder: "no placeholder",
-      shape: "no shape",
-      size: "no shape",
-      rig: "not rigged",
-      decorate: "",
-      decal: "no decals",
-      lighting: "no normal maps",
-      rotation: "not rotated",
-      animation: ""
-    };
-    whyNotApplicable = (s2) => WHY_NA[s2];
-  }
-});
-
 // ../artgen-cli/src/ops/art-shared.ts
-import { existsSync as existsSync27 } from "node:fs";
-import { join as join30 } from "node:path";
+import { existsSync as existsSync28 } from "node:fs";
+import { join as join31 } from "node:path";
 function versionOf(ctx, a, i, mcpEmpty) {
   if (typeof i.version === "string") return i.version;
   const vs = versionsIn(a);
@@ -46923,11 +47020,11 @@ function versionOf(ctx, a, i, mcpEmpty) {
   return vs[vs.length - 1];
 }
 function toolDirection(cmd, project2, override) {
-  const file = override ?? (project2 ? join30(project2.art, "direction.json") : void 0);
+  const file = override ?? (project2 ? join31(project2.art, "direction.json") : void 0);
   const fix = "lock one first (artgen direction candidates \u2192 tile \u2192 lock, or /artgen-direction in Claude Code), or pass --direction <file|benchmark>";
-  if (override && !existsSync27(override) && ["benchmark", "alt"].includes(override)) return { p: project2, dir: resolveDirection(override) };
-  if (override && !existsSync27(override)) throw new Error(`${cmd}: --direction ${override}: no such file (or bench direction: benchmark, alt)`);
-  if (!file || !existsSync27(file)) throw new Error(`${cmd}: no art direction found \u2014 ${fix}`);
+  if (override && !existsSync28(override) && ["benchmark", "alt"].includes(override)) return { p: project2, dir: resolveDirection(override) };
+  if (override && !existsSync28(override)) throw new Error(`${cmd}: --direction ${override}: no such file (or bench direction: benchmark, alt)`);
+  if (!file || !existsSync28(file)) throw new Error(`${cmd}: no art direction found \u2014 ${fix}`);
   const raw = readJson(file), v = validateDirection(raw);
   if (!v.ok) throw new Error(raw?.status === "draft" && !override ? `${cmd}: the art direction is still a draft \u2014 ${fix}` : `${cmd}: ${file} is not a valid direction:
   ${v.errors.join("\n  ")}`);
@@ -46966,13 +47063,13 @@ var init_art_shared = __esm({
     stepName = (s2) => s2.action === "stage-gate" ? `${s2.action} ${s2.stage}${s2.version ? ` ${s2.version}` : ""}` : `${s2.action} ${s2.version ?? ""}`;
     statusTable = (rows3) => rows3.map((r) => `  ${r.id.padEnd(16)} ${r.status.padEnd(11)} ${r.final ? `${r.final} ${r.score ?? "-"}${r.blind !== void 0 ? ` b${r.blind}` : ""}${r.gate === false ? " GATE FAIL" : ""}${r.belowBar ? " BELOW BAR" : ""}${r.top ? ` final\u2260best (${r.top.version} ${r.top.score})` : ""}` : r.next ? stepName(r.next) : ""}${r.issues.length ? `
 ${r.issues.map((i) => `      issue: ${i}`).join("\n")}` : ""}`).join("\n");
-    packetLine = (x) => `  ${x.id.padEnd(16)} ${stepName(x.step)}${x.writes.length ? ` \u2192 writes ${x.writes.join(", ")}` : ""}${x.resume ? " (resume: written, never reviewed \u2014 check it, complete it, review it)" : ""}`;
-    projectPng = (ctx, f) => pngFile(join30(ctx.project().root, f));
+    packetLine = (x) => `  ${x.id.padEnd(16)} ${stepName(x.step)}${x.writes.length ? ` \u2192 writes ${x.writes.join(", ")}` : ""}${x.resume ? " (resume: written, never reviewed \u2014 check it, complete it, review it)" : ""}${x.refsheet ? ` \xB7 read ${x.refsheet} first` : ""}`;
+    projectPng = (ctx, f) => pngFile(join31(ctx.project().root, f));
   }
 });
 
 // ../artgen-cli/src/ops/art-asset.ts
-import { join as join31 } from "node:path";
+import { join as join32 } from "node:path";
 var PASS_NEXT, passRows, nextLine, passStatus, passNext, render10, review, conformance2, score, variants, reportOp2, voxel, anim, texture, fx, bench;
 var init_art_asset = __esm({
   "../artgen-cli/src/ops/art-asset.ts"() {
@@ -47037,8 +47134,8 @@ var init_art_asset = __esm({
         const r = await renderVersion(a, version, { variant, stages });
         let files = [];
         if (ctx.surface === "cli") {
-          files = writeRender(a, r, variant ? join31(a.path, "out", `variant-${variant}`) : void 0);
-          if (stages) for (const [k, g] of stages) writeGrid(join31(a.path, "out", "stages", version, `${k.replace(/\//g, "_")}.png`), g);
+          files = writeRender(a, r, variant ? join32(a.path, "out", `variant-${variant}`) : void 0);
+          if (stages) for (const [k, g] of stages) writeGrid(join32(a.path, "out", "stages", version, `${k.replace(/\//g, "_")}.png`), g);
         }
         return { id: a.brief.id, version, r, files };
       },
@@ -47242,7 +47339,7 @@ var init_art_asset = __esm({
           m[k] = v;
           return m;
         }, {}) : i.ramps;
-        const out = mcp ? join31(pr.art, "sheets", "textures") : i.out ?? (pr ? join31(pr.art, "sheets", "textures") : "artgen-out");
+        const out = mcp ? join32(pr.art, "sheets", "textures") : i.out ?? (pr ? join32(pr.art, "sheets", "textures") : "artgen-out");
         return { material: i.material, size: size2, r: textureRun(dir, i.material, { size: size2, seed: typeof i.seed === "number" ? i.seed : void 0, ramps, scale: typeof i.scale === "number" ? i.scale : void 0, out }) };
       },
       cli: {
@@ -47284,7 +47381,7 @@ var init_art_asset = __esm({
         if (i.list === true || mcp && !i.preset) return { list: PRESET_NAMES };
         if (!i.preset) throw new Error("fx: name a preset (artgen fx --list)");
         const { p: pr, dir } = mcp ? { p: ctx.project(), dir: typeof i.direction === "string" ? resolveDirection(ctx.direction(i.direction)) : requireLocked(ctx.project()) } : toolDirection("fx", ctx.findProject(), i.direction);
-        const size2 = sizeOf2(i.size), out = mcp ? join31(pr.art, "sheets", "fx") : i.out ?? (pr ? join31(pr.art, "sheets", "fx") : "artgen-out");
+        const size2 = sizeOf2(i.size), out = mcp ? join32(pr.art, "sheets", "fx") : i.out ?? (pr ? join32(pr.art, "sheets", "fx") : "artgen-out");
         return { preset: i.preset, size: size2, r: fxRun(dir, i.preset, { size: size2, frames: typeof i.frames === "number" ? i.frames : 8, seed: typeof i.seed === "number" ? i.seed : void 0, scale: typeof i.scale === "number" ? i.scale : void 0, out }) };
       },
       cli: {
@@ -47333,11 +47430,11 @@ var init_art_asset = __esm({
 });
 
 // ../artgen-cli/src/ops/art-direction.ts
-import { existsSync as existsSync28, readFileSync as readFileSync25 } from "node:fs";
-import { join as join32 } from "node:path";
+import { existsSync as existsSync29, readFileSync as readFileSync25 } from "node:fs";
+import { join as join33 } from "node:path";
 function readColors(src, n = 16) {
   if (/^#?[0-9a-f]{6}(,#?[0-9a-f]{6})*$/i.test(src)) return src.split(",").map((c) => "#" + c.replace("#", "").toLowerCase());
-  if (!existsSync28(src)) throw new Error(`${src}: not found`);
+  if (!existsSync29(src)) throw new Error(`${src}: not found`);
   if (src.endsWith(".png")) return extractPalette(readGrid(src), n).colors;
   const t = readFileSync25(src, "utf8");
   return src.endsWith(".gpl") ? parseGpl(t) : parseHexPalette(t);
@@ -47389,7 +47486,7 @@ var init_art_direction = __esm({
         from: p.str("an interview file (default art/interview.json)")
       },
       run(i, ctx) {
-        const pr = ctx.project(), base = i.from ? readInterview(i.from) : existsSync28(join32(pr.art, "interview.json")) ? readJson(join32(pr.art, "interview.json")) : {};
+        const pr = ctx.project(), base = i.from ? readInterview(i.from) : existsSync29(join33(pr.art, "interview.json")) ? readJson(join33(pr.art, "interview.json")) : {};
         const iv = {
           ...base,
           pitch: i.pitch ?? base.pitch ?? "",
@@ -47563,7 +47660,7 @@ style sheet: ${r.sheet}`
       run(i, ctx) {
         const colors = readColors(i.file, i.n ?? 16), ramps = rampsFromColors(colors);
         if (i.interview) {
-          const f = join32(ctx.project().art, "interview.json"), iv = existsSync28(f) ? readJson(f) : { pitch: "" };
+          const f = join33(ctx.project().art, "interview.json"), iv = existsSync29(f) ? readJson(f) : { pitch: "" };
           writeJson(f, { ...iv, colors });
         }
         if (i.swatch) swatch(colors, i.swatch);
@@ -47609,12 +47706,12 @@ ${Object.entries(r.ramps).map(([k, x]) => `  ${k}: ${x.join(" ")}`).join("\n")}$
       run(i, ctx) {
         const pr = ctx.findProject(), view = i.view ?? (pr && (() => {
           try {
-            return readJson(join32(pr.art, "direction.json")).camera?.view;
+            return readJson(join33(pr.art, "direction.json")).camera?.view;
           } catch {
             return void 0;
           }
         })()) ?? "topdown";
-        const path = i.dir ?? (pr ? join32(pr.art, "assets", i.kind, i.id) : i.id);
+        const path = i.dir ?? (pr ? join33(pr.art, "assets", i.kind, i.id) : i.id);
         return { id: i.id, path, ...newAsset(path, { id: i.id, kind: i.kind, view, size: sizeKey2(i.size), states: i.states, directions: i.directions, notes: i.notes }) };
       },
       cli: {
@@ -47638,43 +47735,6 @@ next: edit base.v1.js for the brief, then artgen review ${r.path}`,
       mcp: { content: (r, _i, ctx) => [text({ file: ctx.rel(r.file), base: r.base })] },
       python: {}
     });
-  }
-});
-
-// ../artgen-cli/src/refsheet.ts
-import { join as join33 } from "node:path";
-function sheetVersion(vs, given) {
-  if (given) {
-    if (!vs.includes(given)) throw new Error(`refsheet: no ${given} (have ${vs.join(", ") || "no versions"})`);
-    return given;
-  }
-  return vs.includes("base.v1") ? "base.v1" : vs.filter((v) => parseVersion(v)?.kind === "base").pop();
-}
-async function refsheet(p2, id2, o = {}) {
-  const dir = requireLocked(p2), b = readBriefs(p2).find((x) => x.id === id2);
-  if (!b) throw new Error(`no brief ${id2}`);
-  const a = openAsset(assetPathOf(p2, b)), anchors2 = anchorsFor(a), version = sheetVersion(versionsIn(a), o.version);
-  const items = anchors2.map((x) => ({ id: x.label, kind: b.kind, grid: x.grid }));
-  if (version) {
-    const v = await renderVersion(a, version);
-    items.push({ id: `${id2} ${version}`, kind: b.kind, grid: v.render.cells[0].grid, drawn: drawnHeight(standFrames(v.render)), height: b.height });
-  }
-  const rows3 = items.length ? [{ label: `size: ${version ? `${id2} ${version} beside ` : ""}${anchors2.length ? anchors2.map((x) => x.label).join(", ") : "no anchors in the direction"}`, grid: roster(items, { bg: dir.background ?? "#202020", pxPerMetre: pxPerMetre(dir), seed: 1, scale: 3 }).pages[0].lineup, scale: 1 }] : [];
-  const { refs, warnings } = loadRefs(p2, [...b.refs ?? [], ...o.images ?? []]);
-  const reads = b.reads ?? b.notes;
-  const sheet = reviewSheet({ title: `${id2} (${b.kind}) - must read: ${reads ?? "no reads line in the brief"}`, rows: rows3, ...refs.length && { refs } });
-  const path = join33(outDir(a), "refsheet.png");
-  writeGrid(path, sheet);
-  return { path, tokens: imageTokens(sheet.w, sheet.h), ...version && { version }, anchors: anchors2.map((x) => x.label), refs: refs.length, ...reads && { reads }, warnings };
-}
-var init_refsheet = __esm({
-  "../artgen-cli/src/refsheet.ts"() {
-    "use strict";
-    init_src5();
-    init_asset();
-    init_node();
-    init_w2();
-    init_workflow2();
   }
 });
 
@@ -47857,7 +47917,7 @@ ${r.warnings.map((w) => `  ${w}`).join("\n")}`).join("\n") : "no brief warnings"
       module: "art",
       effect: "write",
       summary: "One tick of the autonomous run: scaffold, mark finals, hold v2 for the v1 roster and name the next step.",
-      description: "One tick of the autonomous production run: scaffold missing assets from templates, mark finished pipelines final, and name the next step. parallel: n also returns a round of up to n maker packets (one subagent per asset; each writes only its own files, then runs render + review; resume: true = a version written but never reviewed, complete and review it) and the main agent's review steps. wave: finish n assets before starting more (survives usage-limit pauses: call make again, the ledger is the state). roster: assets held at v1 for the v1 roster review (artgen roster --stage v1); finalRoster: finals with no roster review yet.",
+      description: "One tick of the autonomous production run: scaffold missing assets from templates, mark finished pipelines final, and name the next step. parallel: n also returns a round of up to n maker packets (one subagent per asset; each writes only its own files, then runs render + review; resume: true = a version written but never reviewed, complete and review it; refsheet: the reference sheet make built for the asset, read by its maker and blind reviewer first) and the main agent's review steps. wave: finish n assets before starting more (survives usage-limit pauses: call make again, the ledger is the state). roster: assets held at v1 for the v1 roster review (artgen roster --stage v1); finalRoster: finals with no roster review yet.",
       params: {
         ids: idsParam(),
         // text on the command line, numbers on MCP: the check below reads both and says what it always has
@@ -47901,7 +47961,7 @@ ${r.warnings.map((w) => `  ${w}`).join("\n")}`).join("\n") : "no brief warnings"
               ...r.work.main.length ? ["main agent (reviews, blind re-scores \u2014 fresh art-reviewer per sheet):", ...r.work.main.map((x) => pk(x))] : []
             ] : [],
             ...r.roster ? [`v1 roster: ${r.roster.ids.join(", ")} wait for it \u2014 ${r.roster.why}`] : [],
-            r.next ? `next: ${r.next.id} \u2014 ${stepName(r.next.step)} (${r.next.path}) \u2014 ${r.next.step.why}` : r.roster ? "next: artgen roster --stage v1, a fresh art-reviewer in roster mode, then artgen roster record <its json> --reviewer art-reviewer" : r.finalRoster?.length ? `next: the final roster (${r.finalRoster.length} finals have no roster review): artgen roster, a fresh art-reviewer, artgen roster record \u2014 then the gallery` : "next: nothing left in the pipeline \u2014 show the gallery to the user (artgen gallery)"
+            r.next ? `next: ${r.next.id} \u2014 ${stepName(r.next.step)} (${r.next.path}) \u2014 ${r.next.step.why}${r.next.refsheet ? `; reference sheet: ${r.next.refsheet}` : ""}` : r.roster ? "next: artgen roster --stage v1, a fresh art-reviewer in roster mode, then artgen roster record <its json> --reviewer art-reviewer" : r.finalRoster?.length ? `next: the final roster (${r.finalRoster.length} finals have no roster review): artgen roster, a fresh art-reviewer, artgen roster record \u2014 then the gallery` : "next: nothing left in the pipeline \u2014 show the gallery to the user (artgen gallery)"
           ].join("\n");
         }
       },
@@ -48395,7 +48455,7 @@ var init_art_stages = __esm({
 });
 
 // ../artgen-cli/src/ops/art-image.ts
-import { existsSync as existsSync29, writeFileSync as writeFileSync27 } from "node:fs";
+import { existsSync as existsSync30, writeFileSync as writeFileSync27 } from "node:fs";
 import { join as join34, resolve as resolve19 } from "node:path";
 function nearestRole2(ramps, roles, rgb) {
   let best = "", bd = Infinity;
@@ -48498,7 +48558,7 @@ next: artgen render ${r.asset} --version ${r.version}, then review it`,
       mcp: { exclude: PLACE },
       python: {}
     });
-    isPicture = (s2) => typeof s2 === "string" && /\.png$/i.test(s2) && existsSync29(s2);
+    isPicture = (s2) => typeof s2 === "string" && /\.png$/i.test(s2) && existsSync30(s2);
     cut = defineOp({
       name: "cut",
       module: "art",
@@ -48528,7 +48588,7 @@ next: artgen render ${r.asset} --version ${r.version}, then review it`,
         if (i.threshold !== void 0 && i.threshold !== "otsu" && !(Number.isFinite(+i.threshold) && +i.threshold >= 0 && +i.threshold <= 255)) throw new Error("--threshold: otsu or a grey level from 0 to 255");
         if (i.scale !== void 0 && !(i.scale >= 1 && i.scale <= 32)) throw new Error("--scale: a whole number from 1 to 32");
         let img, mask, out, id2, source;
-        if (/\.png$/i.test(i.target) && !existsSync29(i.target)) throw new Error(`${i.target}: not found`);
+        if (/\.png$/i.test(i.target) && !existsSync30(i.target)) throw new Error(`${i.target}: not found`);
         if (isPicture(i.target)) {
           const file = resolve19(i.target);
           img = readPicture(file);
@@ -48574,18 +48634,18 @@ next: artgen render ${r.asset} --version ${r.version}, then review it`,
 });
 
 // ../artgen-cli/src/loop/pr-review.ts
-import { copyFileSync as copyFileSync5, existsSync as existsSync30, mkdirSync as mkdirSync24, readdirSync as readdirSync15, rmSync as rmSync3, writeFileSync as writeFileSync28 } from "node:fs";
+import { copyFileSync as copyFileSync5, existsSync as existsSync31, mkdirSync as mkdirSync24, readdirSync as readdirSync15, rmSync as rmSync3, writeFileSync as writeFileSync28 } from "node:fs";
 import { join as join35, resolve as resolve20 } from "node:path";
 function sheetFor(p2, row, version) {
   const a = openAsset(join35(p2.root, row.path)), s2 = [...ledgerFor(a)].reverse().find((e) => e.type === "review" && e.version === version && !e.stage && typeof e.sheet === "string")?.sheet;
   if (!s2) return void 0;
   const f = resolve20(p2.art, String(s2).split(",")[0]);
-  return existsSync30(f) ? f : void 0;
+  return existsSync31(f) ? f : void 0;
 }
 async function prepareReview(p2, o = {}) {
   const all = await projectStatus(p2, o.ids), rows3 = all.filter((r) => r.final && (o.ids?.length || r.status === "final"));
   const dir = join35(p2.art, "review");
-  if (existsSync30(dir)) {
+  if (existsSync31(dir)) {
     for (const f of readdirSync15(dir)) if (/^[\w-]+-(base|finish)\.v\d+(-shape|-size)?\.png$|^[\w-]+-placeholder\.png$|^REVIEW\.md$/.test(f)) rmSync3(join35(dir, f));
   }
   mkdirSync24(dir, { recursive: true });
@@ -48597,7 +48657,7 @@ async function prepareReview(p2, o = {}) {
       const s2 = [...ledgerFor(a)].reverse().find((e) => e.type === "review" && e.stage === g.stage && e.version === g.version && typeof e.sheet === "string")?.sheet;
       return s2 ? resolve20(p2.art, String(s2)) : void 0;
     })() : join35(outDir(a), "placeholder.png");
-    if (src && existsSync30(src)) {
+    if (src && existsSync31(src)) {
       const name = g.stage === "placeholder" ? `${id2}-placeholder.png` : `${id2}-${g.version}-${g.stage}.png`;
       copyFileSync5(src, join35(dir, name));
       item.sheet = name;

@@ -139,7 +139,7 @@ are cheap to fix.
 Every version is also read as **stages**: placeholder, shape, decorate (the look), animation. Each has a key (`node tools/artgen/artgen.js stages <id>` prints them and says
 which the user approved as they are now), so a revision that keeps the silhouette keeps the shape key and needs no new shape review. Two stages can be
 gated, so the user sees the cheap thing before the expensive one is built on it. Gates are per kind (`review.gates` in the config; `artgen init` gates the
-**shape** of characters and creatures) or per brief (`brief add --gates placeholder,shape`); projects without gates run as before.
+**size** of characters and creatures, older projects their **shape**) or per brief (`brief add --gates placeholder,shape`); projects without gates run as before.
 - **Placeholder.** `node tools/artgen/artgen.js placeholder <id>` writes `placeholder.json` (flat shapes at the brief's size, pivot, footprint and collision box, the anchors
   the template will export), renders `out/placeholder.png` and checks it. When the game wants something to run with now, `node tools/artgen/artgen.js export
   --placeholders` puts every asset that is not approved into the pack from its placeholder (`placeholder: true` in `pack.json`, same animation contract);
@@ -151,24 +151,30 @@ gated, so the user sees the cheap thing before the expensive one is built on it.
   `node tools/artgen/artgen.js stage approve <id> shape --note "<their words>"`, or `stage reject <id> shape --note "<what they asked for>"`, after which the next base
   redraws the silhouette and form before any decoration. Approve refuses while a shape check *fails* (`--force` only when the user says so). After the approval
   keep the approved silhouette: v2 and v3 decorate it, and `artgen stages <id>` shows whether the shape moved (`changed` asks the user again).
-- **Size** (new projects gate characters and creatures on it). With a size gate **v1 is a blockout**: flat primitive shapes (boxes, ellipses, capsules)
-  on the rig at the brief's size, one colour per piece, no outline, shading or detail. It is never scored: the maker ends with its size sheet
-  (`node tools/artgen/artgen.js review <id> --version base.v1 --stage size`), and then `make` / `pass next` return `stage-gate size`. Run `node tools/artgen/artgen.js lineup` (one sheet of every blockout waiting, beside finished assets, with drawn heights against the briefs)
+- **Size** (new projects gate characters and creatures on it). With a size gate **v1 is a blockout, built by script**: `make` scaffolds base.v1
+  from the template with `blockout: true` in its meta, so the engine draws it flat (one colour per piece, no outline, shading or procedural layers), and
+  builds its size sheet (`out/size-base.v1.png`) itself. No maker is spawned for it and it is never scored: `make` / `pass next` return `stage-gate size`
+  straight away. Run `node tools/artgen/artgen.js lineup` (one sheet of every blockout waiting, beside finished assets, with drawn heights against the briefs)
   and show it to the user; record each answer with `node tools/artgen/artgen.js stage approve <id> size` or `stage reject <id> size --note "<what to change>"` (a reject
-  changes base.v1 itself). After the approval v2 is drawn on the blockout. The gate compares sizes with a tolerance (height ±10 %, width ±25 %, 1 px on
+  sends a maker to change base.v1 itself, then `node tools/artgen/artgen.js review <id> --version base.v1 --stage size` sends it back to the gate).  After the approval v2 is drawn on the blockout (its maker drops `blockout: true`; it would be ignored past base.v1 anyway). The gate compares sizes with a tolerance (height ±10 %, width ±25 %, 1 px on
   the ground row and bones, same number of pieces), so gear, decoration and the outline never reopen it. A shield or wings apart from the body: set the
   brief's `pieces: 2`, or `shape-connected` fails.
 - **Layers.** A brief with `layered: true` (`brief add --layered`) starts from a layered template (docs/LAYERS.md): `export const layers` with body, clothing,
   gear, face, decoration, colour, outline, lighting, composed in that order. When the user's feedback is about one part, pass `--layer <name>` with
   `feedback --route base`; the maker changes only that layer and the review warns if others changed. Sprites of 40 px or less skip the face and decoration
-  layers (they do not read at that size); `min-feature` flags named shapes thinner than the direction's `detail.minFeaturePx`.
+  layers (they do not read at that size), and the face anchors go with them, so the finish paints no face there; `min-feature` flags named shapes thinner than the direction's `detail.minFeaturePx`.
 - **Reference sheet** (docs/REFSHEET.md). Give each brief a `reads` line (`brief add --reads "blades in both hands"`): what must read at game size.
-  Before a maker starts, and before a blind re-score, run `node tools/artgen/artgen.js refsheet <id>` and hand the same `out/refsheet.png` to both: the anchors and the
-  blockout on one ground line, the reads line, the reference images.
+  `make` builds `out/refsheet.png` for every brief with a `reads` line or reference images (and rebuilds it when the brief or the version it shows
+  changes) and names it in the packet (`refsheet`, and `next.refsheet` without `--parallel`): hand that same sheet to the maker and to the blind
+  reviewer. It holds the anchors and the blockout on one ground line, the reads line and the reference images. `node tools/artgen/artgen.js refsheet <id>` builds one
+  by hand (`--version`, `--images`).
 - **Form and attachments** (docs/FORM.md). For held and worn objects use `ctx.lib.attach(kind, rig.anchors(pose).hand, { size, angle, sx, behind })`
   (blade, staff, shield, pouch, quiver, plume, hat, head): it follows the facing and the animation. For form use `ctx.lib.form`: `loft` (torso through
   width sections), `neck`, `membrane` (wing web), `cloth` (cape or tabard hanging from two points), `head(preset)`, and the scene spec
   `{ type: 'smooth', r, shapes }` to join shapes without a notch. When a review says "bulk", "taper", "neck", "cloth" or "membrane", reach for these.
+  The templates show them in use: the layered humanoid's gear is `attach`, the flyers' wings are `membrane` on two bones, the quadrupeds have a `neck`.
+- **Outline order.** The blockout has no outline. From v2 the engine draws the direction's outline last, after colour and the procedural layers, and
+  line work (`px.outline.selout`, `inner`, `corners`, `weight`) belongs in the finish pass. Never draw the outline as shapes in a base.
 - **Decals** (stage 4). Damage, dirt, emblems and team colours go in as `decal` proc layers (`.add('decal', { name, part, mat, shape })`), not as extra body shapes: each is
   its own mask on its own ramp, shaded with the surface, and `artgen stages <id>` shows the `decal` key and the `decal-inside` check (a decal that lands on nothing fails).
   A decal on `accent` follows the brief's `swaps`, so a team colour is one layer.

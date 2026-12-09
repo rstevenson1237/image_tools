@@ -26,6 +26,9 @@ export function finish(g, ctx) {
   px.fix.jaggies(g);
   // px.light.rim(g, { ramps: ['cloth'] });
   // px.fx.glint(g, ctx.at('hand', 0, -4), 'glow.0');
+  // the outline after colour (docs/STAGES.md §14): the lit side takes the darkest step of its fill; gate-aware, so it
+  // stops before the line or light check would fail. Before the face, which paints its eyes in the outline colour.
+  // px.outline.selout(g); // off by default: it recolours outline pixels, which reopens an exact `shape` gate
 
   // face last
   const skinNear = ([x, y]) => [[x + 1, y], [x - 1, y], [x, y + 1]].map(p => px.tokenAt(g, p)).find(t => t && t !== 'outline') ?? 'skin.1';

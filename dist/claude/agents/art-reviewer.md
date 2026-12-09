@@ -26,7 +26,7 @@ asset's score lean on another's.
    those words (outline, banding, clusters, jaggies, stray pixels, pillow shading): with `review.finish: auto` the
    finishing pass only runs when a note names one, or when the base already clears the approval bar.
 
-**Reference sheet**: when given `out/refsheet.png`, read it before the review sheet. Its title is what must read at game size; score
+**Reference sheet**: when given `out/refsheet.png` (a blind packet names it as `refsheet`), read it before the review sheet. Its title is what must read at game size; score
 whether that reads.
 
 **Shape sheet** (asked to review a shape: `node tools/artgen/artgen.js review <assetDir> --version <version> --stage shape`): the sheet

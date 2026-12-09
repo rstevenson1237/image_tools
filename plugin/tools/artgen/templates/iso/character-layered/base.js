@@ -2,7 +2,7 @@
 // engine composes in a fixed order: body → clothing → gear → face → decoration → colour → outline → lighting. A revision
 // changes one layer (`artgen feedback <id> --route base --layer gear --note …`) and copies the rest. Sprites of 40 px or
 // less skip the face and decoration layers (they do not read at that size; the brief's detailLayers overrides it).
-// Each shape layer draws above the earlier ones; a spec's `z` moves it within that order (z: -3 from gear is behind the
+// Gear is an attachment on the hand anchor (ctx.lib.attach). Each shape layer draws above the earlier ones; a spec's `z` moves it within that order (z: -3 from gear is behind the
 // body). The rig (`ctx.lib.rigs.body`) turns and walks the figure; keep sizes relative to ctx.size, colours to ramps (R11).
 export const meta = { brief: '{{ID}}', pass: 'r1', notes: 'template iso walker, layered' };
 
@@ -54,22 +54,16 @@ export const layers = {
     s.add({ type: 'rect', name: 'belt', x: hip[0] - bodyW / 2 - X(0.5), y: hip[1] - X(2), w: bodyW + X(1), h: Math.max(1, X(1.2)), mat: pal.leather, shade: 'flat', band: 2 });
     if (ctx.params.hood) s.add({ type: 'ellipse', name: 'hood', cx: hcx - fx * 0.5, cy: top + headH * 0.42, rx: headW / 2 + X(1), ry: headH * 0.48, mat: cloth, shade: 'sphere' });
   },
-  // the held item: a blade turns with the hand, a staff stands beside it; behind the body from the back (z -3), under
-  // the near hand otherwise (z -0.8: above the clothing, below the arms)
+  // the held item, an attachment on the hand anchor (ctx.lib.attach, docs/FORM.md): a blade turns with the swing, a staff
+  // stands beside the hand; behind the body from the back (z -3), under the near hand otherwise (z -0.8: above the
+  // clothing, below the arms)
   gear(ctx, s, L) {
-    const { pal } = ctx.dir, P = ctx.params, { X, P: pose, front, ground, top, hand } = L, z = front < -0.2 ? -3 : -0.8;
+    const P = ctx.params, { P: pose, front, hand, w } = L, z = front < -0.2 ? -3 : -0.8, size = (30 * w) / 32;
     if (P.item === 'blade') {
-      const a = pose.angles.armR_up - 180 + pose.angles.armR_lo + pose.angles.spine, dir = (180 - (ctx.state === 'walk' || ctx.state === 'idle' ? 0 : 0.4 * a)) * Math.PI / 180, len = X(15);
-      const tip = pose.at('armR_lo', 1, len * Math.sin(dir), 0, -len * Math.cos(dir)), dx = tip[0] - hand[0], dy = tip[1] - hand[1], l = Math.hypot(dx, dy) || 1, d = [dx / l, dy / l], n = [-d[1], d[0]], hw = X(1.1), gw = X(1.2 + 1.3 * Math.abs(front));
-      const at = (k, m) => `${hand[0] + d[0] * k + n[0] * m} ${hand[1] + d[1] * k + n[1] * m}`;
-      s.add({ type: 'group', name: 'blade', underlay: true, z, children: [
-        { type: 'path', d: `M${at(0, -hw)} L${at(l - X(3), -hw)} L${at(l, 0)} L${at(l - X(3), hw)} L${at(0, hw)} Z`, mat: pal.metal, shade: 'bevel' },
-        { type: 'path', d: `M${at(0, -gw)} L${at(Math.max(1, X(1.4)), -gw)} L${at(Math.max(1, X(1.4)), gw)} L${at(0, gw)} Z`, mat: pal.accent, shade: 'flat', band: 1 },
-      ] });
-    } else if (P.item === 'staff') s.add({ type: 'group', name: 'staff', underlay: true, z, children: [
-      { type: 'rect', x: hand[0] - X(0.75), y: top + X(2), w: Math.max(1, X(1.5)), h: ground - top - X(3), mat: pal.wood, shade: 'cyl', axis: 'y' },
-      { type: 'circle', cx: hand[0], cy: top + X(2), r: Math.max(1, X(2)), mat: pal.glow, shade: 'sphere' },
-    ] });
+      const a = pose.angles.armR_up - 180 + pose.angles.armR_lo + pose.angles.spine, dir = (180 - (ctx.state === 'walk' || ctx.state === 'idle' ? 0 : 0.4 * a)) * Math.PI / 180;
+      const tip = pose.at('armR_lo', 1, Math.sin(dir), 0, -Math.cos(dir)), angle = (Math.atan2(tip[0] - hand[0], hand[1] - tip[1]) * 180) / Math.PI;
+      s.add({ ...ctx.lib.attach('blade', hand, { size, angle }), z });
+    } else if (P.item === 'staff') s.add({ ...ctx.lib.attach('staff', hand, { size }), z });
   },
   // eyes on whole pixels (the finish repaints them at the face anchors); above 40 px only
   face(ctx, s, L) {

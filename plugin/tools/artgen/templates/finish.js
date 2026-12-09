@@ -10,6 +10,9 @@ export function finish(g, ctx) {
   px.fix.jaggies(g);
   // px.light.rim(g, { ramps: ['cloth'] });
   // px.fx.glint(g, ctx.at('tip'), 'glow.0');
+  // the outline last, after colour (docs/STAGES.md §14): the lit side takes the darkest step of its fill; gate-aware,
+  // so it stops before the line or light check would fail
+  // px.outline.selout(g); // off by default: it recolours outline pixels, which reopens an exact `shape` gate
   // if (ctx.key('idle', 0)) px.patch(g, ctx.at('head'), ['.b.b.'], { b: 'outline' });
   return g;
 }
