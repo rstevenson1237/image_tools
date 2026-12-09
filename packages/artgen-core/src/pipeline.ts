@@ -10,7 +10,7 @@ import { isVersionScore, type LedgerEntry } from './qa/ledger.ts';
 import { stageState, stageVerdicts, type GateStage, type StageKeys } from 'artgen-workflow/stages.ts';
 import { sizeMatches } from './qa/stages.ts';
 
-const BLOCKOUT_WHY = 'first build, the blockout: flat primitive shapes (boxes, ellipses, capsules) on the rig at the brief\'s size, one colour per piece, no outline, shading or detail; it goes to the size gate unscored (docs/STAGES.md §14)';
+const BLOCKOUT_WHY = 'first build, the blockout: primitive shapes (boxes, ellipses, capsules) on the rig at the brief\'s size; keep `blockout: true` in meta and the engine draws it flat, one colour per piece, with no outline, shading or procedural layers; it goes to the size gate unscored (docs/STAGES.md §14)';
 
 export interface Version { name: string; kind: 'base' | 'finish'; n: number }
 
@@ -259,7 +259,7 @@ export function planPasses(input: PlanInput): PassState {
     if (!from && blockout && i === 2) {
       const g = shapeGate('base.v1', 'base.v2', 'r2');
       if (g) return state(g);
-      return state({ action: 'write-base', version: 'base.v2', pass: 'r2', from: 'base.v1', why: 'draw the asset on the approved blockout (base.v1): keep its size, proportions and pieces (the size gate allows ±10 % height, ±25 % width, 1 px on bones and the ground row); form, materials, gear, then the outline' });
+      return state({ action: 'write-base', version: 'base.v2', pass: 'r2', from: 'base.v1', why: 'draw the asset on the approved blockout (base.v1): keep its size, proportions and pieces (the size gate allows ±10 % height, ±25 % width, 1 px on bones and the ground row); drop `blockout: true` from meta, then form, materials and gear; the outline is drawn last, by the engine and the finish' });
     }
     if (from && sil && i >= 2) { const g = shapeGate(from.version, `base.v${i}`, `r${i}`); if (g) return state(g); }
     return state({
@@ -299,7 +299,7 @@ export function planPasses(input: PlanInput): PassState {
   // a finish whose base is unknown counts as finishing the target (older callers pass no bindings)
   const finishedTarget = finishes.some(f => (input.finishBase?.[f.name] ?? target.version) === target.version);
   if (!finishedTarget && (mode === 'always' || (mode === 'auto' && wantsFinish(scores.get(target.version)!.note, target.score, bar)))) {
-    if (!lastFinish) return state({ action: 'write-finish', version: 'finish.v1', pass: 'f', base: target.version, why: `one direct-pixel pass on the best base, ${target.version} (${target.score}) — R2, R12${mode === 'auto' ? (target.score >= bar ? ': it clears the bar, so only polish is left' : ': its review names a finish-level problem') : ''}` });
+    if (!lastFinish) return state({ action: 'write-finish', version: 'finish.v1', pass: 'f', base: target.version, why: `one direct-pixel pass on the best base, ${target.version} (${target.score}) — R2, R12${mode === 'auto' ? (target.score >= bar ? ': it clears the bar, so only polish is left' : ': its review names a finish-level problem') : ''}; the outline is finished here, after colour (px.outline.*, docs/STAGES.md §14)` });
     const why = userBases.some(b => b.name === target.version) ? `a user iteration produced ${target.version}; re-finish it`
       : `${target.version} (${target.score}) now beats ${bound}, which ${lastFinish.name} finishes; re-finish the best — R12`;
     return state({ action: 'write-finish', version: nextFinish, pass: pid(nextFinish), base: target.version, why });

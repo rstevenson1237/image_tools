@@ -96,6 +96,25 @@ export interface Scene2DOptions {
   groundShadow?: [number, number, number] | null;
   /** Stage hook (R8). */
   stage?: (name: string, g: Grid) => void;
+  /**
+   * The blockout (December 2026, docs/STAGES.md §14): every top-level piece in one flat colour of its own, no shading,
+   * inner ink, cast shadow or underlay, and (set with it by the engine) no outline or shadow. The shapes, and so the
+   * size, proportions and pieces, are the drawing's own.
+   */
+  blockout?: boolean;
+}
+
+const BLOCKOUT_DROP = ['color', 'pattern', 'ink', 'cast', 'ao', 'round', 'gain', 'axis'] as const;
+/** The blockout's specs: piece i (a top-level spec) and everything in it flat in ramp i (cycling), at band 1. */
+export function blockoutSpecs(specs: readonly Spec[], ramps: readonly string[][]): Spec[] {
+  const flat = (s: Spec, mat: string[]): Spec => {
+    const o: Spec = { ...s, mat, shade: 'flat', band: Math.min(1, mat.length - 1), underlay: false };
+    for (const k of BLOCKOUT_DROP) delete o[k];
+    if (s.children) o.children = s.children.map(c => flat(c, mat));
+    if (s.shapes) o.shapes = s.shapes.map(c => flat(c, mat));
+    return o;
+  };
+  return specs.map((s, i) => flat(s, [...ramps[i % ramps.length]]));
 }
 
 export interface SceneEnv {
@@ -319,11 +338,18 @@ export class Scene2D {
       });
       return out;
     };
-    const top = this.specs.map((s, i) => ({ s, i })).sort((p, q) => (p.s.z ?? 0) - (q.s.z ?? 0) || p.i - q.i);
+    const specs = this.opts.blockout ? blockoutSpecs(this.specs, this.blockoutRamps()) : this.specs;
+    const top = specs.map((s, i) => ({ s, i })).sort((p, q) => (p.s.z ?? 0) - (q.s.z ?? 0) || p.i - q.i);
     for (const { s, i } of top) items.push(...walk(s, IDENTITY, [s.z ?? 0, i], {}));
     items.forEach((it, r) => { it.rank = r; });
     this.compiled = items.filter(it => !it.underlay);
     return items;
+  }
+
+  /** The blockout's piece colours: the ramps the kind's palette holds whole (else every ramp). */
+  private blockoutRamps(): string[][] {
+    const all = Object.values(this.env.dir.pal), mine = all.filter(r => r.every(c => this.env.palette.includes(c)));
+    return mine.length ? mine : all;
   }
 
   private underlayItem(of: Item[], width: boolean | number, S: number, key: number[], name?: string): Item {

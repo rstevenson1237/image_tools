@@ -112,7 +112,7 @@ describe('stages in a scratch game repo', () => {
     expect(ex.skipped).toEqual([]);
     const m = readJson<PackManifest>(join(root, 'public/assets/main/pack.json'));
     expect(m.placeholders).toEqual(['crate', 'goblin', 'orc']);
-    expect(m.runtime).toBe(RUNTIME_VERSION); expect(RUNTIME_VERSION).toBe('1.5.0');
+    expect(m.runtime).toBe(RUNTIME_VERSION); expect(RUNTIME_VERSION).toBe('1.6.0');
     expect(m.assets.goblin).toMatchObject({ placeholder: true, version: 'placeholder', directions: 4, facings: ['s', 'w', 'n', 'e'] });
     expect(m.assets.goblin.sourceHash).toMatch(/^[0-9a-f]{8}$/);
     expect(Object.keys(m.assets.goblin.states)).toEqual(['idle', 'walk']);
@@ -357,11 +357,13 @@ describe('the size gate end to end (docs/STAGES.md §14)', () => {
       const m = await json('make', id, ...R);
       expect(m.scaffolded).toEqual([`art/assets/character/${id}/base.v1.js`]);
     }
-    // the maker writes the blockout and builds its size sheet; it is never reviewed or scored
-    const w = await json('pass', 'next', 'knight', ...R);
-    expect(w).toMatchObject({ action: 'write-base', version: 'base.v1' }); expect(w.why).toContain('blockout');
-    for (const id of ['knight', 'guard']) await run('review', id, '--version', 'base.v1', '--stage', 'size', ...R);
-    // then it waits at the size gate, keyed by its readable size
+    // the blockout is built by script (the template drawn flat, meta.blockout) and make builds its size sheet: no maker
+    expect(readFileSync(art('assets', 'character', 'knight', 'base.v1.js'), 'utf8')).toMatch(/export const meta = \{ blockout: true,/);
+    expect(existsSync(art('assets', 'character', 'knight', 'out', 'size-base.v1.png'))).toBe(true);
+    const flat = await json('render', 'knight', '--version', 'base.v1', ...R);
+    expect(flat.pass).toBe(true);
+    expect(flat.checks.filter((c: { id: string }) => c.id === 'line' || c.id === 'light').map((c: { status: string }) => c.status)).toEqual(['skip', 'skip']);
+    // it waits at the size gate, keyed by its readable size
     const gate = await json('pass', 'next', 'knight', ...R);
     expect(gate).toMatchObject({ action: 'stage-gate', stage: 'size', version: 'base.v1', pass: 'g' });
     expect(gate.key).toMatch(/^s1;/); expect(gate.why).toContain('artgen lineup');

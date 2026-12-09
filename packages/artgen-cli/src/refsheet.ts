@@ -4,7 +4,8 @@
  * on one ground line at 1x and enlarged, the brief's "what must read" line as its title, and the brief's reference
  * images plus any given. It is a view, not a review: no ledger entry.
  */
-import { join } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { drawnHeight, imageTokens, parseVersion, pxPerMetre, reviewSheet, roster, standFrames, type RosterItem } from 'artgen-core';
 import { anchorsFor, openAsset, outDir, renderVersion, versionsIn } from './asset.ts';
 import { writeGrid } from './node.ts';
@@ -38,4 +39,19 @@ export async function refsheet(p: Project, id: string, o: { version?: string; im
   const path = join(outDir(a), 'refsheet.png');
   writeGrid(path, sheet);
   return { path, tokens: imageTokens(sheet.w, sheet.h), ...(version && { version }), anchors: anchors.map(x => x.label), refs: refs.length, ...(reads && { reads }), warnings };
+}
+
+/**
+ * The reference sheet `make` names in a work packet (review finding 3): built by script when the brief has a `reads`
+ * line or reference images, and rebuilt when it is older than the briefs, the version it shows or a reference image.
+ * Returns its path relative to the project, or nothing for a brief with neither.
+ */
+export async function packetRefsheet(p: Project, id: string): Promise<string | undefined> {
+  const b = readBriefs(p).find(x => x.id === id);
+  if (!b || !(b.reads || b.refs?.length)) return undefined;
+  const a = openAsset(assetPathOf(p, b)), path = join(outDir(a), 'refsheet.png'), version = sheetVersion(versionsIn(a));
+  const inputs = [join(p.art, 'briefs.yaml'), ...(version ? [join(a.path, `${version}.js`)] : []), ...(b.refs ?? []).map(r => join(p.art, r))];
+  const at = (f: string) => (existsSync(f) ? statSync(f).mtimeMs : 0);
+  if (!existsSync(path) || inputs.some(f => at(f) > at(path))) await refsheet(p, id);
+  return relative(p.root, path).split('\\').join('/');
 }

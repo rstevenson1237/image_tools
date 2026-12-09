@@ -13,6 +13,13 @@ One picture that the maker and the blind reviewer both read before they start. A
 It writes `<asset>/out/refsheet.png` and adds no ledger entry: it is a view, like `lineup`. An image costs a maker about
 1k to 2k tokens to read (estimate), small against a 45k spawn.
 
+### `make` builds it and names it in the packet
+
+For every brief with a `reads` line or reference images, `make` builds `out/refsheet.png` before it hands out the next
+step and rebuilds it when it is older than `briefs.yaml`, the version it shows or a reference image. The path goes in the
+work packet (`refsheet`) of every maker step and blind re-score, and in `next.refsheet` without `--parallel`; the text
+output says `read <path> first`. A brief with neither gets no sheet (nothing on it would say what must read).
+
 ## 2. Gate-aware `selout` and `rim` (review item 8)
 
 Under a dark outer line, the finish ops `px.outline.selout` and `px.light.rim` could turn a passing `line` or `light`

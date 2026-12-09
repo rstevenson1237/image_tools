@@ -35,6 +35,8 @@ import { approveVary, sweepHolds } from './sweep.ts';
 import { projectConfig, readJson, writeJson, type Project } from './project.ts';
 import { findTemplate, newFinish, type TemplateRef } from './templates.ts';
 import { directionVersion, lockedDirection } from './w1.ts';
+import { shapeReview } from './stages.ts';
+import { packetRefsheet } from './refsheet.ts';
 import { listSubjectIds, loadRefs } from './workflow.ts';
 
 const briefsFile = (p: Project) => join(p.art, 'briefs.yaml');
@@ -129,12 +131,16 @@ export function ensureAssetDir(p: Project, b: BriefEntry, dir: Direction): { pat
 }
 
 /** Create the asset directory for a brief: `brief.json` (template + review settings) and `base.v1.js` from the template. */
-export function scaffoldAsset(p: Project, b: BriefEntry, dir: Direction): { path: string; created: boolean; template: string } {
+export function scaffoldAsset(p: Project, b: BriefEntry, dir: Direction): { path: string; created: boolean; template: string; blockout?: boolean } {
   const path = assetPathOf(p, b), t = templateFor(b, dir), template = `${t.view}/${t.kind}`;
   if (existsSync(join(path, 'base.v1.js'))) return { path, created: false, template };
   ensureAssetDir(p, b, dir);
-  writeFileSync(join(path, 'base.v1.js'), readFileSync(join(t.dir, 'base.js'), 'utf8').replace(/\{\{ID\}\}/g, b.id));
-  return { path, created: true, template };
+  let src = readFileSync(join(t.dir, 'base.js'), 'utf8').replace(/\{\{ID\}\}/g, b.id);
+  // the size gate's blockout is the template drawn flat (meta.blockout), built by script: no maker draws it (docs/STAGES.md §14)
+  const blockout = gatesFor(projectConfig(p).review.gates, b).includes('size') && /export const meta = \{/.test(src);
+  if (blockout) src = src.replace(/export const meta = \{/, 'export const meta = { blockout: true,');
+  writeFileSync(join(path, 'base.v1.js'), src);
+  return { path, created: true, template, ...(blockout && { blockout }) };
 }
 
 export interface AssetRow {
@@ -210,14 +216,18 @@ export function requireLocked(p: Project): Direction {
  * its maker stopped (a usage-limit pause, a crash); the next maker checks the file, completes it if unfinished, and
  * reviews it instead of starting over.
  */
-export interface WorkPacket { id: string; kind: string; owns: string; step: NextStep; writes: string[]; role: 'maker' | 'main'; resume?: boolean }
+export interface WorkPacket {
+  id: string; kind: string; owns: string; step: NextStep; writes: string[]; role: 'maker' | 'main'; resume?: boolean;
+  /** The asset's reference sheet (docs/REFSHEET.md), built by make when the brief has a `reads` line or refs: the maker and the blind reviewer read it first. */
+  refsheet?: string;
+}
 
 /** The early roster (`review.earlyRoster`): assets held at v1 until a roster review of the whole set's v1s is recorded. */
 export interface RosterStep { stage: 'v1'; ids: string[]; why: string }
 
 export interface MakeResult {
   rows: AssetRow[];
-  next?: { id: string; path: string; step: NextStep };
+  next?: { id: string; path: string; step: NextStep; refsheet?: string };
   scaffolded: string[];
   finals: string[];
   overBudget: string[];
@@ -272,6 +282,8 @@ export async function make(p: Project, ids?: string[], o: { parallel?: number; w
     const gateOpen = !existsSync(join(assetPathOf(p, b), 'base.v1.js')) && (await assetRow(p, b)).next?.action === 'stage-gate';
     const sc = gateOpen ? { path: assetPathOf(p, b), created: false, template: '' } : scaffoldAsset(p, b, dir);
     if (sc.created) scaffolded.push(rel(p, join(sc.path, 'base.v1.js')));
+    // a scripted blockout goes straight to the size gate: its size sheet is built here, so no maker is spawned for it
+    if (sc.created && 'blockout' in sc && sc.blockout) await shapeReview(openAsset(sc.path), 'base.v1', 'size');
     let row = await assetRow(p, b);
     const a = openAsset(sc.path), ledger = ledgerFor(a);
     if (row.next?.action === 'review') { const v = row.next.version; reviewed.set(b.id, ledger.some(e => e.type === 'review' && e.version === v && !e.blind && !e.stage)); }
@@ -299,12 +311,17 @@ export async function make(p: Project, ids?: string[], o: { parallel?: number; w
   // an asset waiting for the user at a gate is named only when nothing else can move
   const n0 = pending.find(r => r.next!.action !== 'stage-gate') ?? pending[0], next = n0 && { id: n0.id, path: n0.path, step: n0.next! };
   const finalRoster = rows.filter(r => r.status === 'final' && !TILE_KINDS.has(r.kind) && !ledgerFor(openAsset(join(p.root, r.path))).some(e => e.type === 'roster' && e.version === r.final && Array.isArray(e.issues))).map(r => r.id);
+  // the reference sheet goes to whoever draws or blind-scores the asset next (built by script, docs/REFSHEET.md)
+  const sheets = new Map<string, string | undefined>(), sheetFor = async (id: string) => { if (!sheets.has(id)) sheets.set(id, await packetRefsheet(p, id)); return sheets.get(id); };
+  const drawsOrScores = (st: NextStep) => st.action === 'write-base' || st.action === 'write-finish' || st.action === 'blind-review';
+  if (next && drawsOrScores(next.step)) { const r = await sheetFor(next.id); if (r) Object.assign(next, { refsheet: r }); }
   const res: MakeResult = { rows, ...(next && { next }), scaffolded, finals, overBudget, ...(roster && { roster }), ...(finalRoster.length >= 2 && { finalRoster }) };
   if (!o.parallel) return res;
   const packets = pending.map(r => workPacket(r, reviewed.get(r.id) ?? true)).filter((x): x is WorkPacket => !!x), makers = packets.filter(x => x.role === 'maker');
   const waiting = rows.filter(r => !active.has(r.id) && !DONE.includes(r.status) && !r.why.startsWith('over budget')).map(r => workPacket(r, reviewed.get(r.id) ?? true)).filter((x): x is WorkPacket => !!x && x.role === 'maker');
   // --per-agent k: `parallel` counts maker subagents, so a round holds up to parallel × k maker packets
   const k = Math.max(1, Math.floor(o.perAgent ?? 1)), n = o.parallel * k, main = packets.filter(x => x.role === 'main'), round = makers.slice(0, n);
+  for (const x of [...round, ...main]) if (x.role === 'maker' || drawsOrScores(x.step)) { const r = await sheetFor(x.id); if (r) x.refsheet = r; }
   const agents = k > 1 ? [
     ...groups('maker', round, k),
     ...groups('reviewer', main.filter(x => x.step.action === 'review'), k),

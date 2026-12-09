@@ -42,6 +42,19 @@ describe('refsheet and the at-the-bar warning', () => {
     await expect(run('brief', 'add', 'x', '--kind', 'prop', '--reads', ' ', ...R)).rejects.toThrow(/reads must be a line of text/);
   });
 
+  test('make builds the reference sheet and names it for the maker and the blind reviewer', async () => {
+    await run('brief', 'add', 'lamp', '--kind', 'prop', '--reads', 'a lit wick', ...R);
+    const m = await json('make', 'lamp', '--parallel', '2', ...R), pk = [...m.work.makers, ...m.work.main].find((x: { id: string }) => x.id === 'lamp');
+    expect(pk.role).toBe('maker'); expect(pk.refsheet).toBe('art/assets/prop/lamp/out/refsheet.png');
+    expect((await run('make', 'lamp', '--parallel', '2', ...R)).out).toMatch(/lamp .*read art\/assets\/prop\/lamp\/out\/refsheet\.png first/);
+    const one = await json('make', 'lamp', ...R);
+    if (['write-base', 'write-finish', 'blind-review'].includes(one.next?.step.action)) expect(one.next.refsheet).toMatch(/lamp\/out\/refsheet\.png$/);
+    expect(existsSync(art('assets', 'prop', 'lamp', 'out', 'refsheet.png'))).toBe(true);
+    await run('brief', 'add', 'crate', '--kind', 'prop', ...R); // no reads line, no refs: no sheet
+    const c = await json('make', 'crate', '--parallel', '2', ...R);
+    expect([...c.work.makers, ...c.work.main].every((x: { refsheet?: string }) => !x.refsheet)).toBe(true);
+  });
+
   test('atTheBar warns when more than half of four or more approvals sit exactly on approveMin', () => {
     const p = requireProject(root), line = (e: object) => appendFileSync(art('ledger.jsonl'), JSON.stringify({ ts: '2026-12-08T00:00:00Z', ...e }) + '\n');
     const approve = (id: string, s: number, blind?: number) => {

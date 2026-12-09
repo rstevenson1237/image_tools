@@ -126,7 +126,7 @@ export const briefLint = defineOp({
 
 export const makeOp = defineOp({
   name: 'make', module: 'art', effect: 'write', summary: 'One tick of the autonomous run: scaffold, mark finals, hold v2 for the v1 roster and name the next step.',
-  description: 'One tick of the autonomous production run: scaffold missing assets from templates, mark finished pipelines final, and name the next step. parallel: n also returns a round of up to n maker packets (one subagent per asset; each writes only its own files, then runs render + review; resume: true = a version written but never reviewed, complete and review it) and the main agent\'s review steps. wave: finish n assets before starting more (survives usage-limit pauses: call make again, the ledger is the state). roster: assets held at v1 for the v1 roster review (artgen roster --stage v1); finalRoster: finals with no roster review yet.',
+  description: 'One tick of the autonomous production run: scaffold missing assets from templates, mark finished pipelines final, and name the next step. parallel: n also returns a round of up to n maker packets (one subagent per asset; each writes only its own files, then runs render + review; resume: true = a version written but never reviewed, complete and review it; refsheet: the reference sheet make built for the asset, read by its maker and blind reviewer first) and the main agent\'s review steps. wave: finish n assets before starting more (survives usage-limit pauses: call make again, the ledger is the state). roster: assets held at v1 for the v1 roster review (artgen roster --stage v1); finalRoster: finals with no roster review yet.',
   params: {
     ids: idsParam(),
     // text on the command line, numbers on MCP: the check below reads both and says what it always has
@@ -162,7 +162,7 @@ export const makeOp = defineOp({
           ...(r.work.main.length ? ['main agent (reviews, blind re-scores — fresh art-reviewer per sheet):', ...r.work.main.map((x: WorkPacket) => pk(x))] : []),
         ] : []),
         ...(r.roster ? [`v1 roster: ${r.roster.ids.join(', ')} wait for it — ${r.roster.why}`] : []),
-        r.next ? `next: ${r.next.id} — ${stepName(r.next.step)} (${r.next.path}) — ${r.next.step.why}`
+        r.next ? `next: ${r.next.id} — ${stepName(r.next.step)} (${r.next.path}) — ${r.next.step.why}${r.next.refsheet ? `; reference sheet: ${r.next.refsheet}` : ''}`
           : r.roster ? 'next: artgen roster --stage v1, a fresh art-reviewer in roster mode, then artgen roster record <its json> --reviewer art-reviewer'
           : r.finalRoster?.length ? `next: the final roster (${r.finalRoster.length} finals have no roster review): artgen roster, a fresh art-reviewer, artgen roster record — then the gallery`
           : 'next: nothing left in the pipeline — show the gallery to the user (artgen gallery)',

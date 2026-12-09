@@ -18,6 +18,6 @@
     "artgen-generate": "0.0.0",
     "artgen-imagekit": "0.0.0",
     "artgen-primitives": "0.0.0",
-    "artgen-runtime": "1.5.0"
+    "artgen-runtime": "1.6.0"
   }
 }

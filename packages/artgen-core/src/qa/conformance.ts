@@ -44,6 +44,8 @@ export interface ConformanceInput {
   autotile?: 'wang16' | 'blob47';
   /** States with their frames (P6c, `animInput(render)`): frame QA, attack QA and the effects' solid-fill check. */
   anim?: AnimInput;
+  /** A blockout (docs/STAGES.md §14): flat pieces with no outline or shading by design, so `line` and `light` skip. */
+  blockout?: boolean;
 }
 
 export interface Thresholds {
@@ -200,7 +202,8 @@ export function conformance(input: ConformanceInput): ConformanceReport {
     if (c === outline || (dir.line.outer === 'selout' && darkest.has(c))) inked++;
   }
   const share = edge ? inked / edge : 0, pctS = `${(100 * share).toFixed(1)}% of ${edge} edge px`;
-  if (!edge) add('line', 'skip', wraps ? `${kind}: no silhouette once laid` : 'empty frames');
+  if (input.blockout) add('line', 'skip', 'blockout: the outline comes with the drawing');
+  else if (!edge) add('line', 'skip', wraps ? `${kind}: no silhouette once laid` : 'empty frames');
   else if (dir.line.outer === 'none') add('line', share <= th.lineNoneMax ? 'pass' : 'fail', `outline-coloured edge ${pctS} (want none)`);
   else add('line', share >= th.lineMin ? 'pass' : 'fail', `${dir.line.outer} edge ${pctS} (min ${100 * th.lineMin}%)`);
 
@@ -222,7 +225,8 @@ export function conformance(input: ConformanceInput): ConformanceReport {
     const i = (y * g.w + x) * 4, L = luma(g.d[i], g.d[i + 1], g.d[i + 2]);
     if (lit) { litSum += L; litN++; } else { shSum += L; shN++; }
   }
-  if (kind && EMISSIVE_KINDS.has(kind)) add('light', 'skip', `${kind}: emissive, no light direction`);
+  if (input.blockout) add('light', 'skip', 'blockout: flat pieces, no shading');
+  else if (kind && EMISSIVE_KINDS.has(kind)) add('light', 'skip', `${kind}: emissive, no light direction`);
   else if (wraps) add('light', 'skip', `${kind}: ground plane, no silhouette lighting`);
   else if (wrapsX) add('light', 'skip', `${kind}: scenery layer, lit by its own depth`);
   else if (litN < 4 || shN < 4) add('light', 'skip', 'too few lit/shaded edge pixels');

@@ -41,8 +41,9 @@ Each attachment is a named group with an underlay, so it may extend the outline 
 ## 3. Not here
 
 - The review's `formShadow` layer is the game repository's, not artgen's; the plugin has no such layer to rebuild.
-- The templates do not use these builders yet, so no bench hash moves. A maker uses them in a revision, and a
-  later template pass can adopt them where they beat the hand-built shapes.
+- Templates that use them (0.15.0, a change of art): `iso/character-layered` holds its blade and staff with `attach`
+  on the hand anchor; the iso and top-down flyers draw each wing as a `membrane` under two bone capsules; the iso and
+  top-down quadrupeds join head and body with a `neck`. The other templates still hand-build their shapes.
 - The design's quality test: on the form-limited assets (Eshkal, Old Mawkin, kobold, lizard), the new set should
   reach the shipped art's blind score at no more tokens. It needs maker runs and blind reviewers.
 
