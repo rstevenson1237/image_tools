@@ -2,7 +2,7 @@
 
 Releases of the committed install (`artgen-dist`) and its modules, the MCP server, the runtime it vendors, the library package files and the Python client. The map engines (`mapgen`, the `maps` module) have a version line of their own, named in each section.
 
-## 0.15.0 — 2026-12-08
+## 0.15.0 — 2026-12-09
 
 mapgen 0.14.0 → 0.14.1
 
@@ -37,8 +37,13 @@ settlement cavern walls and layouts round placed buildings, and the shape-gate r
 
 **The size gate (Phase 1)**
 - New stage `size`, after `shape`, gateable per kind or brief. `init` now gates characters and creatures on `size`
-  instead of `shape` (existing configs keep theirs). Under it `base.v1` is a blockout of primitive shapes that goes to
-  the user unscored; a reject changes v1 itself, an approve opens v2 drawn on it (docs/STAGES.md §14).
+  instead of `shape` (existing configs keep theirs). Under it `base.v1` is a blockout that goes to the user unscored;
+  a reject changes v1 itself, an approve opens v2 drawn on it (docs/STAGES.md §14).
+- The blockout is built by script: `make` scaffolds base.v1 with `blockout: true` in its meta, the engine draws such a
+  module flat (one colour per piece, no outline, shading or procedural layers; `line` and `light` skip), and `make`
+  builds its size sheet, so the asset goes to the size gate with no maker. The flag counts on base.v1 only.
+- The outline comes last: none on the blockout, the engine's after colour from v2, line work in the finish pass (the
+  write-finish step says so; the finish templates carry `px.outline.selout`, off by default).
 - The size key is readable (`s1;se:24x14@31p1;…;rig=…`) and matched with a tolerance (height ±10 %, width ±25 %, 1 px
   on the ground row and bones, same pieces), so gear, decoration and the outline never reopen the gate (the #68
   deadlock).
@@ -54,7 +59,8 @@ settlement cavern walls and layouts round placed buildings, and the shape-gate r
 - `feedback --route base --layer <name>`: the base it opens is written as a change to that layer only; `review` lists the
   layers that drew, those skipped, and those changed since the previous base (`layersChanged` in the ledger), and warns
   when a version changes more than the layer asked for.
-- Size tier: sprites of 40 px or less skip the face and decoration layers; a brief's `detailLayers` overrides it.
+- Size tier: sprites of 40 px or less skip the face and decoration layers; a brief's `detailLayers` overrides it. The
+  face anchors (`eye`, `eye2`, `mouth`) go with the face layer, so the character finish paints no face there.
 - New conformance check `min-feature` (flag): named shapes thinner than the direction's `detail.minFeaturePx` at 1x.
 - `brief add --pieces n` (the size gate's `shape-connected`).
 
@@ -63,16 +69,27 @@ settlement cavern walls and layouts round placed buildings, and the shape-gate r
   and an extra head on a rig anchor, scaled to the body, following facings and clips (docs/FORM.md).
 - `ctx.lib.form`: `loft` (a body through width sections), `neck`, `membrane` (a scalloped wing web), `cloth` (a panel
   hanging from two points, with flare and sway) and `head` presets (round, long, beast).
+- Templates use them (a change of art for new assets): `iso/character-layered` holds its blade and staff with `attach`,
+  the iso and top-down flyers draw wings as a `membrane` on two bones, the iso and top-down quadrupeds have a `neck`.
 - New scene spec type `smooth` (`{ type: 'smooth', r, shapes }`): a union with the creases filled; `Mask.erode` and
   `Mask.close` in the primitives.
 
 **Reference sheets and the review's leftovers (Phase 4)**
 - `artgen refsheet <id> [--version v] [--images …]`: the anchors and the blockout on one ground line at 1x and 3x, the
   brief's new `reads` line (`brief add --reads`) as the title, the reference images; `out/refsheet.png`, read by the
-  maker and the blind reviewer alike (docs/REFSHEET.md).
+  maker and the blind reviewer alike (docs/REFSHEET.md). `make` builds it for every brief with a `reads` line or
+  reference images, rebuilds it when its inputs change, and names it in the work packet (`refsheet`) of each maker step
+  and blind re-score.
 - `px.outline.selout` and `px.light.rim` are gate-aware: they stop before turning a passing `line` or `light` check
   into a failure (`force: true` for the old behaviour).
 - `approve` warns when more than half of four or more approved assets scored exactly `review.approveMin`.
+
+**Docs and skills**: the asset-production and artgen skills, the art-maker and art-reviewer agents, the commands and the
+CLAUDE.md section describe the size gate with the scripted blockout, `lineup`, `--per-agent`, `tokens`, `reads` and the
+reference sheet, layered briefs and `feedback --layer`, the form primitives and attachments, and the outline order.
+
+The token and quality effects of these changes have not been measured yet (the waves, the test-retest check and the
+A/B tests in docs/LAYERS.md, FORM.md and REFSHEET.md come after the release).
 
 ### Commits
 
@@ -110,10 +127,6 @@ settlement cavern walls and layouts round placed buildings, and the shape-gate r
 
 ### mapgen 0.14.1
 
-- Phase 3: attachments on rig anchors and form primitives
-- Phase 1: the size gate — a primitive blockout approved from a lineup before drawing
-- Phase 0: blind-only scoring (#79), artgen tokens + fast status + whole --json in pipes (#80), make --per-agent, directions: 2 (#81)
-- A5: game data in the output (collision, clip speed and events, sockets, levels for every form)
 - settlement layout: streets lined round what is placed (fill), and crossings as junctions (crosses) (#67)
 - dungeon render --fit: a band that cannot fit beside the map moves to its other side, with a warning (#64)
 - settlement gen: lay the town out round buildings already placed (#67, part)
@@ -124,8 +137,6 @@ settlement cavern walls and layouts round placed buildings, and the shape-gate r
 - dungeon: a corridor meeting a curved wall leaves no gap in the curve (#62)
 - dungeon: an arch flush with a room wall gets a wall stub, so the passage reads apart (#61)
 - A4d: kits of modular dungeon pieces — kit layout, .kit.glb, kit checks, the fp/kit template, the bench crypt kit, the Chromium room test
-- artgen sweep and reviewed variants: vary briefs, sweep, approval, library refusals (A3)
-- artgen export --recipes and --models: the recipe bundle and build-time models (A2)
 
 ## 0.14.0 — 2026-11-09
 

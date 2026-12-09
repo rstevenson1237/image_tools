@@ -37,6 +37,8 @@ export function render(ctx) {
     { type: 'ellipse', name: 'torso', cx: mid[0], cy: mid[1], rx, ry, mat: coat, shade: 'normal' },
     { type: 'ellipse', name: 'belly', cx: mid[0], cy: mid[1] + ry * 0.55, rx: rx * 0.65, ry: ry * 0.3, mat: coat, shade: 'flat', band: 0 },
   ] } });
+  // the neck blends into the chest without a notch (ctx.lib.form.neck, docs/FORM.md)
+  pieces.push({ z: pose.depth('neck'), g: { ...ctx.lib.form.neck(pose.end('neck'), pose.start('neck'), { w: headR * 1.1, mat: coat }), underlay: true } });
   const nose = pose.at('head', 0.6, 0, 0, -headR * 0.2), sn = side > 0.5 ? pose.at('head', 0.6, snout * 0.3, 0, -headR * 0.15) : pose.at('head', 0.5, headR * 0.2, 0, -headR * 0.55);
   pieces.push({ z: pose.depth('head') + 0.01, g: { type: 'group', name: 'head', underlay: true, children: [
     ...(P.ears ? [-1, 1].map(k => { const e = pose.at('head', 0.2, 0, k * headR * 0.6, headR * 0.5); return { type: 'path', name: 'ear', d: `M${e[0]} ${e[1]} L${e[0] + k * headR * 0.3} ${e[1] - headR} L${e[0] - k * headR * 0.45} ${e[1] - headR * 0.25} Z`, mat: coat, shade: 'flat', band: 2 }; }) : []),

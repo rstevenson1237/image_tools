@@ -3,7 +3,7 @@
  * Every render gets the direction through `ctx.dir`; `ctx.lib` hands out engine pieces pre-bound to it.
  */
 import { attach, cloth, head as formHead, HEAD_PRESETS, loft, membrane, neck, type AttachmentKind, type AttachOptions } from 'artgen-scene/t2/form.ts';
-import { composeLayers, layerPlan, type LayerName, type LayeredModule } from './layers.ts';
+import { composeLayers, layerPlan, tierAnchors, type LayerName, type LayeredModule } from './layers.ts';
 import { dirContext, kindPalette, pxPerMetre, resolveSize, type DirContext, type Direction, type Size, type View } from 'artgen-scene/direction.ts';
 import * as blitLib from 'artgen-primitives/lib/blit.ts';
 import { Grid } from 'artgen-primitives/lib/grid.ts';
@@ -82,7 +82,7 @@ export interface Brief {
 export type Anchors = Record<string, [number, number]>;
 
 export interface AssetModule {
-  meta?: { brief?: string; pass?: string; notes?: string; /** Render west-side facings as mirrored east ones (default true). */ mirror?: boolean };
+  meta?: { brief?: string; pass?: string; notes?: string; /** Render west-side facings as mirrored east ones (default true). */ mirror?: boolean; /** Base.v1 only: drawn as the blockout (docs/STAGES.md §14). */ blockout?: boolean };
   /** Fixed values and/or a param schema (`{ type: 'range' | 'toggle' | 'choice' | 'swap', … }`) sampled per variant. */
   params?: Record<string, unknown>;
   /** Draw one cell. A layered module (docs/LAYERS.md) exports `layers` (and an optional `layout`) instead. */
@@ -130,11 +130,11 @@ export type Lib = ReturnType<typeof makeLib>;
 export interface RigReport { plan: string; set?: string; lengths: Record<string, number> }
 
 /** Engine pieces bound to a direction: colours, light, bands and line style come from `dir`. */
-export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g: Grid) => void, seed = 1, onScene?: (s: { lint(): string[] }) => void, onRig?: (r: RigReport) => void) {
+export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g: Grid) => void, seed = 1, onScene?: (s: { lint(): string[] }) => void, onRig?: (r: RigReport) => void, blockout = false) {
   const rampList = Object.values(dir.pal);
-  /** Outer-line pass per `line.outer`. */
+  /** Outer-line pass per `line.outer` (none in a blockout: the outline comes with the drawing, docs/STAGES.md §14). */
   const line = (g: Grid): Grid =>
-    dir.line.outer === 'none' ? g : dir.line.outer === 'selout' ? post.selout(g, rampList, dir.outline) : post.outline(g, dir.outline);
+    dir.line.outer === 'none' || blockout ? g : dir.line.outer === 'selout' ? post.selout(g, rampList, dir.outline) : post.outline(g, dir.outline);
   const sceneOpts: SceneOptions = { light: dir.camera.light, bands: dir.shading.bands, outlineColor: dir.outline, shadowColor: dir.shadow, applyLine: line };
   return {
     Grid,
@@ -180,7 +180,7 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
     /** T2+ (S1): 2D scenes and 3D mode, bound to the direction. */
     t2: {
       scene: (w: number, h: number, opts: Scene2DOptions = {}) => {
-        const s = new Scene2D(w, h, { dir, palette: kindPalette(dir, kind), line }, { stage, ...opts });
+        const s = new Scene2D(w, h, { dir, palette: kindPalette(dir, kind), line }, { stage, ...opts, ...(blockout && { blockout: true, outline: false, shadow: null, groundShadow: null }) });
         onScene?.(s);
         return s;
       },
@@ -286,7 +286,8 @@ export function makeLib(dir: DirContext, kind?: string, stage?: (name: string, g
       line,
     },
     /** Procedural pass (S2) over a T2+ scene or a finished grid. */
-    proc: (source: Scene2D | Grid) => new Proc(source, { dir, seed, line }, stage),
+    // a blockout runs no procedural layer (noise, rim, AO, shadows): flat pieces only
+    proc: (source: Scene2D | Grid) => { const p = new Proc(source, { dir, seed, line }, stage); if (blockout) p.plan = () => []; return p; },
     /** RotSprite (R6d): a copy of `g` turned `deg` degrees clockwise about `o.pivot` (default the centre); `o.size` makes a larger frame. Colours stay the input's. */
     rotsprite: (g: Grid, deg: number, o?: { pivot?: [number, number]; size?: [number, number] }) => rotsprite(g, deg, o),
     palette,
@@ -356,6 +357,11 @@ export interface RenderOptions {
    * gets the scene, and the cell's grid is blank. A scene without `unit` is drawn as usual, since its size comes from the drawing.
    */
   sceneOnly?: boolean;
+  /**
+   * Draw the module as a blockout (docs/STAGES.md §14): flat pieces, no outline, shading or procedural layers. Default:
+   * the module's `meta.blockout`. The CLI passes `false` for every version but base.v1, so a copied flag does nothing.
+   */
+  blockout?: boolean;
 }
 
 export interface RenderResult {
@@ -373,10 +379,13 @@ export interface RenderResult {
   layers?: { ran: LayerName[]; skipped: LayerName[] };
   /** Body rigs per cell (R6b), keyed `state/facing/frame`, one entry per `lib.rigs.body` call; mirrored cells take their source's. Absent when no cell is rigged. */
   rigs?: Record<string, RigReport[]>;
+  /** Drawn as the blockout (`meta.blockout` on base.v1, docs/STAGES.md §14). */
+  blockout?: boolean;
 }
 
 /** Render one asset over every state × facing × frame of its brief. West-side facings mirror east ones (2D). */
-export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only, sceneOnly }: RenderOptions): RenderResult {
+export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 0, params = {}, stages, onScene, cells: only, sceneOnly, blockout }: RenderOptions): RenderResult {
+  const isBlockout = blockout ?? mod.meta?.blockout === true;
   const dc = dirContext(dir), size = resolveSize(dir, brief.size, brief.kind);
   const states = brief.states?.length ? brief.states : ['idle'];
   const facings = FACINGS[brief.directions ?? 1];
@@ -407,7 +416,7 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
     const ctx: RenderContext = {
       dir: dc, brief, size, seed, variant, params: allParams, state, facing, frame, t: frame / frames[state], rng: rng(seed),
       logical: ct.logical, sub: ct.sub, ms: ct.ms, duration: ct.duration,
-      lib: makeLib(dc, brief.kind, stage, seed, sc => scenes.push(sc), r => built.push(r)),
+      lib: makeLib(dc, brief.kind, stage, seed, sc => scenes.push(sc), r => built.push(r), isBlockout),
       palette: names => (names ? palette.restrict(dc.pal, names, [dc.outline]) : kindPalette(dir, brief.kind)),
       stage: stage ?? (() => {}),
     };
@@ -418,7 +427,8 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
       scenes.length = 0;
     }
     const grid = draw(ctx);
-    const anchors = mod.anchors?.(ctx);
+    // the size tier's skipped face layer takes its anchors with it, so the finish does not paint the face back
+    const anchors = layered ? tierAnchors(mod.anchors?.(ctx), layered.skipped) : mod.anchors?.(ctx);
     for (const sc of scenes) { for (const m of sc.lint()) lint.add(m); for (const m of sc.smallFeatures?.(dir.detail.minFeaturePx) ?? []) small.add(m); onScene?.(key, sc); }
     if (grid.w !== size[0] || grid.h !== size[1]) throw new Error(`${brief.id} ${key}: rendered ${grid.w}x${grid.h}, brief size is ${size.join('x')}`);
     // render and anchors both build the cell's rig: one report per distinct rig
@@ -474,7 +484,7 @@ export function renderAsset(mod: AssetModule, { dir, brief, seed = 1, variant = 
       cells.push(c);
     }
   }
-  return { brief, size, states, facings, frames, cells, lint: [...lint], small: [...small], ...(layered && { layers: layered }), ...(Object.keys(rigs).length && { rigs }) };
+  return { brief, size, states, facings, frames, cells, lint: [...lint], small: [...small], ...(layered && { layers: layered }), ...(Object.keys(rigs).length && { rigs }), ...(isBlockout && { blockout: true }) };
 }
 
 export interface SheetRect { state: string; facing: string; frame: number; x: number; y: number; w: number; h: number; mirrored: boolean }

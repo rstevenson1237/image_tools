@@ -41,6 +41,12 @@ describe('layered modules', () => {
     expect(r.layers).toEqual({ ran: ['body', 'gear', 'colour'], skipped: ['face'] });
     expect(layerPlan(layered() as never, [48, 48]).skipped).toEqual([]);
   });
+  test('the skipped face layer takes the face anchors with it, so the finish cannot paint the face back', () => {
+    const m = { ...layered(), anchors: () => ({ eye: [14, 7], eye2: [17, 7], mouth: [15, 9], hand: [4, 12] }) } as AssetModule;
+    expect(Object.keys(px(m).cells[0].anchors!)).toEqual(['hand']);
+    expect(Object.keys(px(m, brief({ detailLayers: true })).cells[0].anchors!)).toEqual(['eye', 'eye2', 'mouth', 'hand']);
+    expect(Object.keys(px(m, brief({ size: [48, 48] })).cells[0].anchors!)).toContain('eye');
+  });
   test('a module needs render or layers, and a misspelt layer is an error', () => {
     expect(() => px({} as AssetModule)).toThrow(/neither render nor layers/);
     expect(() => px({ layers: { bodyy: () => {} } } as never)).toThrow(/unknown layer bodyy/);

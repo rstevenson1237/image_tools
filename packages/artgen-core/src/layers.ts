@@ -1,5 +1,5 @@
 /**
- * Layered asset modules (December 2026, Phase 2; docs/MODULE_LAYERS.md). Instead of one `render`, a module exports named
+ * Layered asset modules (December 2026, Phase 2; docs/LAYERS.md). Instead of one `render`, a module exports named
  * layers and the engine composes them in a fixed order, so a revision can name the one layer it changes.
  *
  *   export const layout = ctx => ({ … });          // optional: geometry shared by the layers and anchors()
@@ -26,6 +26,9 @@ export const DETAIL_LAYERS: readonly LayerName[] = ['face', 'decoration'];
 /** Sprites whose larger side is at most this many pixels skip `DETAIL_LAYERS`. */
 export const DETAIL_TIER_MAX_PX = 40;
 
+/** The anchors the character finish paints the face at: dropped with the face layer, or the finish would put the face back. */
+export const FACE_ANCHORS = ['eye', 'eye2', 'mouth'] as const;
+
 export const isLayerName = (s: unknown): s is LayerName => (MODULE_LAYERS as readonly string[]).includes(s as string);
 
 /** Whether the detail layers draw at this size (the brief's `detailLayers` wins). */
@@ -40,6 +43,12 @@ export interface LayeredModule { layers: Partial<Record<LayerName, Fn>>; layout?
 export function layerPlan(mod: LayeredModule, size: readonly number[], detailLayers?: boolean): { ran: LayerName[]; skipped: LayerName[] } {
   const on = detailLayersOn(size, detailLayers), have = MODULE_LAYERS.filter(n => typeof mod.layers[n] === 'function');
   return { ran: have.filter(n => on || !DETAIL_LAYERS.includes(n)), skipped: have.filter(n => !on && DETAIL_LAYERS.includes(n)) };
+}
+
+/** A cell's anchors with the face anchors taken out when the size tier skipped the face layer. */
+export function tierAnchors<A extends Record<string, unknown>>(anchors: A | undefined, skipped: readonly LayerName[]): A | undefined {
+  if (!anchors || !skipped.includes('face')) return anchors;
+  return Object.fromEntries(Object.entries(anchors).filter(([k]) => !(FACE_ANCHORS as readonly string[]).includes(k))) as A;
 }
 
 /** Unknown layer names are an error: a typo would silently drop a layer. */

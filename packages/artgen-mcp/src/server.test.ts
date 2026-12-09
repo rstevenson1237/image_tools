@@ -133,10 +133,12 @@ describe('artgen MCP server on a locked project (W2 tools)', () => {
     expect(r.isError, r.content[0].text).toBeUndefined();
     const m = JSON.parse(r.content[0].text!);
     expect(m.scaffolded).toHaveLength(3);
-    expect(m.work.makers.map((x: { id: string }) => x.id)).toEqual(['goblin', 'crate']);
-    expect(m.work.makers[0]).toMatchObject({ role: 'maker', owns: 'art/assets/character/goblin', writes: ['art/assets/character/goblin/base.v1.js'] });
-    expect(m.work.queued.map((x: { id: string }) => x.id)).toEqual(['reed']);
-    expect(m.work.main).toEqual([]);
+    // the goblin is size-gated: make built its blockout and size sheet by script, so it waits for the user, not a maker
+    expect(m.rows.find((x: { id: string }) => x.id === 'goblin').next).toMatchObject({ action: 'stage-gate', stage: 'size', version: 'base.v1' });
+    expect(m.work.makers.map((x: { id: string }) => x.id)).toEqual(['crate', 'reed']);
+    expect(m.work.makers[0]).toMatchObject({ role: 'maker', owns: 'art/assets/prop/crate', writes: ['art/assets/prop/crate/base.v1.js'] });
+    expect(m.work.queued).toEqual([]);
+    expect(m.work.main.map((x: { id: string; step: { action: string } }) => [x.id, x.step.action])).toEqual([['goblin', 'stage-gate']]);
   });
 
   test('brief ids resolve inside art/; finish writes the next finish file; approve needs the user', async () => {

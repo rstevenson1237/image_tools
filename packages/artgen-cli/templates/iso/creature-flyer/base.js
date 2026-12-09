@@ -27,11 +27,17 @@ export function render(ctx) {
   const { pal } = ctx.dir, P = ctx.params, s = ctx.lib.t2.scene(...ctx.size), L = layout(ctx);
   const { X, rig, P: pose, side, bodyR, headR, head } = L, body = pose.at('body', 0.5);
   const pieces = [];
-  // wings: shoulder, elbow, tip, and a trailing edge behind and below them
+  // wings: shoulder, elbow, tip, and a trailing edge behind and below them; a membrane web on two bones
   for (const k of ['L', 'R']) {
     const a = pose.start(`wing${k}`), m = pose.end(`wing${k}`), t = pose.end(`wing${k}_tip`), wd = (k === 'L' ? 1 : -1) * X(2.6) * Math.abs(L.front), prof = side > 0.5;
     const b = prof ? pose.at(`wing${k}_tip`, 0.5, -X(3.2), 0, -X(1)) : pose.along(`wing${k}_tip`, 0.5, wd), c = prof ? pose.at(`wing${k}`, 0.5, -X(2.4), 0, -X(0.6)) : pose.along(`wing${k}`, 0.5, wd);
-    pieces.push({ z: pose.depth(`wing${k}`), g: { type: 'group', name: 'wings', underlay: true, children: [{ type: 'path', name: 'wing', d: `M${a[0]} ${a[1]} L${m[0]} ${m[1]} L${t[0]} ${t[1]} L${b[0]} ${b[1]} L${c[0]} ${c[1]} Z`, mat: pal[P.wing], shade: 'flat', band: 1 }] } });
+    pieces.push({ z: pose.depth(`wing${k}`), g: { type: 'group', name: 'wings', underlay: true, children: [
+      // the web between the bones, scalloped between the tip and the trailing edge (ctx.lib.form.membrane, docs/FORM.md)
+      { ...ctx.lib.form.membrane(a, [t, b, c], { sag: 0.25, mat: pal[P.wing], name: 'wing' }), shade: 'flat', band: 1 },
+      // the arm and finger bones along its leading edge
+      { type: 'capsule', name: 'wing', a, b: m, r: Math.max(0.5, X(0.7)), mat: pal[P.wing], shade: 'flat', band: 2 },
+      { type: 'capsule', name: 'wing', a: m, b: t, r: Math.max(0.5, X(0.5)), mat: pal[P.wing], shade: 'flat', band: 2 },
+    ] } });
   }
   pieces.push({ z: 0, g: { type: 'group', name: 'body', underlay: true, children: [
     { type: 'ellipse', name: 'torso', cx: body[0], cy: body[1], rx: bodyR * (1 + 0.3 * side), ry: bodyR, mat: pal[P.body], shade: 'sphere' },

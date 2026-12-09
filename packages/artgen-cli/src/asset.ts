@@ -201,12 +201,13 @@ export async function renderVersion(a: AssetDir, version: string, opts: { varian
   if (!existsSync(file)) throw new Error(`${file} does not exist`);
   const source = readFileSync(file, 'utf8');
   let render: RenderResult, base: string | undefined, patches: PatchRecord[] | undefined, stale: string[] | undefined, src = source;
-  if (v.kind === 'base') render = renderAsset(await load<AssetModule>(file), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene });
+  // `meta.blockout` counts on base.v1 only, so a v2 copied from the blockout draws in full even if the flag stayed
+  if (v.kind === 'base') render = renderAsset(await load<AssetModule>(file), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene, ...(v.name !== 'base.v1' && { blockout: false }) });
   else {
     const fin = await load<FinishModule>(file);
     base = fin.base;
     if (!parseVersion(base ?? '')) throw new Error(`${file}: export const base = 'base.vN' is required`);
-    const baseRender = renderAsset(await load<AssetModule>(join(a.path, `${base}.js`)), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene });
+    const baseRender = renderAsset(await load<AssetModule>(join(a.path, `${base}.js`)), { dir: a.dir, brief: a.brief, variant: opts.variant, params: opts.params, stages: opts.stages, onScene: opts.onScene, ...(base !== 'base.v1' && { blockout: false }) });
     const f = applyFinish(baseRender, fin, a.dir);
     render = f.render; patches = f.patches;
     const snap = join(a.path, `${v.name}.snapshot.json`);
@@ -216,7 +217,7 @@ export async function renderVersion(a: AssetDir, version: string, opts: { varian
   const s = strip(render), grid = reviewGrid(render, a.dir);
   const report = conformance({
     frames: render.cells.map(c => c.grid), dir: a.dir, kind: a.brief.kind, size: resolveSize(a.dir, a.brief.size, a.brief.kind),
-    source: src, symAxis: a.brief.review?.sym ?? 'x', lint: render.lint, small: render.small, periodic: a.brief.review?.periodic, autotile: a.brief.autotile,
+    source: src, symAxis: a.brief.review?.sym ?? 'x', lint: render.lint, small: render.small, blockout: render.blockout, periodic: a.brief.review?.periodic, autotile: a.brief.autotile,
     ...(a.brief.height && { height: { metres: a.brief.height, pxPerMetre: pxPerMetre(a.dir), frames: standFrames(render), view: a.brief.view ?? a.dir.camera.view, body: a.brief.body } }), anim: animInput(render),
     ...(a.project && { thresholds: { heightFail: projectConfig(a.project).review.heightFail } }),
   });

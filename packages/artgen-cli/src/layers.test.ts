@@ -48,12 +48,12 @@ describe('layered modules in a scratch game repo', () => {
     expect(fb).toMatchObject({ opens: 'base.v2', next: { action: 'write-base', version: 'base.v2' } });
     expect(fb.next.why).toContain('change only `layers.gear`');
     expect(parseLedger(readFileSync(art('ledger.jsonl'), 'utf8')).filter(e => e.type === 'feedback').pop()).toMatchObject({ layer: 'gear' });
-    writeFileSync(join(hero, 'base.v2.js'), src('base.v1').replace('len = X(15)', 'len = X(12)'));
+    writeFileSync(join(hero, 'base.v2.js'), src('base.v1').replace('size = (30 * w) / 32', 'size = (24 * w) / 32'));
     const ok = await json('review', 'hero', '--version', 'base.v2', ...R);
     expect(ok.layers.changed).toEqual(['gear']); expect(ok.warnings).toBeUndefined();
     await run('score', 'hero', 'base.v2', '6', '--note', 'ok', '--reviewer', 'art-reviewer', ...R);
     await json('feedback', 'hero', '--route', 'base', '--layer', 'gear', '--note', 'longer again', '--force', ...R);
-    writeFileSync(join(hero, 'base.v3.js'), src('base.v2').replace('len = X(12)', 'len = X(14)').replace("name: 'belt'", "name: 'sash'"));
+    writeFileSync(join(hero, 'base.v3.js'), src('base.v2').replace('size = (24 * w) / 32', 'size = (28 * w) / 32').replace("name: 'belt'", "name: 'sash'"));
     const wide = await json('review', 'hero', '--version', 'base.v3', ...R);
     expect(wide.layers.changed).toEqual(['clothing', 'gear']);
     expect(wide.warnings).toEqual(['the feedback asked for layers.gear only; this version also changes clothing']);

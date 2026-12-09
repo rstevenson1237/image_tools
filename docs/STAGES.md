@@ -66,7 +66,7 @@ come last.
 2. **Gates are opt-in, per kind, and only `placeholder` and `shape` are gateable in R6.** `review.gates` in
    `artgen.config.json` maps a kind (or `*`) to a list of gated stages, and a brief's `gates` overrides it.
    `DEFAULT_CONFIG` has none, so existing projects behave exactly as before; `INIT_CONFIG` (new projects) gates the shape of
-   characters and creatures. Filler tiles keep today's path (plan §12, risk 2).
+   characters and creatures (since 0.15.0 their size instead, §14). Filler tiles keep today's path (plan §12, risk 2).
 3. **Only the user passes a gate** (D10, like `approve`). A gate's checks must pass before the user can approve it.
 4. **Stage checks are a second report, not part of the conformance gate.** They are computed beside conformance, shown
    by `artgen stages`, the shape sheet and `review`, and recorded in the ledger, but they do not change
@@ -861,9 +861,13 @@ the user can answer from a cheap picture: is it the right size, proportion and n
 - **Stage `size`** sits after `shape` in `STAGES` and is gateable (`gates: { character: ['size'] }`, or
   `brief add --gates size`). `artgen init` now gates characters and creatures on `size` instead of `shape`; existing
   configs keep what they have.
-- **The blockout.** Under a size gate `base.v1` is a blockout: flat primitive shapes (boxes, ellipses, capsules) on the
-  rig at the brief's size, one colour per piece, no outline, shading or detail. It is **never reviewed or scored**:
-  `pass next` goes straight to `stage-gate size`. A reject (`stage reject <id> size --note …`) changes `base.v1` itself;
+- **The blockout, built by script.** Under a size gate `base.v1` is a blockout, and no maker draws it: `make`
+  scaffolds it from the template with `blockout: true` in its `meta`, and the engine draws such a module flat
+  (`renderAsset`'s `blockout`: every top-level piece in one colour of its own from the kind's ramps, no shading, inner ink,
+  underlay, procedural layers, outline or shadow; conformance skips `line` and `light`). The shapes are the template's own,
+  so the size the user approves is the size v2 will have. `make` then builds its size sheet itself, so `pass next` goes
+  straight to `stage-gate size`. It is **never reviewed or scored**. The flag counts on `base.v1` only: the CLI renders
+  every other version in full, so a v2 copied from the blockout draws normally even if the flag stayed. A reject (`stage reject <id> size --note …`) changes `base.v1` itself;
   an approve opens `base.v2`, drawn on the blockout, which is reviewed and scored as any base. A project whose
   `base.v1` was scored before the gate was added gets the gate after v1, as with `shape`.
 - **The key is readable, and matched with a tolerance**, not a digest: `s1;se:24x14@31p1;ne:…;rig=plan:bone=n,…` is,
@@ -881,5 +885,11 @@ the user can answer from a cheap picture: is it the right size, proportion and n
   roster's measure). It is a view, not a review: no ledger entry. `pr prepare` copies size sheets as it does shape
   sheets, and a PR comment `approve <id> size` or `<id>: size: <what to change>` answers the gate.
 
+- **The outline comes last.** The blockout has none. From v2 the engine draws the direction's outline after colour and
+  the procedural layers (the scene's finalize), and line work (`px.outline.selout`, `inner`, `corners`, `weight`) is the
+  finish pass's: the write-finish step says so, and the finish templates carry the `selout` line, off by default because
+  recolouring outline pixels reopens an exact `shape` gate (the size gate's tolerance absorbs it).
+
 Tests: `qa/stages.test.ts` (the key, `sizeMatches`, `shape-connected`), `pipeline.test.ts` (blockout, reject, approve,
-tolerance, scored-v1 projects) and `artgen-cli/src/stages.test.ts` (the CLI flow with `lineup`).
+tolerance, scored-v1 projects), `artgen-core/src/blockout.test.ts` (the flat render) and `artgen-cli/src/stages.test.ts`
+(the CLI flow: the scripted blockout, its size sheet, `lineup`).

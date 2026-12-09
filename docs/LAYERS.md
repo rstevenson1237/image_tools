@@ -42,8 +42,9 @@ export const anchors = ctx => { const L = layout(ctx); … };
 ## 3. Size tiers and the min-feature check
 
 - Sprites whose larger side is **40 px or less skip the face and decoration layers** (in the review, eyes, mouths and
-  specular were "same" in 24 of 30 pairs at 16 to 40 px). A brief's `detailLayers: true | false` overrides it. The
-  finish pass still paints the face at the anchors where the template asks for it.
+  specular were "same" in 24 of 30 pairs at 16 to 40 px). A brief's `detailLayers: true | false` overrides it. When the
+  face layer is skipped, its anchors (`eye`, `eye2`, `mouth`) are dropped from the cell too, so the character finish
+  has nowhere to paint the face back (`tierAnchors`).
 - **`min-feature`** (a conformance check, flag only): named scene shapes thinner than the direction's
   `detail.minFeaturePx` at 1x, measured on their mask before occlusion. Until now the value was only printed on the
   direction sheet. Unnamed shapes are not measured; a shape counts once by name, at its thinnest copy.
@@ -57,5 +58,5 @@ export const anchors = ctx => { const L = layout(ctx); … };
 
 - The design's quality test: on six assets, a layered revision should score no lower than a whole-file revision and
   cost no more. It needs maker runs and blind reviewers, not code.
-- Layered templates for the other kinds and views.
+- Layered templates for the other kinds and views. (`iso/character-layered`'s gear layer uses `ctx.lib.attach`.)
 - The 40 px line comes from five small sprites and one boss; it may move.
