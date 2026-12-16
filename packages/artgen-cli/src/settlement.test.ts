@@ -1,11 +1,13 @@
 // `artgen settlement`: a generated village and a castle in a project, a settlement built by hand with a floor plan,
 // a settlement over a terrain map, renders of the site and the plans, check and facts, and --file path mode.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { map, settlement } from 'artgen-core';
 import { main } from './cli.ts';
 import { mapsMain } from './maps-cli.ts';
+import { renderSettlementFiles } from './settlement.ts';
 
 const run = async (...args: string[]) => {
   const out: string[] = [], log = vi.spyOn(console, 'log').mockImplementation((...a) => { out.push(a.join(' ')); });
@@ -92,6 +94,18 @@ describe('artgen settlement', () => {
     expect(readFileSync(join(root, r.files[0]), 'utf8')).toContain('id="underlay"');
     expect((await run('settlement', 'check', 'vale-town', ...R)).code).toBe(0);
   });
+
+  test('a settlement over a 1-mile-a-cell map: its PNG render includes the underlay', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'artgen-settlement-mile-'));
+    const sheet = map.newMap('Island', 'regional', { cols: 24, rows: 54, seed: 4, gen: { land: 'island', sea: 0.55, moisture: 0.8, roughness: 0.4, relief: 0.5, rivers: 3, simplify: 3, feature: 8 }, topo: { maxElevation: 2500, interval: 100, majorEvery: 5, unit: 'ft', labels: false }, grid: { type: 'square', size: 1, coords: false }, scale: { perCell: 1, unit: 'mi' } });
+    const s = settlement.settlementFromMap(settlement.newSettlement('A-c', 'castle', { cols: 38, rows: 36, seed: 1 }), '../../Island.json', sheet, map.generateMap(sheet), [15.23, 45.47]);
+    expect(s.underlay!.scale).toBeLessThan(0.001);
+    const town = join(dir, 'settlements', 'town'); mkdirSync(town, { recursive: true });
+    writeFileSync(join(dir, 'Island.json'), JSON.stringify(sheet));
+    writeFileSync(join(town, 'settlement.json'), JSON.stringify(s));
+    const r = await renderSettlementFiles(null, { file: join(town, 'settlement.json') }, { out: join(dir, 'out'), ppu: 24, formats: ['png'] });
+    expect(readFileSync(r[0].files[0]).subarray(1, 4).toString()).toBe('PNG');
+  }, 120_000);
 
   test('list, show and the fixture list', async () => {
     const list = JSON.parse((await run('settlement', 'list', '--json', ...R)).out);

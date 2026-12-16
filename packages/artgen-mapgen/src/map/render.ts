@@ -11,6 +11,7 @@ import { PAGE_PT, PAGE_SYMBOL_MM, pageUnit, placeLabels, pointsToPx, textBox, ty
 import { PATTERNS, THEME, type MapTheme, type ThemeName } from './theme.ts';
 import { compassSvg, esc, FONT, FONT_FAMILY, haloText, n1 } from 'artgen-primitives/lib/svgdraw.ts';
 import { frameOf, sizeAttrs, type Crop, type SizeUnit } from 'artgen-primitives/lib/view.ts';
+import { clipRing, clipRuns, type ClipRect } from './clip.ts';
 import { chaikin, isolines, lineLength, pathData, simplifyLine, type Line } from 'artgen-primitives/lib/trace.ts';
 
 export { FONT_FAMILY };
@@ -146,11 +147,25 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
   const parts: string[] = [];
   const used = terrainsUsed(f);
 
-  const regions = on.terrain || (on.rivers && f.rivers.length) ? terrainRegions(f) : new Map<Terrain, Line[]>();
+  // A crop draws a window of the full sheet. Cut the geometry to the window (plus a margin) rather than drawing the
+  // whole sheet inside a clip path: the PNG rasteriser (resvg 0.34) sizes a clipped or masked group's layer from its
+  // content bounds, and an off-screen layer (or one far larger than the canvas) makes it panic ("unreachable").
+  const clip: ClipRect | null = o.crop ? [fr.x / k - fr.w / k * 0.25, fr.y / k - fr.h / k * 0.25, fr.x / k + fr.w / k * 1.25, fr.y / k + fr.h / k * 1.25] : null;
+  const near = (x: number, y: number): boolean => !clip || (x >= clip[0] && x <= clip[2] && y >= clip[1] && y <= clip[3]);
+
+  const rawRegions = on.terrain || (on.rivers && f.rivers.length) ? terrainRegions(f) : new Map<Terrain, Line[]>();
+  const regions = new Map<Terrain, Line[]>();
+  for (const [t, ls] of rawRegions) {
+    const out: Line[] = [];
+    for (const l of ls) { if (!clip) { out.push(l); continue; } const pts = clipRing(l.pts, clip); if (pts.length) out.push({ pts, closed: true }); }
+    if (out.length) regions.set(t, out);
+  }
+  const bx = clip ? clip[0] * k : 0, by = clip ? clip[1] * k : 0, bw = clip ? (clip[2] - clip[0]) * k : W, bh = clip ? (clip[3] - clip[1]) * k : H;
+  const groundRect = (fill: string) => clip ? `<rect x="${n1(bx)}" y="${n1(by)}" width="${n1(bw)}" height="${n1(bh)}" fill="${fill}"/>` : `<rect width="${W}" height="${H}" fill="${fill}"/>`;
   if (on.terrain) {
     const base = used.find(t => t !== 'deep' && t !== 'water') ?? used[0];
     const order = [...used.filter(t => t !== 'deep' && t !== 'water'), ...used.filter(t => t === 'water' || t === 'deep').reverse()];
-    let g = `<rect width="${W}" height="${H}" fill="${th.terrain[base].fill}"/>`;
+    let g = groundRect(th.terrain[base].fill);
     for (const t of order) {
       const d = pathData(regions.get(t) ?? [], k), st = th.terrain[t], water = t === 'water' || t === 'deep';
       if (!d) continue;
@@ -159,12 +174,18 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
       if (st.pattern) g += `<path d="${d}" fill="url(#pat-${t})" fill-rule="evenodd"/>`;
     }
     parts.push(`<g id="terrain">${g}</g>`);
-  } else parts.push(`<rect width="${W}" height="${H}" fill="${th.paper}"/>`);
+  } else parts.push(groundRect(th.paper));
 
   const lineGroup = (id: string, lines: { pts: number[]; width: number }[], draw: (d: string, w: number) => string) =>
     lines.length ? `<g id="${id}" fill="none" stroke-linecap="round" stroke-linejoin="round">${lines.map(l => draw(pathData([{ pts: l.pts, closed: false }], k), Math.max(1.2 * u, l.width * k))).join('')}</g>` : '';
   const defs: string[] = [];
-  const riverD = on.rivers && f.rivers.length ? pathData(f.rivers.map(r => ({ pts: r.outline, closed: true })), k) : '';
+  const riverLines: Line[] = [];
+  if (on.rivers) for (const r of f.rivers) {
+    if (!clip) { riverLines.push({ pts: r.outline, closed: true }); continue; }
+    const pts = clipRing(r.outline, clip);
+    if (pts.length) riverLines.push({ pts, closed: true });
+  }
+  const riverD = riverLines.length ? pathData(riverLines, k) : '';
   if (riverD) {
     // each river is a filled ribbon. Banks first: every outline in the bank colour with a wide stroke, masked out
     // over open water so the banks stop at the coastline and run into it; then every outline filled with the
@@ -174,27 +195,36 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
     defs.push(`<mask id="river-land" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${water ? `<path d="${water}" fill="#000" fill-rule="evenodd"/>` : ''}</mask>`);
     parts.push(`<g id="rivers" stroke-linejoin="round"><g mask="url(#river-land)"><path d="${d}" fill="${th.riverBank}" stroke="${th.riverBank}" stroke-width="${n1(th.riverBankWidth * 2 * u)}"/></g><path d="${d}" fill="${th.terrain.water.fill}"/></g>`);
   }
-  if (on.roads) parts.push(lineGroup('roads', f.roads, (d, w) => `<path d="${d}" stroke="${th.road}" stroke-width="${n1(w)}" stroke-dasharray="${n1(w * 3)} ${n1(w * 2)}"/>`));
+  if (on.roads) {
+    const roads = clip ? f.roads.flatMap(l => clipRuns(l.pts, false, clip).map(pts => ({ pts, width: l.width }))) : f.roads;
+    parts.push(lineGroup('roads', roads, (d, w) => `<path d="${d}" stroke="${th.road}" stroke-width="${n1(w)}" stroke-dasharray="${n1(w * 3)} ${n1(w * 2)}"/>`));
+  }
 
   if (on.contours) {
-    const major = spec.topo.majorEvery;
-    let g = '';
-    for (const { level, lines } of contourLines(spec, f)) {
-      const isMajor = level % major === 0, d = pathData(lines, k);
-      g += `<path d="${d}" stroke-width="${n1((isMajor ? 1.5 : 0.75) * u)}"/>`;
-      if (isMajor && spec.topo.labels) {
-        const best = lines.reduce((a, b) => (b.pts.length > a.pts.length ? b : a));
-        const mid = (best.pts.length >> 2) << 1, x = best.pts[mid] * k, y = best.pts[mid + 1] * k;
-        g += `<g stroke="none">${haloText(`${level * spec.topo.interval} ${spec.topo.unit}`, x, y + 4 * u, 10 * u, th.contour, th)}</g>`;
+    const major = spec.topo.majorEvery, levels = contourLines(spec, f).map(lv => ({
+      level: lv.level,
+      orig: lv.lines,
+      lines: clip ? lv.lines.flatMap(l => clipRuns(l.pts, !!l.closed, clip).map(pts => ({ pts, closed: false }))) : lv.lines,
+    })).filter(lv => lv.lines.length);
+    if (levels.length) {
+      let g = '';
+      for (const { level, orig, lines } of levels) {
+        const isMajor = level % major === 0, d = pathData(lines, k);
+        g += `<path d="${d}" stroke-width="${n1((isMajor ? 1.5 : 0.75) * u)}"/>`;
+        if (isMajor && spec.topo.labels) {
+          const best = orig.reduce((a, b) => (b.pts.length > a.pts.length ? b : a));
+          const mid = (best.pts.length >> 2) << 1, x = best.pts[mid], y = best.pts[mid + 1];
+          if (near(x, y)) g += `<g stroke="none">${haloText(`${level * spec.topo.interval} ${spec.topo.unit}`, x * k, y * k + 4 * u, 10 * u, th.contour, th)}</g>`;
+        }
       }
+      // contour lines stop at the river banks rather than crossing the water
+      if (riverD) defs.push(`<mask id="no-river" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><path d="${riverD}" fill="#000" stroke="#000" stroke-width="${n1(th.riverBankWidth * 2 * u)}" stroke-linejoin="round"/></mask>`);
+      parts.push(`<g id="contours"${riverD ? ' mask="url(#no-river)"' : ''} fill="none" stroke="${th.contour}" stroke-opacity="${th.contourOpacity}" stroke-linejoin="round" stroke-linecap="round">${g}</g>`);
     }
-    // contour lines stop at the river banks rather than crossing the water
-    if (riverD) defs.push(`<mask id="no-river" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><path d="${riverD}" fill="#000" stroke="#000" stroke-width="${n1(th.riverBankWidth * 2 * u)}" stroke-linejoin="round"/></mask>`);
-    parts.push(`<g id="contours"${riverD ? ' mask="url(#no-river)"' : ''} fill="none" stroke="${th.contour}" stroke-opacity="${th.contourOpacity}" stroke-linejoin="round" stroke-linecap="round">${g}</g>`);
   }
 
   if (on.grid && spec.grid.type !== 'none') {
-    const gg = gridGeometry(spec, k);
+    const gg = gridGeometry(spec, k, clip ?? undefined);
     let g = `<path d="${gg.d}" fill="none" stroke="${th.grid}" stroke-opacity="${th.gridOpacity}" stroke-width="${n1(u)}"/>`;
     if (spec.grid.coords) {
       const fs = Math.max(6, 7 * u * spec.grid.size), dy = (spec.grid.type === 'hex' ? -0.33 : -0.34) * spec.grid.size * k;
@@ -203,19 +233,21 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
     parts.push(`<g id="grid">${g}</g>`);
   }
 
-  if (on.symbols && spec.overlay.symbols.length)
-    parts.push(`<g id="symbols">${spec.overlay.symbols.map(s => symbolSvg(s.kind, s.x * k, s.y * k, (o.pageScale ? PAGE_SYMBOL_MM * o.pageScale : 22 * u) * (s.scale ?? 1), th, s.angle)).join('')}</g>`);
+  if (on.symbols && spec.overlay.symbols.length) {
+    const syms = clip ? spec.overlay.symbols.filter(s => near(s.x, s.y)) : spec.overlay.symbols;
+    if (syms.length) parts.push(`<g id="symbols">${syms.map(s => symbolSvg(s.kind, s.x * k, s.y * k, (o.pageScale ? PAGE_SYMBOL_MM * o.pageScale : 22 * u) * (s.scale ?? 1), th, s.angle)).join('')}</g>`);
+  }
 
   if (on.labels && spec.overlay.labels.length) {
     const at = mapLabelLayout(spec, k, o.pageScale).at;
-    const g = spec.overlay.labels.map((l, i) => {
-      const base = labelSize(l, u, o.pageScale), lx = at[i].x / k, ly = at[i].y / k;
+    const g = spec.overlay.labels.map((l, i) => ({ l, at: at[i] })).filter(({ at: p }) => near(p.x / k, p.y / k)).map(({ l, at: p }) => {
+      const base = labelSize(l, u, o.pageScale), lx = p.x / k, ly = p.y / k;
       const attrs = l.kind === 'region' ? `font-weight="700" letter-spacing="${n1(base * 0.18)}"` : l.kind === 'water' ? 'font-style="italic"' : l.kind === 'place' ? 'font-weight="700"' : '';
       const text = l.kind === 'region' ? l.text.toUpperCase() : l.text;
       const t = haloText(text, lx * k, ly * k + base * 0.35, base, th.label[l.kind], th, attrs);
       return l.angle ? `<g transform="rotate(${n1(l.angle)} ${n1(lx * k)} ${n1(ly * k)})">${t}</g>` : t;
     }).join('');
-    parts.push(`<g id="labels">${g}</g>`);
+    if (g) parts.push(`<g id="labels">${g}</g>`);
   }
 
   const box = (x: number, y: number, w: number, h: number) => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" rx="${n1(4 * u)}" fill="${th.paper}" fill-opacity="0.92" stroke="${th.ink}" stroke-width="${n1(u)}"/>`;
