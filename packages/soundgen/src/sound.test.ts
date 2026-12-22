@@ -81,6 +81,35 @@ describe('a sound', () => {
     expect(hz({ pitch: 1000, slide: 1000, vibrato: 0.1 }, 0.75)).toBeCloseTo(1750 * 0.9, -1);
   });
 
+  test('each repeat of a tone starts afresh, its filter too, but its noise runs on', () => {
+    // no gap and no fall, so a filter that ran on would carry the end of one repeat into the next
+    const play = (wave: 'square' | 'noise') => {
+      const [x] = renderBlocks({ blocks: [{ kind: 'tone', wave, pitch: 310, slide: 200, vibrato: 0.1, 'vibrato-rate': 7, attack: 0, hold: 0.1, decay: 0, cutoff: 400, repeat: 3 }] });
+      return [0, 1, 2].map(k => [...x.subarray(k * 4410, (k + 1) * 4410)]);
+    };
+    const [a, b, c] = play('square'), [d, e, f] = play('noise');
+    expect(b).toEqual(a);
+    expect(c).toEqual(a);
+    expect(e).not.toEqual(d);
+    expect(f).not.toEqual(e);
+  });
+
+  test("cutoff is the engine's one-pole filter on the raw wave, before the envelope, and the gap is silent", () => {
+    const base = { kind: 'tone', wave: 'square', pitch: 300 } as const, cutoff = 900, each = 0.1 * 44100;
+    const [raw] = renderBlocks({ blocks: [{ ...base, attack: 0, hold: 0.1, decay: 0 }] });
+    const [made] = renderBlocks({ blocks: [{ ...base, attack: 0.02, hold: 0.03, decay: 0.05, cutoff, repeat: 2, gap: 0.05 }] });
+    const alpha = 1 - Math.exp((-2 * Math.PI * cutoff) / 44100), next = each * 1.5;
+    let filtered = 0, off = 0;
+    for (let i = 0; i < each; i++) {
+      const t = i / 44100, x = Math.max(0, (t - 0.05) / 0.05);
+      filtered += alpha * (raw[i] - filtered);
+      const want = filtered * (t < 0.02 ? t / 0.02 : (1 - x) ** 2);
+      off = Math.max(off, Math.abs(made[i] - want), Math.abs(made[next + i] - want));
+    }
+    expect(off).toBeLessThan(1e-9);
+    expect(made.subarray(each, next).every(v => v === 0)).toBe(true);
+  });
+
   test('every field at either end of its range gives finite samples', () => {
     for (const kind of kinds) {
       for (const [name, f] of Object.entries({ ...FIELDS.block, ...FIELDS.blocks[kind] })) {
