@@ -16207,17 +16207,23 @@ function underlaySvg(spec, map2, k, field, theme, crop3) {
   const placed = svg4.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}" overflow="visible"`).replace(/ id="([^"]+)"/g, ' id="u-$1"').replace(/url\(#([^)]+)\)/g, "url(#u-$1)");
   return `<g id="underlay">${placed}</g>`;
 }
-function clipSheet(parts, fr) {
+function clipSheet(parts, fr, window, band, paper) {
+  if (window) {
+    const lay = (x, y, w, h) => w > 0 && h > 0 ? `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="${paper}"/>` : "";
+    return parts.join("") + lay(fr.r, fr.y, band.right, fr.h + band.bottom) + lay(fr.x, fr.b, fr.w, band.bottom);
+  }
   const at4 = parts.findIndex((g) => g.startsWith('<g id="underlay">'));
   if (at4 < 0) return `<g clip-path="url(#map-clip)">${parts.join("")}</g>`;
   return clipped(parts.slice(0, at4).join(""), fr) + parts[at4] + clipped(parts.slice(at4 + 1).join(""), fr);
 }
+var isWindow;
 var init_underlay = __esm({
   "../artgen-mapgen/src/dungeon/underlay.ts"() {
     "use strict";
     init_generate();
     init_render();
     init_svgdraw();
+    isWindow = (fr, w, h) => fr.x > 0 || fr.y > 0 || fr.r < w || fr.b < h;
   }
 });
 
@@ -16791,7 +16797,8 @@ function renderDungeonSvg(file, o = {}) {
   const corr = l.corridors.filter((c) => !c.outline).map((c) => ({ d: pathData([{ pts: c.pts, closed: false }], k), w: c.width * k }));
   if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, void 0, o.crop));
   if (spec.bounds) defs.push(`<clipPath id="bounds-clip"><path d="${pathData([{ pts: spec.bounds, closed: true }], k)}"/></clipPath>`);
-  const inBounds = (g) => spec.bounds ? `<g clip-path="url(#bounds-clip)">${g}</g>` : g;
+  const window = isWindow(fr, W4, H), pane = window ? windowRect(fr) : "";
+  const inBounds = (g) => spec.bounds ? `<g clip-path="url(#bounds-clip)">${pane}${g}</g>` : g;
   const wet = on.water ? l.rooms.filter((g) => g.room.flooded) : [];
   if (wet.length || on.rock && rock === "water") defs.push(wavePattern(k, pal.ink));
   if (on.rock) {
@@ -16845,7 +16852,7 @@ function renderDungeonSvg(file, o = {}) {
       const ring3 = pathData([{ pts: w.ring, closed: true }], k), th = w.thickness * k, cut2 = w.gates.map((gt) => `<rect x="${n1(-gt.width * k / 2)}" y="${n1(-th)}" width="${n1(gt.width * k)}" height="${n1(2 * th)}" transform="translate(${n1(gt.x * k)} ${n1(gt.y * k)}) rotate(${n1(gt.angle)})" fill="#000"/>`).join("");
       const mid = `gates-${w.index}`;
       if (cut2) defs2.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W4}" height="${H}"><rect width="${W4}" height="${H}" fill="#fff"/>${cut2}</mask>`);
-      g += `<g id="wall-${w.index}"><g${cut2 ? ` mask="url(#${mid})"` : ""}><path d="${ring3}" fill="none" stroke="${WALL}" stroke-width="${n1(th)}" stroke-linejoin="miter"/></g>`;
+      g += `<g id="wall-${w.index}"><g${cut2 ? ` mask="url(#${mid})"` : ""}>${cut2 ? pane : ""}<path d="${ring3}" fill="none" stroke="${WALL}" stroke-width="${n1(th)}" stroke-linejoin="miter"/></g>`;
       const tower = (tw) => {
         const r = tw.size * k / 2, ring22 = Math.max(1, th * 0.4);
         return tw.shape === "square" ? `<rect x="${n1(tw.x * k - r)}" y="${n1(tw.y * k - r)}" width="${n1(2 * r)}" height="${n1(2 * r)}" fill="${FLOOR2}" stroke="${INK3}" stroke-width="${n1(ring22)}"/>` : `<circle cx="${n1(tw.x * k)}" cy="${n1(tw.y * k)}" r="${n1(r)}" fill="${FLOOR2}" stroke="${INK3}" stroke-width="${n1(ring22)}"/>`;
@@ -16877,7 +16884,8 @@ function renderDungeonSvg(file, o = {}) {
     g += `<path d="${line3(s2)}" stroke="${pal.grid}" stroke-opacity="${mainOp}" stroke-width="${n1(1.1 * u)}"/>`;
     const clip = spec.grid.clip === "floor";
     if (clip) defs.push(`<mask id="floor-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W4}" height="${H}">${floor4("#ffffff", 0)}</mask>`);
-    parts.push(inBounds(`<g id="grid" fill="none"${clip ? ' mask="url(#floor-mask)"' : ""}>${g}</g>`));
+    const mask = clip ? ' mask="url(#floor-mask)"' : "";
+    parts.push(window ? `<g id="grid" fill="none"${mask}${spec.bounds ? ' clip-path="url(#bounds-clip)"' : ""}>${pane}${g}</g>` : inBounds(`<g id="grid" fill="none"${mask}>${g}</g>`));
   }
   if (on.edging) {
     const d = l.rooms.flatMap((g) => wavyEdges(g.room, g.outline)).map((line3) => pathData([{ pts: line3, closed: false }], k)).join("");
@@ -16947,7 +16955,7 @@ function renderDungeonSvg(file, o = {}) {
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${PAPER2}"/>` : "";
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${INK3}" stroke-width="${n1(1.5 * u)}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr, window, furn.band, PAPER2)}${frame}${band ? drawn : ""}</svg>`;
 }
 var DUNGEON_LAYERS, INK2, PAPER, ROCK_COLOR, lighten, WATER, DEEP_WATER, ROOF, RIDGE, fillOf, BASE_PX, LEGEND_NAMES, rockOf, LEGEND_DOORS, linked;
 var init_render2 = __esm({
@@ -20980,7 +20988,7 @@ function badge(text3, x, y, fs, p2) {
   const bh = fs * 1.45, bw = Math.max(bh, text3.length * fs * 0.62 + fs * 0.7);
   return `<rect x="${n1(x - bw / 2)}" y="${n1(y - bh / 2)}" width="${n1(bw)}" height="${n1(bh)}" rx="${n1(bh * 0.32)}" fill="${p2.badge}"/><text x="${n1(x)}" y="${n1(y + fs * 0.36)}" font-size="${n1(fs)}" font-weight="700" text-anchor="middle" fill="${p2.badgeText}">${esc(text3)}</text>`;
 }
-function floorSvg(fl2, k, p2, u, on, clipId, gridSize, text3) {
+function floorSvg(fl2, k, p2, u, on, clipId, gridSize, text3, pane = "") {
   const out = {}, tOut = Math.max(1.5 * u, 0.3 * k), tIn = Math.max(1 * u, 0.15 * k), sw = Math.max(0.6, 0.9 * u);
   const d = ring(fl2.outline, k);
   if (on.floor) out.floor = `<path d="${d}" fill="${p2.floor}"/>`;
@@ -20988,7 +20996,8 @@ function floorSvg(fl2, k, p2, u, on, clipId, gridSize, text3) {
     let gd = "";
     for (let x = 0; x <= fl2.w + 1e-9; x += gridSize) gd += `M${n1(x * k)} 0V${n1(fl2.h * k)}`;
     for (let y = 0; y <= fl2.h + 1e-9; y += gridSize) gd += `M0 ${n1(y * k)}H${n1(fl2.w * k)}`;
-    out.grid = `<clipPath id="${clipId}"><path d="${d}"/></clipPath><path d="${gd}" clip-path="url(#${clipId})" stroke="${p2.grid}" stroke-opacity="${p2.gridOpacity}" stroke-width="${n1(0.8 * u)}" fill="none"/>`;
+    const at4 = pane ? "" : ` clip-path="url(#${clipId})"`, lines2 = `<path d="${gd}"${at4} stroke="${p2.grid}" stroke-opacity="${p2.gridOpacity}" stroke-width="${n1(0.8 * u)}" fill="none"/>`;
+    out.grid = `<clipPath id="${clipId}"><path d="${d}"/></clipPath>${pane ? `<g clip-path="url(#${clipId})">${pane}${lines2}</g>` : lines2}`;
   }
   if (on.fixtures && fl2.fixtures.length) out.fixtures = fl2.fixtures.map((f) => fixtureSvg(f, k, p2, sw)).join("");
   if (on.walls) {
@@ -21107,7 +21116,7 @@ function cavernSvg(w, k, p2, sw, th, W4, H) {
   g += `<path d="${path(ring3, w.closed)}" fill="none" stroke="${p2.ink}" stroke-width="${n1(Math.max(sw * 2.2, th * 0.12))}" stroke-linejoin="round" stroke-linecap="round"/>`;
   return g;
 }
-function wallSvg(w, k, p2, u, W4, H, defs) {
+function wallSvg(w, k, p2, u, W4, H, defs, pane) {
   const d = line(w.pts, k, w.closed), th = w.thickness * k, sw = Math.max(0.8, 1.1 * u), tone2 = p2.wall[w.kind];
   const mid = `wall-gates-${w.index}`, cut2 = w.gates.map((g2) => `<rect x="${n1(-g2.width * k / 2)}" y="${n1(-th * 2)}" width="${n1(g2.width * k)}" height="${n1(th * 4)}" transform="translate(${n1(g2.x * k)} ${n1(g2.y * k)}) rotate(${n1(g2.angle)})" fill="#000"/>`).join("");
   if (cut2) defs.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="${n1(W4)}" height="${n1(H)}"><rect width="${n1(W4)}" height="${n1(H)}" fill="#fff"/>${cut2}</mask>`);
@@ -21132,7 +21141,7 @@ function wallSvg(w, k, p2, u, W4, H, defs) {
   else if (w.kind === "palisade") body3 = S4(th * 0.5, p2.wall.palisade) + dots(th * 0.95, th / 2, p2.ripples ? p2.paper : "#a07a50", p2.ink);
   else if (w.kind === "hedge") body3 = S4(th, p2.ripples ? p2.paper : tone2, ' stroke-linecap="round" stroke-linejoin="round"') + dots(th * 0.7, th * 0.52, p2.ripples ? p2.paper : tone2, p2.treeDark);
   else body3 = S4(Math.max(sw, th * 0.6), tone2) + dots(Math.max(1, 6 / Math.max(1, th / k)) * k * 0.25 + k, Math.max(sw, th * 0.7), tone2, p2.ink);
-  let g = `<g${cut2 ? ` mask="url(#${mid})"` : ""}>${body3}</g>`;
+  let g = `<g${cut2 ? ` mask="url(#${mid})"` : ""}>${cut2 ? pane : ""}${body3}</g>`;
   for (const gt of w.gates) if (gt.drawbridge > 0) {
     const a = Math.atan2(gt.outward[1], gt.outward[0]) * 180 / Math.PI, len3 = gt.drawbridge * k, bw = gt.width * k;
     let planks = "";
@@ -21203,12 +21212,12 @@ function furniture(a) {
   }
   return placeFurniture(items, fr, a.place, a.side, pad2, a.covers);
 }
-function finish(fr, furn, defs, parts, p2, u, unit5) {
+function finish(fr, window, furn, defs, parts, p2, u, unit5) {
   const drawn = furn.placed.map((q) => q.item.draw(q.x, q.y)).join("");
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${p2.paper}"/>` : "";
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${p2.ink}" stroke-width="${n1(1.5 * u)}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit5)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit5)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr, window, furn.band, p2.paper)}${frame}${band ? drawn : ""}</svg>`;
 }
 function labelSize3(l, u, pageScale) {
   const pt3 = { area: PAGE_PT.dungeon.area, name: PAGE_PT.dungeon.name, note: PAGE_PT.dungeon.note, street: PAGE_PT.dungeon.note, water: PAGE_PT.map.water }[l.kind];
@@ -21258,7 +21267,7 @@ function legendFor(spec, p2, view, floor4) {
 }
 function siteSvg(spec, o) {
   const k = o.ppu ?? 24, W4 = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 24, p2 = PALETTES[o.theme ?? "color"];
-  const l = o.layout ?? layoutSettlement(spec), on = settlementLayersFor(spec, "site", o.layers), mode = o.buildings ?? "roofs", fr = frameOf(o.crop, spec.cols, spec.rows, k);
+  const l = o.layout ?? layoutSettlement(spec), on = settlementLayersFor(spec, "site", o.layers), mode = o.buildings ?? "roofs", fr = frameOf(o.crop, spec.cols, spec.rows, k), pane = isWindow(fr, W4, H) ? windowRect(fr) : "";
   const parts = [], defs = [], per = spec.scale.perCell, sw = Math.max(0.6, 0.9 * u), ink = patternInk(o.theme ?? "color");
   const pat = /* @__PURE__ */ new Set(), usePat = (name, cells = 1) => {
     const id2 = `p-${name}`;
@@ -21309,7 +21318,7 @@ function siteSvg(spec, o) {
     parts.push(`<g id="bridges">${g}</g>`);
   }
   const caverns = on.walls ? l.walls.filter((w) => w.kind === "cavern") : [], others = on.walls ? l.walls.filter((w) => w.kind !== "cavern") : [];
-  if (others.length) parts.push(`<g id="walls">${others.map((w) => wallSvg(w, k, p2, u, W4, H, defs)).join("")}</g>`);
+  if (others.length) parts.push(`<g id="walls">${others.map((w) => wallSvg(w, k, p2, u, W4, H, defs, pane)).join("")}</g>`);
   const txt = textSizes(u, o.pageScale);
   if (on.buildings && l.buildings.length) {
     let g = "";
@@ -21344,7 +21353,7 @@ function siteSvg(spec, o) {
     g += `<path d="${ln3(s2)}" stroke="${p2.grid}" stroke-opacity="${p2.gridOpacity}" stroke-width="${n1(0.9 * u)}"/>`;
     parts.push(`<g id="grid" fill="none">${g}</g>`);
   }
-  if (caverns.length) parts.push(`<g id="caverns">${caverns.map((w) => wallSvg(w, k, p2, u, W4, H, defs)).join("")}</g>`);
+  if (caverns.length) parts.push(`<g id="caverns">${caverns.map((w) => wallSvg(w, k, p2, u, W4, H, defs, pane)).join("")}</g>`);
   if (on.symbols && spec.overlay.symbols.length)
     parts.push(`<g id="symbols">${spec.overlay.symbols.map((s2) => {
       const sym = SYMBOLS3[s2.kind] ?? SYMBOLS2.trap;
@@ -21383,7 +21392,7 @@ function siteSvg(spec, o) {
   });
   const f = spec.furniture ?? { place: "over" };
   const furn = furniture({ fr, k, u, p: p2, on, title: spec.title, perCell: per, unit: spec.scale.unit, legend: legendFor(spec, p2, "site"), north: 0, place: f.place, side: f.side ?? "bottom", covers: (b) => boxes.some((x) => overlaps(x, b)) });
-  return finish(fr, furn, defs, parts, p2, u, o.unit);
+  return finish(fr, isWindow(fr, W4, H), furn, defs, parts, p2, u, o.unit);
 }
 function planSvg(spec, o) {
   const { building: b, floor: floor4 } = planTarget(spec, o.building, o.floor), sheet = planSheet(spec, b);
@@ -21392,13 +21401,13 @@ function planSvg(spec, o) {
   const parts = [], defs = [], txt = textSizes(u, o.pageScale);
   if (on.ground) parts.push(`<rect id="ground" width="${n1(W4)}" height="${n1(H)}" fill="${p2.ground[spec.ground]}"/>`);
   const empty = { level: 0, rooms: [] }, lay = layoutFloor(spec, b, floor4 ?? empty);
-  const drawn = floorSvg(lay, k, p2, u, { grid: on.grid, numbers: on.numbers, labels: on.labels, fixtures: on.fixtures, doors: on.doors, windows: on.windows, walls: on.walls, floor: on.floor }, "plan-clip", 1, txt);
+  const drawn = floorSvg(lay, k, p2, u, { grid: on.grid, numbers: on.numbers, labels: on.labels, fixtures: on.fixtures, doors: on.doors, windows: on.windows, walls: on.walls, floor: on.floor }, "plan-clip", 1, txt, isWindow(fr, W4, H) ? windowRect({ ...fr, x: fr.x - M, y: fr.y - M }) : "");
   for (const layer of ["floor", "grid", "fixtures", "walls", "doors", "windows", "numbers", "labels"]) if (drawn[layer]) parts.push(`<g id="${layer}" transform="translate(${n1(M)} ${n1(M)})">${drawn[layer]}</g>`);
   const title = `${b.label ?? b.kind[0].toUpperCase() + b.kind.slice(1)} \u2014 ${floor4 ? floorName(floor4) : "no floors yet"}`;
   const f = spec.furniture ?? { place: "auto" };
   const fb = { x: M, y: M, w: lay.w * k, h: lay.h * k };
   const furn = furniture({ fr, k, u, p: p2, on, title, perCell: spec.interior.perCell, unit: spec.scale.unit, legend: legendFor(spec, p2, "plan", floor4), north: -(b.angle ?? 0), place: f.place, side: f.side ?? "bottom", covers: (x) => overlaps(x, fb) });
-  return finish(fr, furn, defs, parts, p2, u, o.unit);
+  return finish(fr, isWindow(fr, W4, H), furn, defs, parts, p2, u, o.unit);
 }
 function renderSettlementSvg(spec, o = {}) {
   return (o.view ?? "site") === "plan" ? planSvg(spec, o) : siteSvg(spec, o);
@@ -38833,7 +38842,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.15.0" : "dev";
-    BUILD_SHA = true ? "2c82666" : void 0;
+    BUILD_SHA = true ? "7577a2b" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
