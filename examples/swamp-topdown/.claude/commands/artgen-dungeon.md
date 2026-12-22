@@ -1,5 +1,5 @@
 ---
-description: Make or change a tabletop dungeon or lair map (one room or a whole complex), black and white
+description: Make or change a tabletop dungeon or lair map (one room, a whole complex, a ship's decks), black and white
 argument-hint: [what the dungeon should be, or a dungeon id and the change]
 ---
 Use the dungeon-map skill. If this names an existing dungeon (`node tools/artgen/artgen-maps.js dungeon list`), re-read it with
