@@ -2242,6 +2242,7 @@ __export(dungeon_exports, {
   GEN_LAYOUTS: () => GEN_LAYOUTS,
   GRAPH_SHAPES: () => GRAPH_SHAPES,
   HATCH_STYLES: () => HATCH_STYLES,
+  HULL_DEFAULTS: () => HULL_DEFAULTS,
   LABEL_KINDS: () => LABEL_KINDS2,
   LABEL_SIDES: () => LABEL_SIDES,
   LATTICE: () => LATTICE,
@@ -2315,13 +2316,16 @@ __export(dungeon_exports, {
   gridRows: () => gridRows,
   hexPoints: () => hexPoints,
   hrefError: () => hrefError,
+  hullSeams: () => hullSeams,
   inBand: () => inBand,
   inCorridor: () => inCorridor,
   inPolygon: () => inPolygon,
+  isFloor: () => isFloor,
   layoutCandidates: () => layoutCandidates,
   layoutDungeon: () => layoutDungeon,
   layoutExits: () => layoutExits,
   layoutGraph: () => layoutGraph,
+  layoutHulls: () => layoutHulls,
   layoutNested: () => layoutNested,
   layoutWalls: () => layoutWalls,
   linkEnds: () => linkEnds,
@@ -2356,6 +2360,7 @@ __export(dungeon_exports, {
   routeDetours: () => detours,
   scoreLayout: () => scoreLayout,
   sharedWallsOn: () => sharedWallsOn,
+  shipRing: () => shipRing,
   singleRoom: () => singleRoom,
   splitBlock: () => splitBlock,
   symbolScale: () => symbolScale,
@@ -2392,11 +2397,11 @@ var SIDES = ["n", "e", "s", "w"];
 var CORRIDOR_STYLES = ["built", "natural"];
 var CURVES = ["none", "smooth"];
 var HATCH_STYLES = ["band", "full", "none"];
-var ROCK_STYLES = ["hatch", "solid", "none"];
+var ROCK_STYLES = ["hatch", "solid", "none", "water"];
 var AREA_KINDS = ["rock", "void"];
 var NUMBER_STYLES = ["badge", "plain"];
 var DOOR_GLYPHS = ["bar", "square"];
-var PALETTE_KEYS = ["rock", "floor", "ink", "grid", "wall", "paper", "partition"];
+var PALETTE_KEYS = ["rock", "floor", "ink", "grid", "wall", "paper", "partition", "water", "open"];
 var STYLE_PRESETS = {
   /** Solid dark rock with a one-cell grid, plain numerals, and outer walls that vanish into the rock; walls between touching rooms keep a full weight. */
   dark: { style: { hatch: "none", rock: "solid", wall: 0.3, partition: 1, numbers: "plain", palette: { rock: "#3a3a40" } }, grid: { size: 1, sub: false } },
@@ -2405,7 +2410,8 @@ var STYLE_PRESETS = {
 };
 var PRESET_NAMES = Object.keys(STYLE_PRESETS);
 var LABEL_KINDS2 = ["name", "note", "area"];
-var ROOM_FILLS = ["floor", "building", "yard", "cellar"];
+var ROOM_FILLS = ["floor", "open", "building", "yard", "cellar"];
+var isFloor = (r) => (r.fill ?? "floor") === "floor" || r.fill === "open";
 var WALL_TOWER_SHAPES = ["round", "square"];
 var GATE_KINDS = ["gate", "postern"];
 var ROOM_EXIT_KINDS = ["stairs-up", "stairs-down", "arrow"];
@@ -2535,6 +2541,23 @@ function enclosureErrors(m, ids) {
       if (u.theme !== void 0 && u.theme !== "color" && u.theme !== "bw") e.push("underlay.theme: color or bw");
     }
   }
+  if (m.hulls !== void 0 && !Array.isArray(m.hulls)) e.push("hulls: an array");
+  else (m.hulls ?? []).forEach((h, i) => {
+    const at4 = `hulls[${i}]`;
+    if (!h || typeof h !== "object") {
+      e.push(`${at4}: an object`);
+      return;
+    }
+    if (h.rooms !== void 0) {
+      if (!Array.isArray(h.rooms) || !h.rooms.length) e.push(`${at4}.rooms: room ids`);
+      else for (const r of h.rooms) if (!ids.has(r)) e.push(`${at4}.rooms: no room ${JSON.stringify(r)}`);
+    }
+    if (h.poly !== void 0 && !(nums2(h.poly) && h.poly.length >= 6 && h.poly.length % 2 === 0)) e.push(`${at4}.poly: at least 3 x,y pairs`);
+    if (h.bow !== void 0 && !SIDES.includes(h.bow)) e.push(`${at4}.bow: ${SIDES.join(", ")}`);
+    if (h.inset !== void 0 && !(isNum2(h.inset) && h.inset >= 0)) e.push(`${at4}.inset: cells, 0 or more`);
+    if (h.thickness !== void 0 && !(isNum2(h.thickness) && h.thickness > 0 && h.thickness <= 4)) e.push(`${at4}.thickness: cells, above 0 and at most 4`);
+    originError2(h, at4, e);
+  });
   const walls = m.walls;
   if (walls === void 0) return e;
   if (!Array.isArray(walls)) return [...e, "walls: an array"];
@@ -2623,6 +2646,8 @@ function validateDungeon(raw) {
     if (r?.edgeSides !== void 0 && r.edge === void 0) e.push(`${at4}.edgeSides: goes with edge`);
     if (r?.partition !== void 0 && !(isNum2(r.partition) && r.partition >= 0.2 && r.partition <= 4)) e.push(`${at4}.partition: 0.2..4`);
     if (r?.fill !== void 0 && !ROOM_FILLS.includes(r.fill)) e.push(`${at4}.fill: one of ${ROOM_FILLS.join(", ")}`);
+    if (r?.flooded !== void 0 && typeof r.flooded !== "boolean") e.push(`${at4}.flooded: true or false`);
+    else if (r?.flooded && !isFloor(r)) e.push(`${at4}.flooded: goes with fill floor or open`);
     if (r?.href !== void 0 && hrefError(r.href)) e.push(`${at4}.href: ${hrefError(r.href)}`);
     if (r?.hand !== void 0 && !(Array.isArray(r.hand) && r.hand.every((f) => typeof f === "string"))) e.push(`${at4}.hand: field names`);
     if (r?.anchor !== void 0 && !isPoint(r.anchor)) e.push(`${at4}.anchor: [x, y] in cells`);
@@ -2871,6 +2896,7 @@ function removeRoom(m, id2) {
   const before = m.corridors.length;
   m.rooms = m.rooms.filter((r) => r.id !== id2);
   if (m.connections) m.connections = m.connections.filter((c) => c.a !== id2 && c.b !== id2);
+  if (m.hulls) m.hulls = m.hulls.map((h) => h.rooms ? { ...h, rooms: h.rooms.filter((r) => r !== id2) } : h).filter((h) => !h.rooms || h.rooms.length > 0);
   m.corridors = withoutDangling(m.corridors.filter((c) => ![c.from, c.to].some((e) => "room" in e && e.room === id2)));
   return before - m.corridors.length;
 }
@@ -3194,8 +3220,7 @@ var ownerName = (spec, o) => "room" in o ? `room:${spec.rooms[o.room].id}` : `co
 function ownersAt(l, x, y, all = false) {
   const out = [];
   l.rooms.forEach((g, i) => {
-    const f = g.room.fill ?? "floor";
-    if ((all || f === "floor" || f === "building") && inPolygon(g.outline, x, y)) out.push({ room: i });
+    if ((all || isFloor(g.room) || g.room.fill === "building") && inPolygon(g.outline, x, y)) out.push({ room: i });
   });
   l.corridors.forEach((c, i) => {
     if (inCorridor(c, x, y)) out.push({ corridor: i });
@@ -3305,7 +3330,7 @@ function apart(l, a, b, seg) {
 }
 function corridorBoundaries(l) {
   const out = [], pieces2 = l.corridors.map(corridorPieces);
-  const floors = l.rooms.filter((g) => (g.room.fill ?? "floor") === "floor");
+  const floors = l.rooms.filter((g) => isFloor(g.room));
   const meet = (a, b, pa, pb) => {
     for (const seg of sharedEdges(pa, pb)) for (const s of apart(l, a, b, seg)) out.push({ a, b, seg: s });
   };
@@ -3315,6 +3340,60 @@ function corridorBoundaries(l) {
     for (let j = i + 1; j < l.corridors.length; j++) if (!l.corridors[j].outline) for (const pa of pieces2[i]) for (const pb of pieces2[j]) meet({ corridor: i }, { corridor: j }, pa, pb);
   });
   return out;
+}
+
+// ../artgen-mapgen/src/dungeon/hulls.ts
+var HULL_DEFAULTS = { thickness: 0.4, inset: 1, bow: "n" };
+var TRANSOM = 0.7;
+var BOW_CURVE = 2.2;
+var BOW_LENGTH = 0.9;
+var STERN_LENGTH = 0.5;
+var STEPS = 16;
+function shipRing(pts2, bow, inset) {
+  const along2 = (x, y) => bow === "n" ? -y : bow === "s" ? y : bow === "e" ? x : -x, across = (x, y) => bow === "n" || bow === "s" ? x : y;
+  const back = (s, t) => bow === "n" ? [t, -s] : bow === "s" ? [t, s] : bow === "e" ? [s, t] : [-s, t];
+  const ps = Array.from({ length: pts2.length / 2 }, (_, i) => ({ s: along2(pts2[2 * i], pts2[2 * i + 1]), t: across(pts2[2 * i], pts2[2 * i + 1]) }));
+  const t0 = Math.min(...ps.map((p2) => p2.t)), t1 = Math.max(...ps.map((p2) => p2.t)), mid = (t0 + t1) / 2, half = (t1 - t0) / 2 + inset, pad = inset / 2;
+  const bowL = 2 * half * BOW_LENGTH, sternL = 2 * half * STERN_LENGTH;
+  let from = -Infinity, to = Infinity;
+  for (const p2 of ps) {
+    const need = Math.min(1, (Math.abs(p2.t - mid) + pad) / half);
+    from = Math.max(from, p2.s + pad - bowL * (1 - need) ** (1 / BOW_CURVE));
+    to = Math.min(to, p2.s - pad + sternL * Math.min(1, Math.sqrt((1 - need) / (1 - TRANSOM))));
+  }
+  from = Math.max(from, to);
+  const side2 = [];
+  for (let i = STEPS; i >= 0; i--) side2.push([to - sternL * i / STEPS, half * (1 - (1 - TRANSOM) * (i / STEPS) ** 2)]);
+  for (let i = from - to > 1e-9 ? 0 : 1; i <= STEPS; i++) side2.push([from + bowL * i / STEPS, half * (1 - (i / STEPS) ** BOW_CURVE)]);
+  const other = side2.slice(0, -1).reverse().map(([s, w]) => back(s, mid - w));
+  return [...side2.map(([s, w]) => back(s, mid + w)), ...other].flat();
+}
+function hullGeom(h, index, l) {
+  const rooms = l.rooms.filter((g) => !h.rooms || h.rooms.includes(g.room.id)), bow = h.bow ?? HULL_DEFAULTS.bow;
+  const ring3 = h.poly ?? shipRing(rooms.flatMap((g) => g.outline), bow, h.inset ?? HULL_DEFAULTS.inset);
+  const inside = (g) => g.outline.every((_, i) => i % 2 === 1 || inPolygon(ring3, g.outline[i] + (g.cx - g.outline[i]) * 0.02, g.outline[i + 1] + (g.cy - g.outline[i + 1]) * 0.02));
+  return { index, ...h.id !== void 0 && { id: h.id }, thickness: h.thickness ?? HULL_DEFAULTS.thickness, bow, ring: ring3, outside: rooms.filter((g) => !inside(g)).map((g) => g.room.id) };
+}
+function hullSeams(h, step = 0.5) {
+  const upright = h.bow === "n" || h.bow === "s", n = h.ring.length / 2, out = [];
+  const at4 = (i) => {
+    const x = h.ring[2 * (i % n)], y = h.ring[2 * (i % n) + 1];
+    return upright ? [x, y] : [y, x];
+  };
+  const across = Array.from({ length: n }, (_, i) => at4(i)[0]), end = Math.max(...across);
+  for (let p2 = (Math.floor(Math.min(...across) / step) + 1) * step; p2 < end - 1e-9; p2 += step) {
+    const cuts = [];
+    for (let i = 0; i < n; i++) {
+      const [a, c] = at4(i), [b, d] = at4(i + 1);
+      if (a <= p2 !== b <= p2) cuts.push(c + (p2 - a) / (b - a) * (d - c));
+    }
+    cuts.sort((q, r) => q - r);
+    for (let i = 0; i + 1 < cuts.length; i += 2) out.push(upright ? [p2, cuts[i], p2, cuts[i + 1]] : [cuts[i], p2, cuts[i + 1], p2]);
+  }
+  return out;
+}
+function layoutHulls(spec, l) {
+  return l.rooms.length ? (spec.hulls ?? []).map((h, i) => hullGeom(h, i, l)) : [];
 }
 
 // ../artgen-mapgen/src/dungeon/walls.ts
@@ -3417,7 +3496,7 @@ var WANDER = 0.45;
 var CROSS = 6;
 var HALF = 11.25;
 var CIRCLE = 64;
-var STEPS = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
+var STEPS2 = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
 var TURNED = { n: "s", s: "n", e: "w", w: "e" };
 var key = (c) => `${c[0]},${c[1]}`;
 var unkey = (k) => k.split(",").map(Number);
@@ -3559,7 +3638,7 @@ var Footprint = class {
     const out = [], seen = /* @__PURE__ */ new Set(), [cx, cy] = this.centre;
     for (const k of [...this.cells].sort()) {
       const [i, j] = unkey(k);
-      for (const [s, [dx, dy]] of Object.entries(STEPS)) {
+      for (const [s, [dx, dy]] of Object.entries(STEPS2)) {
         const f = [i + dx, j + dy];
         if (this.cells.has(key(f))) continue;
         const mid = [(i + 0.5 + dx / 2) * LATTICE, (j + 0.5 + dy / 2) * LATTICE];
@@ -3669,7 +3748,7 @@ var Router = class {
     for (const [code, r] of rooms) for (const c of r.cells) this.solid.set(c, code);
     for (const [c, code] of this.solid) {
       const [i, j] = unkey(c);
-      for (const [dx, dy] of Object.values(STEPS)) {
+      for (const [dx, dy] of Object.values(STEPS2)) {
         const n = `${i + dx},${j + dy}`;
         if (!this.solid.has(n)) {
           if (!this.against.has(n)) this.against.set(n, /* @__PURE__ */ new Set());
@@ -3731,12 +3810,12 @@ var Router = class {
   /** Whether a step from cell c (null at a door) to n runs beside another way's passage from the same room, rather than joining or leaving it. */
   beside(c, n, me) {
     const at4 = (x) => this.used.get(key(x)) ?? /* @__PURE__ */ new Set();
-    const touches2 = (cell2, u, but) => Object.values(STEPS).some(([dx, dy]) => {
+    const touches2 = (cell2, u, but) => Object.values(STEPS2).some(([dx, dy]) => {
       const x = [cell2[0] + dx, cell2[1] + dy];
       return !(but && x[0] === but[0] && x[1] === but[1]) && at4(x).has(u);
     });
     const near3 = /* @__PURE__ */ new Set();
-    for (const [dx, dy] of Object.values(STEPS)) for (const u of at4([n[0] + dx, n[1] + dy])) near3.add(u);
+    for (const [dx, dy] of Object.values(STEPS2)) for (const u of at4([n[0] + dx, n[1] + dy])) near3.add(u);
     for (const u of near3) if (u !== me && !at4(n).has(u) && touches2(n, u, c) && (c === null || at4(c).has(u) || touches2(c, u, n))) return true;
     return false;
   }
@@ -3852,7 +3931,7 @@ var Router = class {
         }
         return [cells.reverse(), entry2, goals.get(key(c))];
       }
-      for (const [nd, [dx, dy]] of Object.entries(STEPS)) {
+      for (const [nd, [dx, dy]] of Object.entries(STEPS2)) {
         const n = [c[0] + dx, c[1] + dy];
         if (d && nd === TURNED[d] || !this.free(n, me) || this.beside(c, n, me)) continue;
         const atGoal = goals.has(key(n));
@@ -3870,7 +3949,7 @@ var Router = class {
           push([nc + h(n), tie++, nc, ns]);
         }
       }
-      if (this.cross) for (const [nd, step] of Object.entries(STEPS)) {
+      if (this.cross) for (const [nd, step] of Object.entries(STEPS2)) {
         if (d && nd === TURNED[d]) continue;
         const j = this.crossing(c, step, me);
         if (!j || goals.has(key(j[0])) || goals.has(key(j[1]))) continue;
@@ -4370,7 +4449,7 @@ function layoutConnections(spec, rooms, byId2) {
     }
     return { index, a: c.a, b: c.b, kind, x, y, angle: Math.atan2(ny, nx) * 180 / Math.PI, width, wall: seg };
   });
-  const partitions = [], partitionStyle = [], floors = sharedWallsOn(spec) ? rooms.filter((g) => (g.room.fill ?? "floor") === "floor") : [];
+  const partitions = [], partitionStyle = [], floors = sharedWallsOn(spec) ? rooms.filter((g) => isFloor(g.room)) : [];
   for (let i = 0; i < floors.length; i++) for (let j = i + 1; j < floors.length; j++) {
     const A = floors[i], B = floors[j];
     if (!near2(A.room, B.room)) continue;
@@ -4414,6 +4493,7 @@ function contentBox(spec, l = layoutDungeon(spec)) {
     add(w.ring, w.thickness / 2);
     for (const t of w.towers) add([t.x, t.y], t.size / 2);
   }
+  for (const h of layoutHulls(spec, l)) add(h.ring, h.thickness / 2);
   for (const g of spec.rings ?? []) {
     if (g.shape === "circle") add([g.at[0] - g.r, g.at[1] - g.r, g.at[0] + g.r, g.at[1] + g.r], 0);
     else add(g.points, 0);
@@ -4427,16 +4507,21 @@ function fitDungeon(spec, margin = 2) {
   const dx = Math.round(margin - box2[0]), dy = Math.round(margin - box2[1]);
   const mv = (p2) => p2.map((v, i) => v + (i % 2 ? dy : dx));
   const out = structuredClone(spec);
+  const mvAt = ([x, y]) => [x + dx, y + dy];
   for (const r of out.rooms) {
     r.x += dx;
     r.y += dy;
     if (r.points) r.points = mv(r.points);
+    if (r.anchor) r.anchor = mvAt(r.anchor);
+    for (const x of r.exits ?? []) if (x.at) x.at = mvAt(x.at);
   }
   for (const c of out.corridors) {
     for (const e of [c.from, c.to]) {
       if ("at" in e) e.at = [e.at[0] + dx, e.at[1] + dy];
-      if ("corridor" in e && e.near) e.near = [e.near[0] + dx, e.near[1] + dy];
+      if ("corridor" in e && e.near) e.near = mvAt(e.near);
+      if ("room" in e && e.port) e.port = mvAt(e.port);
     }
+    for (const d of c.midDoors ?? []) if (Array.isArray(d.at)) d.at = mvAt(d.at);
     if (c.via) c.via = mv(c.via);
   }
   for (const o of [...out.overlay.labels, ...out.overlay.symbols]) {
@@ -4454,6 +4539,9 @@ function fitDungeon(spec, margin = 2) {
     if (g.at) g.at = [g.at[0] + dx, g.at[1] + dy];
     if (g.points) g.points = mv(g.points);
   }
+  for (const h of out.hulls ?? []) if (h.poly) h.poly = mv(h.poly);
+  if (out.bounds) out.bounds = mv(out.bounds);
+  for (const a of out.areas ?? []) a.points = mv(a.points);
   for (const w of out.walls ?? []) {
     if (w.poly) w.poly = mv(w.poly);
     for (const g of w.gates ?? []) g.at = [g.at[0] + dx, g.at[1] + dy];
@@ -5289,6 +5377,10 @@ function withMarks(spec, l, scale) {
 var numberSize = (u, pageScale) => pageScale ? pointsToPx(PAGE_PT.dungeon.number, pageScale) : 19 * u;
 var nameSize = (u, pageScale) => pageScale ? pointsToPx(PAGE_PT.dungeon.room, pageScale) : 15 * u;
 var LABEL_SIDES = ["c", "n", "s", "w", "e"];
+var LABEL_SCALES = [1, 0.85, 0.75];
+var tightEms = (text2) => [...text2].reduce((w, c) => w + (/[.,:;'!|Iil]/.test(c) ? 0.32 : /[1jrtf \-]/.test(c) ? 0.5 : /[MWmw]/.test(c) ? 0.95 : 0.68), 0);
+var STEP2 = 0.25;
+var LEADER_IN = 0.4;
 var PAD = 0.2;
 var union = (a, b) => {
   if (!a || !b) return a ?? b;
@@ -5298,58 +5390,103 @@ var union = (a, b) => {
 var shift = (b, dx, dy) => b ? { ...b, x: b.x + dx, y: b.y + dy } : null;
 function roomLabelLayout(spec, l, o = {}) {
   const k = o.ppu ?? 40, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, numbers3 = o.numbers ?? spec.numbers, labels = o.labels ?? true;
-  const taken = spec.overlay.symbols.map((s) => {
+  const taken = [], notes = [];
+  for (const s of spec.overlay.symbols) {
     const z = (o.pageScale ? PAGE_SYMBOL_MM * o.pageScale : k * 0.9) * (s.scale ?? 1) / k;
-    return { x: s.x - z / 2, y: s.y - z / 2, w: z, h: z };
-  });
+    taken.push({ x: s.x - z / 2, y: s.y - z / 2, w: z, h: z });
+  }
   const noteSize = (o.pageScale ? pointsToPx(PAGE_PT.dungeon.note, o.pageScale) : 12 * u) / k;
-  for (const { mark: n, source } of fileMarks(spec, l, markScale(k, o.pageScale)).labels) if (source.startsWith("rooms[") && !NOTE_OF.get(n)?.outside) taken.push(textBox(n.text, n.x, n.y + noteSize * 0.35, noteSize, { bold: false }));
-  const out = [];
+  for (const { mark: n, source } of fileMarks(spec, l, markScale(k, o.pageScale)).labels) if (source.startsWith("rooms[") && !NOTE_OF.get(n)?.outside) notes.push(textBox(n.text, n.x, n.y + noteSize * 0.35, noteSize, { bold: false }));
+  const out = [], clear = (b, over = false) => !taken.some((t) => overlaps(b, t)) && (over || !notes.some((t) => overlaps(b, t))), beside = [];
+  const boxes = (g, hasBadge, text2, scale, tight = false) => {
+    const fs = numberSize(u, o.pageScale) * scale, bh = fs * 1.45, bw = Math.max(bh, String(g.number ?? "").length * fs * 0.62 + fs * 0.7);
+    const badge2 = hasBadge ? { x: -bw / 2 / k, y: -bh / 2 / k, w: bw / k, h: bh / k } : null;
+    const nb = text2 ? textBox(text2, 0, hasBadge ? fs * 1.6 : fs * 0.3, nameSize(u, o.pageScale) * scale, { bold: true }) : null;
+    if (nb && tight) {
+      nb.w = tightEms(text2) * nameSize(u, o.pageScale) * scale;
+      nb.x = -nb.w / 2;
+    }
+    const name = nb ? { x: nb.x / k, y: nb.y / k, w: nb.w / k, h: nb.h / k } : null;
+    return { badge: badge2, name, block: union(badge2, name) };
+  };
+  const label4 = (g, b, [x, y], scale, placed, moved) => ({ room: g.index, x, y, badge: shift(b.badge, x, y), name: shift(b.name, x, y), scale, placed, moved });
   for (const g of l.rooms) {
     const hasBadge = numbers3 && g.number !== void 0, text2 = labels ? g.room.label : void 0;
     if (!hasBadge && !text2) continue;
-    const fs = numberSize(u, o.pageScale), bh = fs * 1.45, bw = Math.max(bh, String(g.number ?? "").length * fs * 0.62 + fs * 0.7);
-    const badge2 = hasBadge ? { x: -bw / 2 / k, y: -bh / 2 / k, w: bw / k, h: bh / k } : null;
-    const nb = text2 ? textBox(text2, 0, hasBadge ? fs * 1.6 : fs * 0.3, nameSize(u, o.pageScale), { bold: true }) : null;
-    const name = nb ? { x: nb.x / k, y: nb.y / k, w: nb.w / k, h: nb.h / k } : null, block2 = union(badge2, name);
-    const r = g.room, at4 = (side2) => {
+    const r = g.room, set2 = r.labelAt, full = boxes(g, hasBadge, text2, 1);
+    const at4 = (side2, block2) => {
       if (side2 === "n") return [g.cx, r.y + PAD - block2.y];
       if (side2 === "s") return [g.cx, r.y + r.h - PAD - (block2.y + block2.h)];
       if (side2 === "w") return [r.x + PAD - block2.x, g.cy];
       if (side2 === "e") return [r.x + r.w - PAD - (block2.x + block2.w), g.cy];
       return [g.cx, g.cy];
     };
-    const inside = (x2, y2) => inPolygon(g.outline, x2 + block2.x + block2.w / 2, y2 + block2.y + block2.h / 2);
-    const clear = (x2, y2) => !taken.some((t) => overlaps(shift(block2, x2, y2), t));
-    const set2 = r.labelAt;
-    let spot, placed, moved = false;
-    if (Array.isArray(set2)) {
-      spot = [g.cx + set2[0], g.cy + set2[1]];
-      placed = clear(...spot);
-    } else if (set2) {
-      spot = at4(set2);
-      placed = clear(...spot);
-    } else {
-      spot = at4("c");
-      placed = clear(...spot);
-      if (!placed) {
-        const better = ["n", "s", "w", "e"].map(at4).find(([x2, y2]) => inside(x2, y2) && clear(x2, y2));
-        if (better) {
-          spot = better;
-          placed = true;
-          moved = true;
-        }
+    let found;
+    if (set2) {
+      const spot = Array.isArray(set2) ? [g.cx + set2[0], g.cy + set2[1]] : at4(set2, full.block);
+      found = label4(g, full, spot, 1, clear(shift(full.block, ...spot)), false);
+    } else if (clear(shift(full.block, g.cx, g.cy))) found = label4(g, full, [g.cx, g.cy], 1, true, false);
+    else for (const { scale, tight, over } of [{ scale: 1, tight: false, over: false }, ...LABEL_SCALES.map((scale2) => ({ scale: scale2, tight: true, over: false })), ...o.pageScale ? LABEL_SCALES.map((scale2) => ({ scale: scale2, tight: true, over: true })) : []]) {
+      const b = boxes(g, hasBadge, text2, scale, tight), { block: block2 } = b, free = ([x, y]) => clear(shift(block2, x, y), over);
+      const middle = ([x, y]) => inPolygon(g.outline, x + block2.x + block2.w / 2, y + block2.y + block2.h / 2);
+      const spot = LABEL_SIDES.map((side2) => at4(side2, block2)).find((p2) => middle(p2) && free(p2)) ?? inRoom(g, block2).find(free);
+      if (spot) {
+        found = label4(g, b, spot, scale, true, true);
+        break;
       }
     }
-    const [x, y] = spot;
-    taken.push(shift(block2, x, y));
-    out.push({ room: g.index, x, y, badge: shift(badge2, x, y), name: shift(name, x, y), placed, moved });
+    if (found) taken.push(union(found.badge, found.name));
+    else beside.push({ at: out.length, g });
+    out.push(found ?? label4(g, full, [g.cx, g.cy], 1, false, false));
+  }
+  if (beside.length && !o.pageScale) for (const lb of spec.overlay.labels) taken.push(textBox(lb.text, lb.x, lb.y + noteSize * 0.35, noteSize, { bold: false }));
+  for (const { at: at4, g } of beside) {
+    const text2 = labels ? g.room.label : void 0, b = boxes(g, numbers3 && g.number !== void 0, text2, 1);
+    const spot = besideRoom(spec, l, g, b.block, (x) => clear(x));
+    if (spot) out[at4] = { ...label4(g, b, spot.at, 1, true, true), leader: spot.leader };
+    taken.push(union(out[at4].badge, out[at4].name));
   }
   return out;
 }
+function inRoom(g, block2) {
+  const r = g.room, spots = [];
+  const whole = (x, y) => [0, 0.5, 1].every((fx) => [0, 0.5, 1].every((fy) => inPolygon(g.outline, x + block2.x - PAD + fx * (block2.w + 2 * PAD), y + block2.y - PAD + fy * (block2.h + 2 * PAD))));
+  for (let i = -Math.ceil(r.w / STEP2); i <= r.w / STEP2; i++) for (let j = -Math.ceil(r.h / STEP2); j <= r.h / STEP2; j++) if (whole(g.cx + i * STEP2, g.cy + j * STEP2)) spots.push([g.cx + i * STEP2, g.cy + j * STEP2]);
+  const far = ([x, y]) => Math.hypot(x - g.cx, y - g.cy);
+  return spots.sort((a, b) => far(a) - far(b));
+}
+function besideRoom(spec, l, g, block2, clear) {
+  const r = g.room, { w, h } = block2, onFloor = (x, y) => ownersAt(l, x, y, true);
+  const offFloor = (b) => {
+    const nx = Math.max(2, Math.ceil(w / 0.4)), ny = Math.max(2, Math.ceil(h / 0.4));
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) if (onFloor(b.x + i / nx * w, b.y + j / ny * h).length) return false;
+    return true;
+  };
+  const leaderOf = (b) => {
+    const cx = b.x + w / 2, cy = b.y + h / 2, L2 = Math.hypot(g.cx - cx, g.cy - cy) || 1, dx = (g.cx - cx) / L2, dy = (g.cy - cy) / L2;
+    const from = Math.min(Math.abs(dx) > 1e-9 ? w / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-9 ? h / 2 / Math.abs(dy) : Infinity);
+    for (let t = from; t <= L2; t += 0.05) {
+      const x = cx + dx * t, y = cy + dy * t;
+      if (inPolygon(g.outline, x, y)) return [cx + dx * from, cy + dy * from, x + dx * LEADER_IN, y + dy * LEADER_IN];
+      if (onFloor(x, y).length) return void 0;
+    }
+    return void 0;
+  };
+  for (const gap of [0.5, 1, 1.75, 2.75, 4].map((f) => f * h)) {
+    const spots = [];
+    for (let s = -Math.ceil((r.w + w) / 2 / STEP2); s <= (r.w + w) / 2 / STEP2; s++) for (const y of [r.y - gap - h, r.y + r.h + gap]) spots.push({ b: { x: r.x + r.w / 2 + s * STEP2 - w / 2, y, w, h }, off: Math.abs(s) });
+    for (let s = -Math.ceil((r.h + h) / 2 / STEP2); s <= (r.h + h) / 2 / STEP2; s++) for (const x of [r.x - gap - w, r.x + r.w + gap]) spots.push({ b: { x, y: r.y + r.h / 2 + s * STEP2 - h / 2, w, h }, off: Math.abs(s) });
+    for (const { b } of spots.sort((p2, q) => p2.off - q.off)) {
+      if (b.x < 0 || b.y < 0 || b.x + w > spec.cols || b.y + h > spec.rows || !clear(b) || !offFloor(b)) continue;
+      const leader = leaderOf(b);
+      if (leader) return { at: [b.x - block2.x, b.y - block2.y], leader };
+    }
+  }
+  return void 0;
+}
 
 // ../artgen-mapgen/src/dungeon/render.ts
-var DUNGEON_LAYERS = ["underlay", "rock", "floors", "buildings", "enclosure", "rings", "grid", "edging", "exits", "doors", "symbols", "cellars", "numbers", "labels", "legend", "title", "scale", "compass"];
+var DUNGEON_LAYERS = ["underlay", "rock", "hulls", "floors", "water", "buildings", "enclosure", "rings", "grid", "edging", "exits", "doors", "symbols", "cellars", "numbers", "labels", "legend", "title", "scale", "compass"];
 var INK = "#000000";
 var PAPER = "#ffffff";
 var ROCK_COLOR = "#bdbdbd";
@@ -5357,6 +5494,12 @@ function lightness(hex) {
   const v = parseInt(hex.slice(1), 16), r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255;
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
+var lighten = (hex, t) => `#${[1, 3, 5].map((i) => {
+  const v = parseInt(hex.slice(i, i + 2), 16);
+  return Math.round(v + (255 - v) * t).toString(16).padStart(2, "0");
+}).join("")}`;
+var WATER = "#bcd6e0";
+var DEEP_WATER = "#2f5566";
 function paletteOf(spec) {
   const p2 = spec.style.palette ?? {}, ink = p2.ink ?? INK, rockSet = p2.rock ?? spec.style.rockColor, rock = rockSet ?? ROCK_COLOR, wall2 = p2.wall ?? ink;
   const paper = p2.paper ?? (lightness(ink) > 0.6 ? rockSet && lightness(rockSet) < 0.4 ? rockSet : "#000000" : PAPER);
@@ -5368,6 +5511,8 @@ function paletteOf(spec) {
     wall: wall2,
     grid: p2.grid ?? ink,
     gridSet: p2.grid !== void 0,
+    water: p2.water ?? (lightness(ink) > 0.6 ? DEEP_WATER : WATER),
+    open: p2.open ?? lighten(p2.floor ?? PAPER, 0.55),
     partition: p2.partition ?? (wall2.toLowerCase() === rock.toLowerCase() ? ink : wall2),
     hatch: rockSet ?? ink
   };
@@ -5458,6 +5603,8 @@ function dungeonLayersFor(spec, over = {}) {
   on.rock = rockOf(spec) !== "none" || !!spec.areas?.length;
   on.underlay = !!spec.underlay;
   on.enclosure = !!spec.walls?.length;
+  on.hulls = !!spec.hulls?.length;
+  on.water = spec.rooms.some((r) => r.flooded);
   on.rings = !!spec.rings?.length;
   on.edging = spec.rooms.some((r) => r.edge === "wavy");
   on.legend = !!spec.legend;
@@ -5482,6 +5629,20 @@ function hatchPattern(k, INK2, cells = 4) {
   }
   return `<pattern id="hatch" patternUnits="userSpaceOnUse" width="${n1(T2)}" height="${n1(T2)}"><path d="${d}" stroke="${INK2}" stroke-width="${n1(sw)}" stroke-linecap="round"/></pattern>`;
 }
+function wavePattern(k, INK2) {
+  const T2 = 2 * k, w = 0.34 * k, a = 0.12 * k, ripple = (x, y) => `M${n1(x)} ${n1(y)}q${n1(w / 2)} ${n1(-a)} ${n1(w)} 0t${n1(w)} 0`;
+  return `<pattern id="waves" patternUnits="userSpaceOnUse" width="${n1(T2)}" height="${n1(T2)}"><path d="${ripple(0.16 * k, 0.5 * k)}${ripple(1.16 * k, 1.5 * k)}" fill="none" stroke="${INK2}" stroke-opacity="0.45" stroke-width="${n1(Math.max(0.7, 0.045 * k))}" stroke-linecap="round"/></pattern>`;
+}
+function fleckPattern(k, INK2) {
+  const T2 = 3 * k, r = rng(11), step = 0.5 * k;
+  let d = "";
+  for (let gy = 0; gy < T2 / step; gy++) for (let gx = 0; gx < T2 / step; gx++) {
+    const x = (gx + 0.2 + r() * 0.5) * step, y = (gy + 0.2 + r() * 0.6) * step;
+    d += `M${n1(x)} ${n1(y)}h${n1(0.07 * k)}`;
+  }
+  return `<pattern id="flecks" patternUnits="userSpaceOnUse" width="${n1(T2)}" height="${n1(T2)}"><path d="${d}" stroke="${INK2}" stroke-opacity="0.5" stroke-width="${n1(Math.max(0.7, 0.05 * k))}" stroke-linecap="round"/></pattern>`;
+}
+var LEGEND_DOORS = ["locked", "secret", "portcullis"];
 function doorSvg(door3, k, t, u, pal, glyph = "bar") {
   const dr = drawnDoor(door3), INK2 = pal.ink, PAPER2 = pal.floor, TH = { ink: INK2, paper: pal.paper, halo: PAPER2 };
   const W3 = dr.width * k, d = Math.max(t * 1.5, 0.28 * k), hw = W3 / 2, sw = n1(Math.max(1, 1.4 * u));
@@ -5562,11 +5723,25 @@ function dungeonFurniture(spec, o = {}, l = o.layout ?? layoutDungeon(spec), on 
   const box2 = (x, y, w, h) => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" rx="${n1(4 * u)}" fill="${PAPER2}" stroke="${INK2}" stroke-width="${n1(u)}"/>`;
   const items = [];
   if (on.legend) {
-    const kinds = [...new Set(spec.overlay.symbols.map((s) => s.kind))];
-    if (kinds.length) {
+    const swatch = (fill, marks) => `<rect x="${n1(-8 * u)}" y="${n1(-6 * u)}" width="${n1(16 * u)}" height="${n1(12 * u)}" fill="${fill}" stroke="${INK2}" stroke-width="${n1(u)}"/>${marks}`;
+    const ripple = (x, y) => `<path d="M${n1(x * u)} ${n1(y * u)}q${n1(2 * u)} ${n1(-2 * u)} ${n1(4 * u)} 0t${n1(4 * u)} 0" fill="none" stroke="${INK2}" stroke-opacity="0.6" stroke-width="${n1(0.8 * u)}" stroke-linecap="round"/>`;
+    const flecks = [[-5, -3], [0, -2], [4, -3.4], [-3, 1], [2, 2], [5, 0.6], [-5.6, 3.4], [-0.6, 4]].map(([x, y]) => `M${n1(x * u)} ${n1(y * u)}h${n1(1.2 * u)}`).join("");
+    const entries = [...new Set(spec.overlay.symbols.map((s) => s.kind))].map((kind) => ({
+      name: LEGEND_NAMES(kind),
+      draw: `<g transform="scale(${(18 * u / 20).toFixed(3)})">${(SYMBOLS2[kind] ?? SYMBOLS2.trap).svg.replaceAll("{ink}", INK2).replaceAll("{fill}", pal.floor)}</g>`
+    }));
+    if (on.doors) {
+      for (const kind of LEGEND_DOORS) if (l.doors.some((d) => d.kind === kind)) {
+        const size2 = 14 * u, t = 2.4 * u, w = 0.62, gap = w * size2 / 2;
+        entries.push({ name: DOOR_NAMES[kind], draw: `<path d="M0 ${n1(-9 * u)}V${n1(-gap)}M0 ${n1(gap)}V${n1(9 * u)}" stroke="${pal.wall}" stroke-width="${n1(t)}"/>${doorSvg({ x: 0, y: 0, angle: 0, width: w, kind, corridor: -1, inner: true }, size2, t, u, pal, spec.style.doors)}` });
+      }
+    }
+    if (on.floors && spec.rooms.some((r) => r.fill === "open")) entries.push({ name: "Open to the sky", draw: swatch(pal.open, `<path d="${flecks}" stroke="${INK2}" stroke-opacity="0.7" stroke-width="${n1(u)}" stroke-linecap="round"/>`) });
+    if (on.water && spec.rooms.some((r) => r.flooded)) entries.push({ name: "Flooded", draw: swatch(pal.water, ripple(-6, -1) + ripple(-2, 3.4)) });
+    if (entries.length) {
       const rh = 22 * u, fs = 12 * u, f2 = spec.furniture, beside = f2?.place === "outside" && f2.side === "right";
-      const cw = 36 * u + Math.max(...kinds.map((kind) => textBox(LEGEND_NAMES(kind), 0, 0, fs, { bold: false }).w)) + 14 * u;
-      const rows2 = Math.max(6, Math.floor((beside ? fr.h - 2 * pad - 12 * u : fr.h * 0.34) / rh)), cols = Math.ceil(kinds.length / rows2), per = Math.ceil(kinds.length / cols);
+      const cw = 36 * u + Math.max(...entries.map((e) => textBox(e.name, 0, 0, fs, { bold: false }).w)) + 14 * u;
+      const rows2 = Math.max(6, Math.floor((beside ? fr.h - 2 * pad - 12 * u : fr.h * 0.34) / rh)), cols = Math.ceil(entries.length / rows2), per = Math.ceil(entries.length / cols);
       const w = cols * cw, h = per * rh + 12 * u;
       items.push({
         id: "legend",
@@ -5576,10 +5751,10 @@ function dungeonFurniture(spec, o = {}, l = o.layout ?? layoutDungeon(spec), on 
         over: { x: fr.r - w - pad, y: fr.b - h - pad },
         draw: (x, y) => {
           let g = box2(x, y, w, h);
-          kinds.forEach((kind, i) => {
-            const cx = x + Math.floor(i / per) * cw, sy = y + 6 * u + i % per * rh + rh / 2, sym = SYMBOLS2[kind] ?? SYMBOLS2.trap;
-            g += `<g transform="translate(${n1(cx + 18 * u)} ${n1(sy)}) scale(${(18 * u / 20).toFixed(3)})">${sym.svg.replaceAll("{ink}", INK2).replaceAll("{fill}", pal.floor)}</g>`;
-            g += `<text x="${n1(cx + 36 * u)}" y="${n1(sy + fs * 0.35)}" font-size="${n1(fs)}" fill="${INK2}">${esc(LEGEND_NAMES(kind))}</text>`;
+          entries.forEach((e, i) => {
+            const cx = x + Math.floor(i / per) * cw, sy = y + 6 * u + i % per * rh + rh / 2;
+            g += `<g transform="translate(${n1(cx + 18 * u)} ${n1(sy)})">${e.draw}</g>`;
+            g += `<text x="${n1(cx + 36 * u)}" y="${n1(sy + fs * 0.35)}" font-size="${n1(fs)}" fill="${INK2}">${esc(e.name)}</text>`;
           });
           return `<g id="legend">${g}</g>`;
         }
@@ -5587,7 +5762,8 @@ function dungeonFurniture(spec, o = {}, l = o.layout ?? layoutDungeon(spec), on 
     }
   }
   if (on.scale) {
-    const n = scaleCells2(fr.w / k), len = n * k, fs = 11 * u, seg = Math.min(4, n), w = len + 34 * u, h = 40 * u;
+    const n = scaleCells2(fr.w / k), len = n * k, fs = 11 * u, seg = Math.min(4, n), h = 40 * u;
+    const note = `1 square = ${spec.scale.perCell} ${spec.scale.unit}`, noteW = textBox(note, 0, 0, fs * 0.85, { bold: false }).w, w = Math.max(len + 34 * u, noteW + 16 * u);
     items.push({
       id: "scale",
       rank: 1,
@@ -5600,7 +5776,7 @@ function dungeonFurniture(spec, o = {}, l = o.layout ?? layoutDungeon(spec), on 
         for (let i = 0; i < seg; i++) g += `<rect x="${n1(x + len / seg * i)}" y="${n1(y)}" width="${n1(len / seg)}" height="${n1(5 * u)}" fill="${i % 2 ? PAPER2 : INK2}" stroke="${INK2}" stroke-width="${n1(0.8 * u)}"/>`;
         g += `<text x="${n1(x)}" y="${n1(y - 5 * u)}" font-size="${n1(fs)}" fill="${INK2}" text-anchor="middle">0</text>`;
         g += `<text x="${n1(x + len)}" y="${n1(y - 5 * u)}" font-size="${n1(fs)}" fill="${INK2}" text-anchor="middle">${n * spec.scale.perCell} ${esc(spec.scale.unit)}</text>`;
-        g += `<text x="${n1(x + len / 2)}" y="${n1(y + 16 * u)}" font-size="${n1(fs * 0.85)}" fill="${INK2}" text-anchor="middle">1 square = ${spec.scale.perCell} ${esc(spec.scale.unit)}</text>`;
+        g += `<text x="${n1(Math.max(x + len / 2, x + noteW / 2))}" y="${n1(y + 16 * u)}" font-size="${n1(fs * 0.85)}" fill="${INK2}" text-anchor="middle">${esc(note)}</text>`;
         return `<g id="scale">${g}</g>`;
       }
     });
@@ -5624,16 +5800,18 @@ function renderDungeonSvg(file, o = {}) {
   const tp = 0.14 * k * (spec.style.partition ?? spec.style.wall), rock = rockOf(spec), pal = paletteOf(spec), rockFill = pal.rock;
   const INK2 = pal.ink, PAPER2 = pal.paper, FLOOR = pal.floor, WALL = pal.wall, TH = { ink: INK2, paper: PAPER2, halo: FLOOR };
   const parts = [`<rect width="${W3}" height="${H}" fill="${PAPER2}"/>`], defs = [];
-  const roomD = pathData([...l.rooms.filter((g) => fillOf(g.room) === "floor").map((g) => ({ pts: clockwise(g.outline), closed: true })), ...l.corridors.flatMap((c) => c.outline ? [{ pts: clockwise(c.outline), closed: true }] : [])], k);
+  const roomD = pathData([...l.rooms.filter((g) => isFloor(g.room)).map((g) => ({ pts: clockwise(g.outline), closed: true })), ...l.corridors.flatMap((c) => c.outline ? [{ pts: clockwise(c.outline), closed: true }] : [])], k);
   const corr = l.corridors.filter((c) => !c.outline).map((c) => ({ d: pathData([{ pts: c.pts, closed: false }], k), w: c.width * k }));
   if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, void 0, o.crop));
   if (spec.bounds) defs.push(`<clipPath id="bounds-clip"><path d="${pathData([{ pts: spec.bounds, closed: true }], k)}"/></clipPath>`);
   const inBounds = (g) => spec.bounds ? `<g clip-path="url(#bounds-clip)">${g}</g>` : g;
+  const wet = on.water ? l.rooms.filter((g) => g.room.flooded) : [];
+  if (wet.length || on.rock && rock === "water") defs.push(wavePattern(k, pal.ink));
   if (on.rock) {
     const hatched = rock === "hatch" || spec.areas?.some((a) => a.kind === "rock");
     if (hatched) defs.push(hatchPattern(k, pal.hatch));
     const band2 = spec.style.band * k;
-    let g = rock === "solid" ? `<rect width="${W3}" height="${H}" fill="${rockFill}"/>` : rock === "none" ? "" : spec.style.hatch === "full" ? `<rect width="${W3}" height="${H}" fill="url(#hatch)"/>` : `<g fill="url(#hatch)" stroke="url(#hatch)" stroke-linejoin="round" stroke-linecap="round">${roomD ? `<path d="${roomD}" stroke-width="${n1(2 * (t + band2))}"/>` : ""}${corr.map((c) => `<path d="${c.d}" fill="none" stroke-width="${n1(c.w + 2 * (t + band2))}"/>`).join("")}</g>`;
+    let g = rock === "solid" ? `<rect width="${W3}" height="${H}" fill="${rockFill}"/>` : rock === "none" ? "" : rock === "water" ? `<rect width="${W3}" height="${H}" fill="${pal.water}"/><rect width="${W3}" height="${H}" fill="url(#waves)"/>` : spec.style.hatch === "full" ? `<rect width="${W3}" height="${H}" fill="url(#hatch)"/>` : `<g fill="url(#hatch)" stroke="url(#hatch)" stroke-linejoin="round" stroke-linecap="round">${roomD ? `<path d="${roomD}" stroke-width="${n1(2 * (t + band2))}"/>` : ""}${corr.map((c) => `<path d="${c.d}" fill="none" stroke-width="${n1(c.w + 2 * (t + band2))}"/>`).join("")}</g>`;
     for (const a of spec.areas ?? []) {
       const d = pathData([{ pts: a.points, closed: true }], k);
       g += a.kind === "rock" ? `<path d="${d}" fill="${rock === "solid" ? rockFill : "url(#hatch)"}" stroke="${INK2}" stroke-width="${n1(u)}"/>` : `<path d="${d}" fill="${PAPER2}" stroke="${INK2}" stroke-width="${n1(1.4 * u)}" stroke-dasharray="${n1(5 * u)} ${n1(3 * u)}"/>`;
@@ -5641,6 +5819,13 @@ function renderDungeonSvg(file, o = {}) {
     parts.push(`<g id="rock">${inBounds(g)}</g>`);
   }
   if (spec.bounds) parts.push(`<path id="bounds" d="${pathData([{ pts: spec.bounds, closed: true }], k)}" fill="none" stroke="${INK2}" stroke-width="${n1(1.5 * u)}"/>`);
+  if (on.hulls && spec.hulls?.length) {
+    const g = layoutHulls(spec, l).map((h) => {
+      const d = pathData([{ pts: h.ring, closed: true }], k), planks = hullSeams(h).map(([x0, y0, x1, y1]) => `M${n1(x0 * k)} ${n1(y0 * k)}L${n1(x1 * k)} ${n1(y1 * k)}`).join("");
+      return `<g id="hull-${h.index}"><path d="${d}" fill="${rockFill}"/><path d="${planks}" stroke="${INK2}" stroke-opacity="0.3" stroke-width="${n1(0.8 * u)}"/><path d="${d}" fill="none" stroke="${WALL}" stroke-width="${n1(h.thickness * k)}" stroke-linejoin="round"/></g>`;
+    }).join("");
+    parts.push(`<g id="hulls">${g}</g>`);
+  }
   const floor4 = (fill, extra) => (roomD ? `<path d="${roomD}" fill="${fill}"${extra ? ` stroke="${fill}" stroke-width="${n1(extra * 2)}" stroke-linejoin="miter"` : ""}/>` : "") + corr.map((c) => `<path d="${c.d}" fill="none" stroke="${fill}" stroke-width="${n1(c.w + extra * 2)}" stroke-linecap="square" stroke-linejoin="miter"/>`).join("");
   const groups = /* @__PURE__ */ new Map();
   l.partitions.forEach((p2, i) => {
@@ -5650,7 +5835,13 @@ function renderDungeonSvg(file, o = {}) {
     groups.set(key2, g);
   });
   const inner = [...groups.values()].map((g, i) => `<path id="partitions${i ? `-${i}` : ""}" d="${g.d}" stroke="${pal.partition}" stroke-width="${n1(g.weight * 1.1)}" stroke-linecap="${g.dashed ? "butt" : "square"}"${g.dashed ? ` stroke-dasharray="${n1(0.34 * k)} ${n1(0.22 * k)}"` : ""} fill="none"/>`).join("");
-  if (on.floors) parts.push(`<g id="floors"><g id="walls">${floor4(WALL, t)}</g><g id="floor">${floor4(FLOOR, 0)}</g>${inner}</g>`);
+  const outline2 = (g) => pathData([{ pts: clockwise(g.outline), closed: true }], k);
+  const sky = l.rooms.filter((g) => g.room.fill === "open"), skyD = sky.map(outline2).join("");
+  if (sky.length) defs.push(fleckPattern(k, INK2));
+  const openSky = sky.length ? `<g id="open"><path d="${skyD}" fill="${pal.open}"/><path d="${skyD}" fill="url(#flecks)"/></g>` : "";
+  const parapet = sky.length ? `<g id="parapets" stroke-linejoin="miter"><path d="${skyD}" fill="none" stroke="${pal.open}" stroke-width="${n1(t * 1.36)}"/><path d="${skyD}" fill="none" stroke="${WALL}" stroke-width="${n1(t * 0.64)}"/></g>` : "";
+  const wetD = wet.map(outline2).join(""), water2 = wet.length ? `<g id="water"><path d="${wetD}" fill="${pal.water}"/><path d="${wetD}" fill="url(#waves)"/></g>` : "";
+  if (on.floors) parts.push(`<g id="floors"><g id="walls">${floor4(WALL, t)}${parapet}</g><g id="floor">${floor4(FLOOR, 0)}</g>${openSky}${water2}${inner}</g>`);
   const ofFill = (f) => l.rooms.filter((g) => fillOf(g.room) === f);
   if (on.buildings && ofFill("building").length) {
     const sw = n1(Math.max(1, t * 0.55));
@@ -5707,10 +5898,11 @@ function renderDungeonSvg(file, o = {}) {
   }
   const exits = on.exits ? layoutExits(spec, l) : [];
   if (exits.length) {
+    const hulls = on.hulls ? layoutHulls(spec, l) : [];
     let g = "";
     exits.forEach((x, i) => {
       const len = Math.hypot(x.edge[0] - x.from[0], x.edge[1] - x.from[1]) * k, ext = 2 * k, wide = (x.width + 1) * k + 2 * (t + (spec.style.hatch === "band" ? spec.style.band * k : 0));
-      if (len > 0.5) {
+      if (len > 0.5 && !hulls.some((h3) => inPolygon(h3.ring, x.edge[0], x.edge[1]))) {
         const angle = Math.atan2(x.dir[1], x.dir[0]) * 180 / Math.PI, stop = (len / (len + ext)).toFixed(3);
         defs.push(`<linearGradient id="exit-fade-${i}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${PAPER2}" stop-opacity="0"/><stop offset="${stop}" stop-color="${PAPER2}" stop-opacity="1"/></linearGradient>`);
         g += `<g transform="translate(${n1(x.from[0] * k)} ${n1(x.from[1] * k)}) rotate(${n1(angle)})"><rect x="0" y="${n1(-wide / 2)}" width="${n1(len + ext)}" height="${n1(wide)}" fill="url(#exit-fade-${i})"/></g>`;
@@ -5734,19 +5926,21 @@ function renderDungeonSvg(file, o = {}) {
   if (on.cellars && ofFill("cellar").length)
     parts.push(`<g id="cellars" fill="none" stroke="${INK2}" stroke-width="${n1(Math.max(1.4 * u, t * 0.7))}" stroke-dasharray="${n1(6 * u)} ${n1(4 * u)}" stroke-linejoin="round">${ofFill("cellar").map((g) => `<path d="${pathData([{ pts: g.outline, closed: true }], k)}"/>`).join("")}</g>`);
   const labelLay = dungeonLabelLayout(spec, k, o.pageScale, l, on.numbers);
-  if (on.labels && labelLay.leaders.length) parts.push(`<g id="leaders" stroke="${INK2}" stroke-width="${n1(Math.max(1, 0.8 * u))}" stroke-linecap="round">${labelLay.leaders.map(([x1, y1, x2, y2]) => `<path d="M${n1(x1)} ${n1(y1)}L${n1(x2)} ${n1(y2)}"/>`).join("")}</g>`);
+  const roomLabels = on.numbers || on.labels ? roomLabelLayout(spec, l, { ppu: k, pageScale: o.pageScale, numbers: on.numbers, labels: on.labels }) : [];
+  const leaders = [...on.labels ? labelLay.leaders : [], ...roomLabels.flatMap((r) => r.leader ? [r.leader.map((v) => v * k)] : [])];
+  if (leaders.length) parts.push(`<g id="leaders" stroke="${INK2}" stroke-width="${n1(Math.max(1, 0.8 * u))}" stroke-linecap="round">${leaders.map(([x1, y1, x2, y2]) => `<path d="M${n1(x1)} ${n1(y1)}L${n1(x2)} ${n1(y2)}"/>`).join("")}</g>`);
   if (on.numbers || on.labels) {
     let nums4 = "", names = "";
-    const placed = new Map(roomLabelLayout(spec, l, { ppu: k, pageScale: o.pageScale, numbers: on.numbers, labels: on.labels }).map((r) => [r.room, r]));
+    const placed = new Map(roomLabels.map((r) => [r.room, r]));
     for (const g of l.rooms) {
       const at4 = placed.get(g.index);
       if (!at4) continue;
       const x = at4.x * k, y = at4.y * k, badge2 = on.numbers && g.number !== void 0;
       if (badge2) {
-        const txt = String(g.number), fs = numberSize(u, o.pageScale), bh = fs * 1.45, bw = Math.max(bh, txt.length * fs * 0.62 + fs * 0.7);
+        const txt = String(g.number), fs = numberSize(u, o.pageScale) * at4.scale, bh = fs * 1.45, bw = Math.max(bh, txt.length * fs * 0.62 + fs * 0.7);
         nums4 += linked(g.room.href, spec.style.numbers === "plain" ? haloText(txt, x, y + fs * 0.36, fs, INK2, TH, 'font-weight="700"') : `<rect x="${n1(x - bw / 2)}" y="${n1(y - bh / 2)}" width="${n1(bw)}" height="${n1(bh)}" rx="${n1(bh * 0.32)}" fill="${INK2}"/><text x="${n1(x)}" y="${n1(y + fs * 0.36)}" font-size="${n1(fs)}" font-weight="700" text-anchor="middle" fill="${PAPER2}">${esc(txt)}</text>`);
       }
-      if (on.labels && g.room.label) names += linked(g.room.href, haloText(g.room.label, x, y + (badge2 ? numberSize(u, o.pageScale) * (31 / 19) : 5 * u), nameSize(u, o.pageScale), INK2, TH, 'font-weight="700"'));
+      if (on.labels && g.room.label) names += linked(g.room.href, haloText(g.room.label, x, y + (badge2 ? numberSize(u, o.pageScale) * (31 / 19) : 5 * u) * at4.scale, nameSize(u, o.pageScale) * at4.scale, INK2, TH, 'font-weight="700"'));
     }
     if (nums4) parts.push(`<g id="numbers">${nums4}</g>`);
     if (names) parts.push(`<g id="room-labels">${names}</g>`);
@@ -5893,6 +6087,7 @@ function syncDungeon(target, from, origin2) {
   }
   const corridors = take("corridors", target.corridors, from.corridors), walls = take("walls", target.walls ?? [], from.walls ?? []);
   const connections = take("connections", target.connections ?? [], from.connections ?? []);
+  const hulls = target.hulls?.length || from.hulls?.length ? take("hulls", target.hulls ?? [], from.hulls ?? []) : void 0;
   const labels = take("labels", target.overlay.labels, from.overlay.labels), symbols4 = take("symbols", target.overlay.symbols, from.overlay.symbols);
   const ids = new Set(rooms.list.map((r) => r.id));
   const dropped = (name, list6, source, refs) => list6.filter((e) => {
@@ -5917,12 +6112,14 @@ function syncDungeon(target, from, origin2) {
   }
   const keptConnections = dropped("connections", connections.list, target.connections ?? [], (c) => [c.a, c.b]);
   const keptWalls = dropped("walls", walls.list, target.walls ?? [], (w) => [...w.rooms ?? [], ...(w.gates ?? []).flatMap((g) => g.room ? [g.room] : [])]);
+  const keptHulls = hulls && dropped("hulls", hulls.list, target.hulls ?? [], (h) => h.rooms ?? []);
   const spec = parseDungeon({
     ...target,
     rooms: rooms.list,
     corridors: keptCorridors,
     ...(target.walls?.length || from.walls?.length) && { walls: keptWalls },
     ...(target.connections?.length || from.connections?.length) && { connections: keptConnections },
+    ...keptHulls && { hulls: keptHulls },
     overlay: { labels: labels.list, symbols: symbols4.list }
   });
   const before = layoutDungeon(target).rooms, after = layoutDungeon(spec).rooms;
@@ -5971,6 +6168,7 @@ var CHECK_IDS = {
   "marks-overlap": "two of a room's exit marks are drawn on each other",
   "label-overlap": "a label lies over another label",
   "outside-bounds": "a room or corridor has floor outside the level's bounds",
+  "outside-hull": "a room stands across or outside the line of the hull it belongs to",
   "in-keep-out": "a room or corridor has floor on an area of rock or a void"
 };
 var MIN_AREA = 0.5;
@@ -6064,7 +6262,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
     if (n) add("rooms-overlap", "warning", `rooms[${b}]`, `${B.room.id} lies over ${A.room.id} (${n} cell${n === 1 ? "" : "s"}); the wall between them is not drawn`);
   }
   if (!sharedWallsOn(spec)) {
-    const floors = l.rooms.filter((g) => (g.room.fill ?? "floor") === "floor");
+    const floors = l.rooms.filter((g) => isFloor(g.room));
     for (let a = 0; a < floors.length; a++) for (let b = a + 1; b < floors.length; b++) {
       const A = floors[a], B = floors[b], along3 = sharedEdges(A.outline, B.outline).reduce((s, [p2, q]) => s + Math.hypot(q[0] - p2[0], q[1] - p2[1]), 0);
       if (along3 > 1e-6) add("rooms-merge", "warning", `rooms[${B.index}]`, `${B.room.id} touches ${A.room.id} along ${along3.toFixed(1)} cells and shared walls are off, so their floors run together; leave style.sharedWalls unset (or true)`);
@@ -6206,6 +6404,10 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
       add("in-keep-out", "warning", name(v).path, `${name(v).what} has ${n} cell${n === 1 ? "" : "s"} of floor on areas[${i}] (${spec.areas[i].kind}${spec.areas[i].label ? ` "${spec.areas[i].label}"` : ""})`);
     }
   }
+  for (const h of layoutHulls(spec, l)) {
+    for (const id2 of h.outside) add("outside-hull", "warning", `hulls[${h.index}]`, `${id2} is not wholly inside the hull; move its line, or name the hull's own rooms in hulls[${h.index}].rooms`);
+    if (h.ring.some((v, i) => v < 0 || v > (i % 2 ? spec.rows : spec.cols))) add("off-sheet", "warning", `hulls[${h.index}]`, `the hull runs off the sheet; \`artgen dungeon fit\` makes room for it`);
+  }
   const marked = withMarks(spec, l), marks = marked.spec.overlay, own = fileMarks(spec, l);
   const placed = roomLabelLayout(marked.spec, l), badges = placed.flatMap((r) => r.badge ? [{ g: l.rooms[r.room], b: r.badge }] : []);
   const block2 = (r) => [r.badge, r.name].filter((b) => !!b);
@@ -6335,6 +6537,8 @@ function linkEnds(m, a, b) {
   return [ea, eb];
 }
 function roomExtras(r, o) {
+  if (o.flooded === true) r.flooded = true;
+  else if (o.flooded === false || o.flooded === null) delete r.flooded;
   if (o.cut === null) delete r.cut;
   else if (typeof o.cut === "number") r.cut = o.cut;
   if (o.orient === null) delete r.orient;
@@ -6594,7 +6798,7 @@ var MIRROR = 1;
 var SPOKES = 3;
 var HELD_OFF = 45;
 var GRAPH_SHAPES = ["rect", "cave", "round", "octagon", "hexagon", "poly"];
-var ROOM_DRAW_KEYS = ["number", "fill", "href", "seed", "cut", "orient", "exits", "edge", "edgeSides", "partition", "labelAt"];
+var ROOM_DRAW_KEYS = ["number", "fill", "flooded", "href", "seed", "cut", "orient", "exits", "edge", "edgeSides", "partition", "labelAt"];
 var WAY_DRAW_KEYS = ["id", "curve", "seed", "midDoors", "weight", "line", "width"];
 function outlineOf(shape2, w, h, points2) {
   const a = w / 2, b = h / 2;
@@ -15288,7 +15492,7 @@ var DUNGEON_SCHEMA = {
       band: num2("cells of the hatched band, 0..6"),
       wall: num2("wall weight, 0.2..4"),
       sharedWalls: anyOf(`walls where two floors meet: true (default) between any two units, "rooms" between rooms only (format 1's true), false none`, { type: "boolean" }, { const: "rooms" }),
-      rock: oneOf2("the rock: hatch (as hatch says; default), solid (rockColor) or none", ROCK_STYLES),
+      rock: oneOf2("what lies round the rooms: hatch (rock as hatch says; default), solid (rockColor), none, or water (open water, for a ship or an island)", ROCK_STYLES),
       rockColor: str2("solid rock's colour, #rrggbb (default #bdbdbd)"),
       partition: num2("the weight of the walls between floors, like wall (default: wall), 0.2..4"),
       palette: obj(`colours, each #rrggbb: ${PALETTE_KEYS.join(", ")}`, {
@@ -15296,7 +15500,9 @@ var DUNGEON_SCHEMA = {
         floor: str2("the floor, and what fills doors and symbols (default #ffffff)"),
         ink: str2("the ink: doors, symbols, labels, and the walls unless wall is set (default #000000)"),
         grid: str2("the grid lines (default: the ink, faint)"),
-        wall: str2("the walls and partitions (default: the ink)")
+        wall: str2("the walls and partitions (default: the ink)"),
+        water: str2("flooded rooms and open water (default #bcd6e0, or #2f5566 under light ink)"),
+        open: str2("the ground of open rooms (default: the floor, lighter)")
       }),
       numbers: oneOf2("room numbers: a black badge (default) or plain bold numerals on the floor", NUMBER_STYLES),
       doors: oneOf2("the door mark: a thin bar across the opening (default) or a square with a jamb each side", DOOR_GLYPHS),
@@ -15306,7 +15512,7 @@ var DUNGEON_SCHEMA = {
     numbers: bool("room number badges"),
     scaleBar: bool("the scale bar"),
     compass: bool("the compass"),
-    legend: bool("a key of the symbols used"),
+    legend: bool("a key of the symbols used, of locked, secret and barred doors, and of open and flooded rooms"),
     furniture: furniture2,
     rooms: arr("the rooms", obj("a room", {
       id: str2("letters, digits, - and _"),
@@ -15319,7 +15525,8 @@ var DUNGEON_SCHEMA = {
       seed: num2("a cave's outline seed (default: from its id)"),
       label: str2("its name"),
       number: anyOf("its number: a number, a key such as 15a (shown as written, not counted in the numbering), or false to hide it (default: file order)", { type: "number" }, { type: "string" }, { const: false }),
-      fill: oneOf2("what it is: floor (default), building, yard or cellar", ROOM_FILLS),
+      fill: oneOf2("what it is: floor (default), open (under the sky: a terrace, a court, a roofless hall), building, yard or cellar", ROOM_FILLS),
+      flooded: bool("water over its floor (a floor or open room)"),
       href,
       origin,
       hand: arr("fields a hand edit changed on an entry of some origin; a sync reports them", { type: "string" }),
@@ -15394,6 +15601,15 @@ var DUNGEON_SCHEMA = {
       inset: num2("cells round the rooms (default 1)"),
       towers: obj("towers", { shape: oneOf2("round or square", ["round", "square"]), size: num2("cells across (default 3)"), at: anyOf("at the corners or at these vertices", { const: "corners" }, arr("", { type: "integer" })) }, ["shape"]),
       gates: arr("gates", obj("a gate", { at: point("near the wall"), kind: oneOf2("gate or postern", ["gate", "postern"]), room: str2("the room it opens into"), width: num2("cells") }, ["at", "kind"])),
+      origin
+    })),
+    hulls: arr("ship hulls the rooms stand inside: solid in the rock's colour between the outline and the rooms", obj("a hull", {
+      id: str2("its id"),
+      rooms: arr("the rooms it goes round (default: all of them)", { type: "string" }),
+      poly: points("its own line"),
+      bow: oneOf2("the way the bow points (default n)", SIDES),
+      inset: num2("cells clear of the rooms at the beam, half of that at the ends (default 1)"),
+      thickness: num2("the line's width, cells, at most 4 (default 0.4)"),
       origin
     })),
     bounds: points("the ground the level occupies: the rock and grid are drawn inside it and its edge is drawn"),
@@ -16712,9 +16928,10 @@ async function renderDungeonFiles(p2, ref, o = {}) {
     writeFileSync3(`${base}.png`, encodePNG(rasterizeSvg(svg, size2[0], size2[1])));
     files.push(`${base}.png`);
   }
+  const marked = dungeon_exports.withMarks(m, layout3, dungeon_exports.markScale(ppu, pageScale)).spec;
   return { files: files.map((f) => relative2(process.cwd(), f)), rooms: m.rooms.length, corridors: m.corridors.length, doors: layout3.doors.length, size: size2, crop: crop2, ppu, svg: svgSize([0, 0, px.width, px.height], 1, unit), pageScale: pageScale ?? null, unplaced: [
-    ...dungeon_exports.roomLabelLayout(m, layout3, { ppu, pageScale }).filter((r) => !r.placed).map((r) => ({ room: m.rooms[r.room].id, text: m.rooms[r.room].label ?? String(layout3.rooms[r.room].number ?? "") })),
-    ...dungeon_exports.dungeonLabelLayout(dungeon_exports.withMarks(m, layout3, dungeon_exports.markScale(ppu, pageScale)).spec, ppu, pageScale, layout3).unplaced
+    ...dungeon_exports.roomLabelLayout(marked, layout3, { ppu, pageScale }).filter((r) => !r.placed).map((r) => ({ room: m.rooms[r.room].id, text: m.rooms[r.room].label ?? String(layout3.rooms[r.room].number ?? "") })),
+    ...dungeon_exports.dungeonLabelLayout(marked, ppu, pageScale, layout3).unplaced
   ], warnings };
 }
 var { cornerPoint: cornerPoint2, corridorEnd: corridorEnd3, doorPair: doorPair3, gridMode: gridMode2 } = dungeon_exports;
@@ -16736,13 +16953,15 @@ function describeDungeon(m) {
     ...m.style.preset || m.style.palette || m.style.numbers || m.style.doors ? [`  look: ${[m.style.preset && `preset ${m.style.preset}`, m.style.palette && `palette ${Object.entries(m.style.palette).map(([k, v]) => `${k} ${v}`).join(", ")}`, m.style.numbers && `numbers ${m.style.numbers}`, m.style.doors && `doors ${m.style.doors}`].filter(Boolean).join("; ")}`] : [],
     ...m.furniture && m.furniture.place !== "over" ? [`  furniture: ${m.furniture.place}, band ${m.furniture.side ?? "bottom"}`] : [],
     `  rooms (${m.rooms.length}):${m.rooms.map((r) => `
-    ${r.id}: ${r.shape} ${r.w}\xD7${r.h} at ${r.x},${r.y}${r.fill && r.fill !== "floor" ? `, ${r.fill}` : ""}${r.number === false ? ", no number" : r.number !== void 0 ? `, #${r.number}` : ""}${r.label ? ` "${r.label}"` : ""}${r.href ? ` \u2192 ${r.href}` : ""}${r.edge ? `, ${r.edge} edge${r.edgeSides ? ` (${r.edgeSides.join("")})` : ""}` : ""}${r.partition !== void 0 ? `, partition ${r.partition}` : ""}`).join("")}`,
+    ${r.id}: ${r.shape} ${r.w}\xD7${r.h} at ${r.x},${r.y}${r.fill && r.fill !== "floor" ? `, ${r.fill}` : ""}${r.flooded ? ", flooded" : ""}${r.number === false ? ", no number" : r.number !== void 0 ? `, #${r.number}` : ""}${r.label ? ` "${r.label}"` : ""}${r.href ? ` \u2192 ${r.href}` : ""}${r.edge ? `, ${r.edge} edge${r.edgeSides ? ` (${r.edgeSides.join("")})` : ""}` : ""}${r.partition !== void 0 ? `, partition ${r.partition}` : ""}`).join("")}`,
     `  corridors (${m.corridors.length}):${m.corridors.map((c, i) => `
     ${i}.${c.id ? ` [${c.id}]` : ""} ${end(c.from)} \u2192 ${end(c.to)}${c.width && c.width !== 1 ? `, width ${c.width}` : ""}${c.via ? `, via ${c.via.join(",")}` : c.route && c.route !== "auto" ? `, ${c.route}` : ""}${c.curve === "smooth" ? ", curved" : ""}${c.style === "natural" ? ", natural" : ""}${c.midDoors?.length ? `, doors in the run ${c.midDoors.map((d) => `${d.kind} at ${Array.isArray(d.at) ? d.at.join(",") : d.at}`).join("; ")}` : ""}${c.doors?.some(Boolean) ? `, doors ${c.doors.map((d) => d ?? "none").join("/")}` : ""}`).join("")}`,
     ...m.blocks?.length ? [`  blocks (${m.blocks.length}):${m.blocks.map((b) => `
     ${b.id}: ${b.shape} ${b.w}\xD7${b.h} at ${b.x},${b.y}, split ${b.split.mode}${b.split.min ? ` (min ${b.split.min})` : ""}${b.split.seed !== void 0 ? `, seed ${b.split.seed}` : ""}: ${m.rooms.filter((r) => r.origin === `block:${b.id}`).length} rooms`).join("")}`] : [],
     ...m.connections?.length ? [`  connections (${m.connections.length}):${m.connections.map((c, i) => `
     ${i}. ${c.a} \u2194 ${c.b}: ${c.kind ?? "door"}${c.width && c.width !== 1 ? `, width ${c.width}` : ""}${c.at ? ` at ${c.at.join(",")}` : ""}${c.weight !== void 0 ? `, wall weight ${c.weight}` : ""}${c.line && c.line !== "solid" ? `, wall ${c.line}` : ""}`).join("")}`] : [],
+    ...m.hulls?.length ? [`  hulls (${m.hulls.length}):${m.hulls.map((h, i) => `
+    ${i}. ${h.poly ? `poly of ${h.poly.length / 2} points` : `round ${h.rooms?.join(", ") ?? "every room"}, bow ${h.bow ?? "n"}`}`).join("")}`] : [],
     ...m.rings?.length ? [`  rings (${m.rings.length}):${m.rings.map((g2, i) => `
     ${i}. ${g2.shape === "circle" ? `circle at ${g2.at.join(",")} r ${g2.r}` : `poly of ${g2.points.length / 2} points`}, ${g2.line ?? "dashed"}`).join("")}`] : [],
     `  labels (${m.overlay.labels.length}):${m.overlay.labels.map((l, i) => `
@@ -16939,7 +17158,7 @@ function describeSettlementFacts(f) {
 
 // ../artgen-cli/src/version.ts
 var VERSION = true ? "0.14.1" : "dev";
-var BUILD_SHA = true ? "6c4c872" : void 0;
+var BUILD_SHA = true ? "2c82666" : void 0;
 var VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
@@ -18995,7 +19214,8 @@ var update = defineOp({
     rows: p.num("rows"),
     furniture: p.json({ type: "object" }, "where the title, scale bar, compass and legend go, as JSON: {place, side}"),
     bounds: p.str(`x,y,x,y,\u2026: the level's ground, a polygon the rock and grid are drawn in ("none" removes it)`),
-    areas: p.json({ type: "array" }, "rock and voids within the level, as JSON: [{points, kind: rock|void, label?}] ([] removes them)")
+    areas: p.json({ type: "array" }, "rock and voids within the level, as JSON: [{points, kind: rock|void, label?}] ([] removes them)"),
+    hulls: p.json({ type: "array" }, "ship hulls the rooms stand inside, as JSON: [{bow?: n|e|s|w, rooms?, poly?, inset?, thickness?}] ([] removes them)")
   },
   run(i, ctx) {
     return updateDungeon(projectOf(i, ctx), refOf(i), (m) => {
@@ -19018,11 +19238,15 @@ var update = defineOp({
         if (i.areas.length) m.areas = i.areas;
         else delete m.areas;
       }
+      if (Array.isArray(i.hulls)) {
+        if (i.hulls.length) m.hulls = i.hulls;
+        else delete m.hulls;
+      }
       if (typeof i.rows === "number") m.rows = i.rows;
     });
   },
   cli: {
-    usage: `       artgen dungeon update <id> [--grid-size 10] [--grid-unit ft] [--sub-grid on|off] [--show-grid on|off] [--grid-mode 10|5|10+5|none] [--grid|--style|--scale|--gen|--furniture '<json>'] [--title "..."] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--cols n] [--rows n] [--bounds x,y,\u2026|none] [--areas '<json>']`,
+    usage: `       artgen dungeon update <id> [--grid-size 10] [--grid-unit ft] [--sub-grid on|off] [--show-grid on|off] [--grid-mode 10|5|10+5|none] [--grid|--style|--scale|--gen|--furniture '<json>'] [--title "..."] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--cols n] [--rows n] [--bounds x,y,\u2026|none] [--areas '<json>'] [--hulls '<json>']`,
     text: (m, i) => `${describeDungeon(m)}
 ${next(i, m.id)}`,
     json: (m) => V(m)
@@ -19089,7 +19313,7 @@ var style = defineOp({
     furniture: p.oneOf(dungeon_exports.FURNITURE_PLACES, "over | outside | auto"),
     furniture_side: p.oneOf(dungeon_exports.FURNITURE_SIDES, "bottom | right"),
     shared_walls: p.str("on (walls wherever two floors touch, the default) | rooms (between rooms only) | off | auto (the default)"),
-    rock: p.oneOf(dungeon_exports.ROCK_STYLES, "hatch | solid | none"),
+    rock: p.oneOf(dungeon_exports.ROCK_STYLES, "hatch | solid | none | water"),
     rock_color: p.str("the colour of solid rock, #rrggbb"),
     partition: p.num("the weight of the walls between floors (default: the wall weight)"),
     preset: p.str(`a named look, its values written into the file: ${dungeon_exports.PRESET_NAMES.join(" | ")} (none: forget the name, keep the values)`),
@@ -19245,7 +19469,8 @@ var roomCmd = defineOp({
     label: p.str("the room's name"),
     number: p.str("the room's number: n, a key such as 15a (shown as written), or off"),
     room_id: p.str("add: the new room's id (default r<n>)"),
-    fill: p.oneOf(dungeon_exports.ROOM_FILLS, "floor | building | yard | cellar"),
+    fill: p.oneOf(dungeon_exports.ROOM_FILLS, "floor | open (under the sky) | building | yard | cellar"),
+    flooded: p.bool("water over the room's floor", { style: "onoff" }),
     href: p.str('a link from the number and name (set: "none" removes it)'),
     anchor: p.str(`x,y: where the room's corridors start and its badge sits (set: "none" removes it)`),
     label_at: p.str(`n | s | w | e | c, or dx,dy: where the room's number and name stand (set: "none" lets them move)`),
@@ -19280,7 +19505,7 @@ var roomCmd = defineOp({
         if (i.href) o.href = i.href;
         if (i.anchor) o.anchor = i.anchor;
         if (i.label_at) o.label_at = i.label_at;
-        for (const k of ["cut", "orient", "exits"]) if (i[k] !== void 0) o[k] = i[k];
+        for (const k of ["cut", "orient", "exits", "flooded"]) if (i[k] !== void 0) o[k] = i[k];
         if (i.edge) o.edge = i.edge;
         if (i.edge_sides) o.edge_sides = i.edge_sides;
         if (i.partition !== void 0) o.partition = i.partition;
@@ -19301,6 +19526,7 @@ var roomCmd = defineOp({
           ...i.label !== void 0 && { label: i.label },
           ...n !== void 0 && { number: n },
           ...i.fill && { fill: i.fill },
+          ...i.flooded !== void 0 && { flooded: i.flooded },
           ...i.href !== void 0 && { href: i.href === "none" ? "" : i.href },
           ...i.anchor !== void 0 && { anchor: i.anchor === "none" ? null : i.anchor },
           ...i.label_at !== void 0 && { label_at: i.label_at === "none" ? null : i.label_at },
@@ -19319,7 +19545,7 @@ var roomCmd = defineOp({
     return { m, summary };
   },
   cli: {
-    usage: `       artgen dungeon room <id> add <shape> --at x,y|C4 --size WxH [--points x,y,\u2026] [--label "..."] [--number n|15a|off] [--room-id r9] [--fill floor|building|yard|cellar] [--href url] [--anchor x,y] [--label-at n|s|w|e|c|dx,dy] [--cut f] [--orient flat|pointy] [--exits '<json>'] [--edge wavy [--edge-sides n,e,s,w]] [--partition f] [--origin name] | move <rid> --at x,y | set <rid> [--shape s] [--size WxH] [--label "..."] [--number n|15a|off] [--fill f] [--href url|none] [--anchor x,y|none] [--label-at n|s|w|e|c|dx,dy|none] [--edge wavy|none] [--edge-sides n,e,s,w|none] [--partition f|0] | rm <rid>`,
+    usage: `       artgen dungeon room <id> add <shape> --at x,y|C4 --size WxH [--points x,y,\u2026] [--label "..."] [--number n|15a|off] [--room-id r9] [--fill floor|open|building|yard|cellar] [--flooded on|off] [--href url] [--anchor x,y] [--label-at n|s|w|e|c|dx,dy] [--cut f] [--orient flat|pointy] [--exits '<json>'] [--edge wavy [--edge-sides n,e,s,w]] [--partition f] [--origin name] | move <rid> --at x,y | set <rid> [--shape s] [--size WxH] [--label "..."] [--number n|15a|off] [--fill f] [--flooded on|off] [--href url|none] [--anchor x,y|none] [--label-at n|s|w|e|c|dx,dy|none] [--edge wavy|none] [--edge-sides n,e,s,w|none] [--partition f|0] | rm <rid>`,
     text: (r, i) => [`${r.m.id}: ${r.summary} (${r.m.rooms.length} rooms)`, ...warningLines(r.m), next(i, r.m.id)].join("\n"),
     json: (r) => V(r.m.rooms)
   },
@@ -21927,7 +22153,7 @@ ${MAPS_BUNDLE_USAGE}
   if (cmd === "formats" || cmd === "schema" || cmd === "map" || cmd === "dungeon" || cmd === "settlement" || core2.includes(cmd)) return dispatch([cmd, ...args]);
   throw new Error(`artgen-maps: ${cmd}: not a command here; this bundle has map, dungeon, settlement, formats, schema, ${core2.join(", ")} (--help)`);
 }
-var MAPS_VERSION = `${true ? "0.14.1" : "dev"} (${true ? "6c4c872" : "unknown"})`;
+var MAPS_VERSION = `${true ? "0.14.1" : "dev"} (${true ? "2c82666" : "unknown"})`;
 
 // ../artgen-cli/src/maps-bin.ts
 var exit = (code) => process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
