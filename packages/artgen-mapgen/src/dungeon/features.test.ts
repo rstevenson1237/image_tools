@@ -386,7 +386,7 @@ describe('smaller drawing options (R9 D7)', () => {
     expect(svg).not.toContain('url(#hatch)');
     expect(svg).toMatch(/id="partitions"[^>]*stroke-width="15\.4"/);   // 0.14 x 40 x 2.5 x 1.1
     expect(D.renderDungeonSvg({ ...s, style: { ...s.style, rock: 'none' } })).not.toContain('<g id="rock">');
-    expect(D.validateDungeon({ ...s, style: { ...s.style, rock: 'stone' as 'solid', rockColor: 'grey', partition: 9 } })).toEqual(['style.rock: hatch, solid, none', 'style.rockColor: a colour #rrggbb', 'style.partition: 0.2..4']);
+    expect(D.validateDungeon({ ...s, style: { ...s.style, rock: 'stone' as 'solid', rockColor: 'grey', partition: 9 } })).toEqual(['style.rock: hatch, solid, none, water', 'style.rockColor: a colour #rrggbb', 'style.partition: 0.2..4']);
   });
 
   test('a corridor\'s span in the scale unit; a hexagon flat or pointy; an octagon\'s cut as a share of its side', () => {

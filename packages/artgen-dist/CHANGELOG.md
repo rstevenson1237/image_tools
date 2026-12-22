@@ -8,7 +8,20 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   no imports. The same request gives the same samples in Node and in Chromium (docs/SOUNDGEN.md).
 - `artgen soundgen <spec.json> --out <dir>` renders a file of sounds and tunes to WAV files, with a frequency picture and checks of each.
 - `update` also moves a `soundgen` release URL in your `package.json`.
-- artgen's output did not change.
+- soundgen changed nothing in artgen's output.
+
+**Level maps (issues #89, #91, #92, from setting_builder)**
+- A room's label that finds no clear spot at its anchor or by a wall takes the nearest clear spot in the room, then a smaller size,
+  then stands beside the room with a leader (#89). Labels that were placed before stay where they were.
+- New `hulls`: a ship's outline round the rooms (`{ "bow": "n" }`) or along a `poly`, and `style.rock: "water"` for open water round it
+  (#91). `artgen dungeon update --hulls '<json>'`; `check` adds `outside-hull`.
+- New `rooms[].flooded` (`dungeon room … --flooded on`): water over a room's floor (#91).
+- New `rooms[].fill: "open"`: a room under the sky, with its walls, doors and passages (#92). `yard` is unchanged.
+- The legend names locked, secret and barred doors, and open and flooded rooms, so the legend of a file with such a door gains
+  entries, and at `--fit` its map may come out a little smaller (#92).
+- `dungeon fit` also moves corridor ports, room anchors, exits and doors placed by a point, `bounds` and `areas`; they stayed behind.
+- The scale bar's box is wide enough for its note on a narrow map.
+- All new fields are optional: the dungeon format is still 2.
 
 ## 0.15.0 — 2026-12-09
 

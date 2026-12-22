@@ -128,6 +128,7 @@ const update = defineOp({
     title: p.str('the title ("" removes it)'), numbers: p.bool('show room numbers', { style: 'onoff' }), scale_bar: p.bool('show the scale bar', { style: 'onoff' }), compass: p.bool('show the compass', { style: 'onoff' }),
     cols: p.num('columns'), rows: p.num('rows'), furniture: p.json({ type: 'object' }, 'where the title, scale bar, compass and legend go, as JSON: {place, side}'),
     bounds: p.str('x,y,x,y,…: the level\'s ground, a polygon the rock and grid are drawn in ("none" removes it)'), areas: p.json({ type: 'array' }, 'rock and voids within the level, as JSON: [{points, kind: rock|void, label?}] ([] removes them)'),
+    hulls: p.json({ type: 'array' }, 'ship hulls the rooms stand inside, as JSON: [{bow?: n|e|s|w, rooms?, poly?, inset?, thickness?}] ([] removes them)'),
   },
   run(i: Inp, ctx) {
     return updateDungeon(projectOf(i, ctx), refOf(i), m => {
@@ -143,11 +144,12 @@ const update = defineOp({
       if (typeof i.cols === 'number') m.cols = i.cols;
       if (i.bounds === 'none') delete m.bounds; else if (typeof i.bounds === 'string') m.bounds = i.bounds.split(',').map(Number);
       if (Array.isArray(i.areas)) { if (i.areas.length) m.areas = i.areas as dungeon.Area[]; else delete m.areas; }
+      if (Array.isArray(i.hulls)) { if (i.hulls.length) m.hulls = i.hulls as dungeon.Hull[]; else delete m.hulls; }
       if (typeof i.rows === 'number') m.rows = i.rows;
     });
   },
   cli: {
-    usage: `       artgen dungeon update <id> [--grid-size 10] [--grid-unit ft] [--sub-grid on|off] [--show-grid on|off] [--grid-mode 10|5|10+5|none] [--grid|--style|--scale|--gen|--furniture '<json>'] [--title "..."] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--cols n] [--rows n] [--bounds x,y,…|none] [--areas '<json>']`,
+    usage: `       artgen dungeon update <id> [--grid-size 10] [--grid-unit ft] [--sub-grid on|off] [--show-grid on|off] [--grid-mode 10|5|10+5|none] [--grid|--style|--scale|--gen|--furniture '<json>'] [--title "..."] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--cols n] [--rows n] [--bounds x,y,…|none] [--areas '<json>'] [--hulls '<json>']`,
     text: (m, i) => `${describeDungeon(m)}\n${next(i, m.id)}`, json: m => V(m),
   },
   mcp: { content: m => [text(describeDungeon(m))] }, python: {},
@@ -184,7 +186,7 @@ const style = defineOp({
     numbers: p.bool('show room numbers', { style: 'onoff' }), scale_bar: p.bool('show the scale bar', { style: 'onoff' }), compass: p.bool('show the compass', { style: 'onoff' }), legend: p.bool('show the legend', { style: 'onoff' }),
     title: p.str('the title ("" removes it)'), per_cell: p.num('map units in one cell'), unit: p.str('the scale unit, e.g. ft'),
     furniture: p.oneOf(dungeon.FURNITURE_PLACES, 'over | outside | auto'), furniture_side: p.oneOf(dungeon.FURNITURE_SIDES, 'bottom | right'), shared_walls: p.str('on (walls wherever two floors touch, the default) | rooms (between rooms only) | off | auto (the default)'),
-    rock: p.oneOf(dungeon.ROCK_STYLES, 'hatch | solid | none'), rock_color: p.str('the colour of solid rock, #rrggbb'), partition: p.num('the weight of the walls between floors (default: the wall weight)'),
+    rock: p.oneOf(dungeon.ROCK_STYLES, 'hatch | solid | none | water'), rock_color: p.str('the colour of solid rock, #rrggbb'), partition: p.num('the weight of the walls between floors (default: the wall weight)'),
     preset: p.str(`a named look, its values written into the file: ${dungeon.PRESET_NAMES.join(' | ')} (none: forget the name, keep the values)`),
     number_style: p.oneOf(dungeon.NUMBER_STYLES, 'badge (a black badge; default) | plain (bold numerals on the floor)'), door_glyph: p.oneOf(dungeon.DOOR_GLYPHS, 'bar (a thin bar across the opening; default) | square (a square with a jamb each side)'),
     ink_color: p.str('the ink (doors, symbols, labels, and the walls unless --wall-color is set), #rrggbb ("none" takes it out: the preset\'s, else black)'), wall_color: p.str('the walls\' colour, #rrggbb ("none" takes it out)'),
@@ -294,7 +296,7 @@ const roomCmd = defineOp({
   params: {
     id: idParam('the dungeon id', 'dungeon room: <id> add|move|set|rm'), path: pathParam('dungeon'), action: p.str('add | move | set | rm', { positional: true }), target: p.str('add: the shape (rect, circle, octagon, cave, poly); move, set, rm: the room id', { positional: true }),
     at: p.str('the top-left corner: x,y or a cell like C4'), size: p.size('width x height in cells, e.g. 6x4', { error: CELLS }), points: p.points('poly: x,y,… of the outline'), label: p.str('the room\'s name'), number: p.str('the room\'s number: n, a key such as 15a (shown as written), or off'),
-    room_id: p.str('add: the new room\'s id (default r<n>)'), fill: p.oneOf(dungeon.ROOM_FILLS, 'floor | building | yard | cellar'), href: p.str('a link from the number and name (set: "none" removes it)'), anchor: p.str('x,y: where the room\'s corridors start and its badge sits (set: "none" removes it)'), label_at: p.str('n | s | w | e | c, or dx,dy: where the room\'s number and name stand (set: "none" lets them move)'),
+    room_id: p.str('add: the new room\'s id (default r<n>)'), fill: p.oneOf(dungeon.ROOM_FILLS, 'floor | open (under the sky) | building | yard | cellar'), flooded: p.bool('water over the room\'s floor', { style: 'onoff' }), href: p.str('a link from the number and name (set: "none" removes it)'), anchor: p.str('x,y: where the room\'s corridors start and its badge sits (set: "none" removes it)'), label_at: p.str('n | s | w | e | c, or dx,dy: where the room\'s number and name stand (set: "none" lets them move)'),
     cut: p.num('an octagon\'s corner cut, a share of its shorter side (0..0.5)'), orient: p.oneOf(['flat', 'pointy'], 'a hexagon: flat (points east and west) | pointy (points north and south)'),
     exits: p.json({ type: 'array' }, 'ways out of the map inside the room, as JSON: [{kind: stairs-up|stairs-down|arrow, side: n|e|s|w or at: [x,y], text?}]'), origin: p.str('add: who wrote it (a sync replaces its own)'),
     edge: p.str('wavy: a wavy line along the room\'s walls (set: "none" removes it)'), edge_sides: p.str('n,e,s,w: the walls edge runs along (default: all; set: "none" for all)'), partition: p.num('the weight of the walls the room shares with other rooms (set: 0 removes it)'),
@@ -322,7 +324,7 @@ const roomCmd = defineOp({
         if (i.href) o.href = i.href;
         if (i.anchor) o.anchor = i.anchor;
         if (i.label_at) o.label_at = i.label_at;
-        for (const k of ['cut', 'orient', 'exits'] as const) if (i[k] !== undefined) o[k] = i[k];
+        for (const k of ['cut', 'orient', 'exits', 'flooded'] as const) if (i[k] !== undefined) o[k] = i[k];
         if (i.edge) o.edge = i.edge;
         if (i.edge_sides) o.edge_sides = i.edge_sides;
         if (i.partition !== undefined) o.partition = i.partition;
@@ -337,7 +339,7 @@ const roomCmd = defineOp({
         const n = numberOf(i.number);
         summary = dungeon.editDungeon(m, {
           op: 'set_room', room: rid, ...(i.shape && { shape: i.shape }), ...(i.size && { w: i.size[0], h: i.size[1] }), ...(i.label !== undefined && { label: i.label }),
-          ...(n !== undefined && { number: n }), ...(i.fill && { fill: i.fill }), ...(i.href !== undefined && { href: i.href === 'none' ? '' : i.href }), ...(i.anchor !== undefined && { anchor: i.anchor === 'none' ? null : i.anchor }), ...(i.label_at !== undefined && { label_at: i.label_at === 'none' ? null : i.label_at }), ...(i.cut !== undefined && { cut: i.cut }), ...(i.orient !== undefined && { orient: i.orient }), ...(i.exits !== undefined && { exits: i.exits }),
+          ...(n !== undefined && { number: n }), ...(i.fill && { fill: i.fill }), ...(i.flooded !== undefined && { flooded: i.flooded }), ...(i.href !== undefined && { href: i.href === 'none' ? '' : i.href }), ...(i.anchor !== undefined && { anchor: i.anchor === 'none' ? null : i.anchor }), ...(i.label_at !== undefined && { label_at: i.label_at === 'none' ? null : i.label_at }), ...(i.cut !== undefined && { cut: i.cut }), ...(i.orient !== undefined && { orient: i.orient }), ...(i.exits !== undefined && { exits: i.exits }),
           ...(i.edge !== undefined && { edge: i.edge === 'none' ? null : i.edge }), ...(i.edge_sides !== undefined && { edge_sides: i.edge_sides === 'none' ? null : i.edge_sides }), ...(i.partition !== undefined && { partition: i.partition === 0 ? null : i.partition }),
         });
       } else if (i.action === 'rm') {
@@ -348,7 +350,7 @@ const roomCmd = defineOp({
     return { m, summary };
   },
   cli: {
-    usage: '       artgen dungeon room <id> add <shape> --at x,y|C4 --size WxH [--points x,y,…] [--label "..."] [--number n|15a|off] [--room-id r9] [--fill floor|building|yard|cellar] [--href url] [--anchor x,y] [--label-at n|s|w|e|c|dx,dy] [--cut f] [--orient flat|pointy] [--exits \'<json>\'] [--edge wavy [--edge-sides n,e,s,w]] [--partition f] [--origin name] | move <rid> --at x,y | set <rid> [--shape s] [--size WxH] [--label "..."] [--number n|15a|off] [--fill f] [--href url|none] [--anchor x,y|none] [--label-at n|s|w|e|c|dx,dy|none] [--edge wavy|none] [--edge-sides n,e,s,w|none] [--partition f|0] | rm <rid>',
+    usage: '       artgen dungeon room <id> add <shape> --at x,y|C4 --size WxH [--points x,y,…] [--label "..."] [--number n|15a|off] [--room-id r9] [--fill floor|open|building|yard|cellar] [--flooded on|off] [--href url] [--anchor x,y] [--label-at n|s|w|e|c|dx,dy] [--cut f] [--orient flat|pointy] [--exits \'<json>\'] [--edge wavy [--edge-sides n,e,s,w]] [--partition f] [--origin name] | move <rid> --at x,y | set <rid> [--shape s] [--size WxH] [--label "..."] [--number n|15a|off] [--fill f] [--flooded on|off] [--href url|none] [--anchor x,y|none] [--label-at n|s|w|e|c|dx,dy|none] [--edge wavy|none] [--edge-sides n,e,s,w|none] [--partition f|0] | rm <rid>',
     text: (r, i) => [`${r.m.id}: ${r.summary} (${r.m.rooms.length} rooms)`, ...warningLines(r.m), next(i, r.m.id)].join('\n'), json: r => V(r.m.rooms),
   },
   mcp: { exclude: 'dungeon_edit add_room / move_room / set_room / remove_room covers it' }, python: {},

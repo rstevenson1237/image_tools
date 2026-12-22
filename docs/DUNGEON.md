@@ -30,7 +30,9 @@ a poly the half-cell point deepest inside it (clear of the walls by up to 1.5 ce
 room that point lies in one arm: a corridor to the other arm should start at a **port** (below).
 
 Its **label** (badge and name) stands at the anchor. Where it would lie on a symbol or another room's label it moves to the
-first clear spot inside the room by its north, south, west or east wall. `labelAt` holds it by a wall (`"n"`), at the anchor
+first clear spot inside the room by its north, south, west or east wall, then to the clear spot nearest its anchor, then takes a
+smaller size (0.85 or 0.75 of it: 6 pt at the least on a page). A label no spot in the room can hold stands on the rock beside
+it, with a leader into the room. `labelAt` holds it by a wall (`"n"`), at the anchor
 (`"c"`) or at `[dx, dy]` cells from it. A label with no clear spot is in a render's `--json` `unplaced` and `check` warns.
 
 ```json
@@ -57,6 +59,13 @@ wide (a `maze` corridor needs 0.5).
 
 **Edging.** `edge: "wavy"` draws a wavy line just inside the room's walls (a curtain, drapery, a rubble margin), on all of them
 or on the sides in `edgeSides` (`["n", "w"]`: the walls that face north and west; a round room's quarters count the same way).
+
+### Open and flooded rooms
+
+`fill: "open"` is a room under the sky: a terrace, a court, a roofless hall. It is floor in every way (walls, doors, passages, `check`
+and `facts` treat it as an indoor room), drawn as paler, flecked ground inside a low wall, a double line. A `yard` is something
+else: open ground with no walls, for a fort's plan over an `underlay`. `flooded: true` puts water over a `floor` or `open` room.
+The legend names both looks, and locked, secret and barred doors. `style.palette` sets their colours (`open`, `water`).
 
 ## Corridors
 
@@ -238,7 +247,20 @@ sub-grid at a small scale may read as every second cell: give `--pitch`), and li
 
 `bounds` is the level's outline: the rock and the grid are drawn inside it and its edge is drawn. `areas` are rock (drawn as
 rock) and voids (open paper, a dashed edge) within it; a floor on either, or outside the bounds, is a `check` warning.
-`style.rock` draws the rock as hatching (`hatch`, the default, as `style.hatch` says), a solid `rockColor`, or not at all.
+`style.rock` draws the rock as hatching (`hatch`, the default, as `style.hatch` says), a solid `rockColor`, or not at all; `water`
+draws open water in its place, for a ship or an island.
+
+`hulls` are the ships a deck's rooms stand inside. `{ "bow": "n" }` draws one round every room (or the `rooms` it names, for several
+decks on one sheet): a pointed bow, straight sides and a flat stern, the shortest that holds them, `inset` cells clear. `poly` gives
+the line instead. The ship is solid, in the rock's colour, between its outline and the rooms. A ship afloat:
+
+```json
+{ "style": { "rock": "water" }, "hulls": [{ "bow": "n" }],
+  "rooms": [{ "id": "I-2", "shape": "rect", "x": 6, "y": 12, "w": 6, "h": 4, "label": "I.2", "flooded": true }] }
+```
+
+The bow runs several cells past the rooms, so `artgen dungeon fit` after adding a hull makes room for it, and leave out a `bounds`
+drawn for the rooms alone (the water stops at it). `check` reports a hull off the sheet and a room outside its hull.
 
 `rings` are lines drawn over the rock with no floor: `{ "shape": "circle", "at": [11.5, 11.5], "r": 4.4 }` or a `poly` through
 `points`, dashed by default (`dash: [dash, gap]` cells), `width` 0.12 cells. They are not rooms, so they have no walls, no floor and
@@ -330,15 +352,17 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `style.band` | cells of the hatched band, 0..6 |
 | `style.wall` | wall weight, 0.2..4 |
 | `style.sharedWalls` | walls where two floors meet: true (default) between any two units, "rooms" between rooms only (format 1's true), false none |
-| `style.rock` | the rock: hatch (as hatch says; default), solid (rockColor) or none |
+| `style.rock` | what lies round the rooms: hatch (rock as hatch says; default), solid (rockColor), none, or water (open water, for a ship or an island) |
 | `style.rockColor` | solid rock's colour, #rrggbb (default #bdbdbd) |
 | `style.partition` | the weight of the walls between floors, like wall (default: wall), 0.2..4 |
-| `style.palette` | colours, each #rrggbb: rock, floor, ink, grid, wall, paper, partition |
+| `style.palette` | colours, each #rrggbb: rock, floor, ink, grid, wall, paper, partition, water, open |
 | `style.palette.rock` | the solid rock (in place of rockColor) |
 | `style.palette.floor` | the floor, and what fills doors and symbols (default #ffffff) |
 | `style.palette.ink` | the ink: doors, symbols, labels, and the walls unless wall is set (default #000000) |
 | `style.palette.grid` | the grid lines (default: the ink, faint) |
 | `style.palette.wall` | the walls and partitions (default: the ink) |
+| `style.palette.water` | flooded rooms and open water (default #bcd6e0, or #2f5566 under light ink) |
+| `style.palette.open` | the ground of open rooms (default: the floor, lighter) |
 | `style.numbers` | room numbers: a black badge (default) or plain bold numerals on the floor |
 | `style.doors` | the door mark: a thin bar across the opening (default) or a square with a jamb each side |
 | `style.preset` | a named look that fills the style and grid settings the file leaves unset (`dungeon style --preset` writes its values) |
@@ -348,7 +372,7 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `numbers` | room number badges |
 | `scaleBar` | the scale bar |
 | `compass` | the compass |
-| `legend` | a key of the symbols used |
+| `legend` | a key of the symbols used, of locked, secret and barred doors, and of open and flooded rooms |
 | `furniture` | where the title, scale bar, compass and legend go: over the map, in a band outside it, or in the band only when they would cover something |
 | `furniture.place` | over (default), outside or auto |
 | `furniture.side` | the band's side |
@@ -363,7 +387,8 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `rooms[].seed` | a cave's outline seed (default: from its id) |
 | `rooms[].label` | its name |
 | `rooms[].number` | its number: a number, a key such as 15a (shown as written, not counted in the numbering), or false to hide it (default: file order) |
-| `rooms[].fill` | what it is: floor (default), building, yard or cellar |
+| `rooms[].fill` | what it is: floor (default), open (under the sky: a terrace, a court, a roofless hall), building, yard or cellar |
+| `rooms[].flooded` | water over its floor (a floor or open room) |
 | `rooms[].href` | a link from it in the SVG: http(s)://…, a relative path or #anchor |
 | `rooms[].origin` | who wrote the entry; a sync replaces its own origin's entries and keeps the rest (none: a hand entry) |
 | `rooms[].hand` | fields a hand edit changed on an entry of some origin; a sync reports them |
@@ -496,6 +521,14 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `walls[].gates[].room` | the room it opens into |
 | `walls[].gates[].width` | cells |
 | `walls[].origin` | who wrote the entry; a sync replaces its own origin's entries and keeps the rest (none: a hand entry) |
+| `hulls` | ship hulls the rooms stand inside: solid in the rock's colour between the outline and the rooms |
+| `hulls[].id` | its id |
+| `hulls[].rooms` | the rooms it goes round (default: all of them) |
+| `hulls[].poly` | its own line (x,y pairs) |
+| `hulls[].bow` | the way the bow points (default n) |
+| `hulls[].inset` | cells clear of the rooms at the beam, half of that at the ends (default 1) |
+| `hulls[].thickness` | the line's width, cells, at most 4 (default 0.4) |
+| `hulls[].origin` | who wrote the entry; a sync replaces its own origin's entries and keeps the rest (none: a hand entry) |
 | `bounds` | the ground the level occupies: the rock and grid are drawn inside it and its edge is drawn (x,y pairs) |
 | `areas` | rock and voids within the level, which no floor may take |
 | `areas[].points` | its outline (x,y pairs) |
@@ -525,6 +558,7 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `rooms[].draw` | room fields written into the file as given (see the dungeon file's rooms) |
 | `rooms[].draw.number` | the room's number |
 | `rooms[].draw.fill` | the room's fill |
+| `rooms[].draw.flooded` | the room's flooded |
 | `rooms[].draw.href` | the room's href |
 | `rooms[].draw.seed` | the room's seed |
 | `rooms[].draw.cut` | the room's cut |
@@ -746,6 +780,7 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `marks-overlap` | two of a room's exit marks are drawn on each other |
 | `label-overlap` | a label lies over another label |
 | `outside-bounds` | a room or corridor has floor outside the level's bounds |
+| `outside-hull` | a room stands across or outside the line of the hull it belongs to |
 | `in-keep-out` | a room or corridor has floor on an area of rock or a void |
 
 <!-- end of generated -->

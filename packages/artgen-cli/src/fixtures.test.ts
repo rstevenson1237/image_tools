@@ -1,7 +1,7 @@
 // Consumer fixtures (`fixtures/<consumer>/<case>/`): real files from artgen's consumers, held to the facts their
 // `case.md` states. Structure only, never pixels: a theme, font or symbol may change how a fixture looks, never what it
 // states. A fixture changes only through a brief from its consumer or a format bump that migrates it in the same change.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -491,9 +491,7 @@ describe('setting-builder/h-print-notes (#63)', () => {
   });
   test('facts: at --fit 110x150mm the stair notes of H-1 and H-12 are whole and off the other rooms, with leaders; H.1 and H.12 are placed', async () => {
     const r = JSON.parse((await cli('dungeon', 'render', '--file', file, '--fit', '110x150mm', '--format', 'svg', '--out', join(dir, 'fit'), '--json')).out);
-    const unplacedRooms = r.unplaced.map((u: { room?: string }) => u.room);
-    expect(unplacedRooms).not.toContain('H-1');
-    expect(unplacedRooms).not.toContain('H-12');
+    expect(r.unplaced).toEqual([]);
     const spec = readDungeon(null, { file }), l = dungeon.layoutDungeon(spec), marked = dungeon.withMarks(spec, l, dungeon.markScale(r.ppu, r.pageScale)).spec;
     const lay = dungeon.dungeonLabelLayout(marked, r.ppu, r.pageScale, l);
     for (const text of ['Up to G.19', 'Up to B.10', 'Down to I.1']) {
@@ -521,6 +519,64 @@ describe('setting-builder/a-kept-buildings (#67)', () => {
     expect(r.errors).toEqual([]);
     expect(r.warnings.filter((w: { message: string }) => /stands across roads/.test(w.message))).toEqual([]);
   }, 120_000);
+});
+
+describe('setting-builder/hb-label (#89)', () => {
+  const { dir, file } = bareCopy('setting-builder', 'hb-label');
+  test('facts: check finds nothing; at --fit 110x150mm every label is placed, HB.12 inside its room and off its symbols', async () => {
+    expect(JSON.parse((await cli('dungeon', 'check', '--file', file, '--json')).out)).toMatchObject({ ok: true, errors: [], warnings: [] });
+    const r = JSON.parse((await cli('dungeon', 'render', '--file', file, '--fit', '110x150mm', '--format', 'svg', '--out', join(dir, 'fit'), '--json')).out);
+    expect(r.unplaced).toEqual([]);
+    const spec = readDungeon(null, { file }), l = dungeon.layoutDungeon(spec), i = spec.rooms.findIndex(x => x.id === 'HB-12');
+    expect([spec.rooms.length, spec.corridors.length, spec.connections!.length]).toEqual([14, 4, 9]);
+    const at = dungeon.roomLabelLayout(spec, l, { ppu: r.ppu, pageScale: r.pageScale }).find(x => x.room === i)!, b = at.name!, half = 5 * r.pageScale / r.ppu / 2;
+    expect(at.leader).toBeUndefined();
+    for (const [x, y] of [[b.x, b.y], [b.x + b.w, b.y + b.h]]) expect(dungeon.inPolygon(l.rooms[i].outline, x, y)).toBe(true);
+    for (const s of spec.overlay.symbols) expect(Math.abs(s.x - b.x - b.w / 2) >= half + b.w / 2 || Math.abs(s.y - b.y - b.h / 2) >= half + b.h / 2, `${s.kind} at ${s.x},${s.y}`).toBe(true);
+    expect(readFileSync(join(dir, 'fit', 'dungeon.svg'), 'utf8')).toMatch(/<g id="legend">.*>Locked door</);
+  });
+});
+
+describe('setting-builder/i-ship (#91)', () => {
+  const { dir, file } = bareCopy('setting-builder', 'i-ship');
+  test('facts: with a hull, water round it and four flooded rooms, the ship holds every room and check finds nothing', async () => {
+    const before = JSON.parse((await cli('dungeon', 'check', '--file', file, '--json')).out);
+    expect([before.errors, before.warnings.map((w: dungeon.Issue) => w.id)]).toEqual([[], ['outside-bounds']]);
+    const raw = JSON.parse(readFileSync(file, 'utf8')), ship = join(dir, 'ship.json');
+    delete raw.bounds;
+    raw.hulls = [{ bow: 'n' }]; raw.style.rock = 'water';
+    for (const r of raw.rooms) if (['I-2', 'I-4', 'I-5', 'I-7'].includes(r.id)) r.flooded = true;
+    writeFileSync(ship, JSON.stringify(raw));
+    expect((await cli('dungeon', 'fit', '--file', ship)).code).toBe(0);
+    expect(JSON.parse((await cli('dungeon', 'check', '--file', ship, '--json')).out)).toMatchObject({ ok: true, errors: [], warnings: [] });
+    const spec = readDungeon(null, { file: ship }), l = dungeon.layoutDungeon(spec), [hull] = dungeon.layoutHulls(spec, l);
+    expect(hull.outside).toEqual([]);
+    const r = JSON.parse((await cli('dungeon', 'render', '--file', ship, '--fit', '110x150mm', '--format', 'svg', '--out', join(dir, 'fit'), '--json')).out);
+    expect(r.unplaced).toEqual([]);
+    const svg = readFileSync(join(dir, 'fit', 'ship.svg'), 'utf8');
+    expect(svg).toContain('<g id="hull-0">');
+    expect(svg.match(/<g id="water"><path d="([^"]*)"/)![1].match(/M/g)).toHaveLength(4);
+    expect(svg).toMatch(/<g id="legend">.*>Flooded</);
+  });
+});
+
+describe('setting-builder/ha-open-air (#92)', () => {
+  const { dir, file } = bareCopy('setting-builder', 'ha-open-air');
+  test('facts: five rooms made open keep their doors, walls and findings, and draw as open ground', async () => {
+    const check = async (f: string) => JSON.parse((await cli('dungeon', 'check', '--file', f, '--json')).out), facts = async (f: string) => JSON.parse((await cli('dungeon', 'facts', '--file', f, '--json')).out) as dungeon.DungeonFacts;
+    const raw = JSON.parse(readFileSync(file, 'utf8')), open = join(dir, 'open.json');
+    for (const r of raw.rooms) if (['HA-1', 'HA-3', 'HA-4', 'HA-5', 'HA-8'].includes(r.id)) r.fill = 'open';
+    writeFileSync(open, JSON.stringify(raw));
+    const a = await check(file), b = await check(open);
+    expect([a.errors, a.warnings.map((w: dungeon.Issue) => w.id)]).toEqual([[], ['outside-bounds']]);
+    expect(b.warnings).toEqual(a.warnings);
+    expect((await facts(open)).doors).toEqual((await facts(file)).doors);
+    expect((await facts(open)).floor).toEqual((await facts(file)).floor);
+    await cli('dungeon', 'render', '--file', open, '--fit', '110x150mm', '--format', 'svg', '--out', join(dir, 'fit'));
+    const svg = readFileSync(join(dir, 'fit', 'open.svg'), 'utf8');
+    expect(svg.match(/<g id="open"><path d="([^"]*)"/)![1].match(/M/g)).toHaveLength(5);
+    expect(svg).toMatch(/<g id="legend">.*>Open to the sky</);
+  });
 });
 
 // Cases that came in through scripts/artgen-intake.mjs (case.md says `status: reported`) are held to the minimum until their

@@ -4445,7 +4445,7 @@ $ artgen dungeon room crypt set r1 --shape poly --root <root>
 threw: --shape: rect, circle, octagon or cave
 
 $ artgen dungeon room crypt set r1 --fill lava --root <root>
-threw: --fill: floor, building, yard, cellar
+threw: --fill: floor, open, building, yard, cellar
 
 $ artgen dungeon room crypt set r1 --number x --root <root>
 exit 0
@@ -6641,7 +6641,7 @@ $ artgen dungeon render crypt --margin 2 --root <root>
 threw: --margin goes with --room
 
 $ artgen dungeon render crypt --layers sky=off --root <root>
-threw: --layers: unknown layer sky (underlay, rock, floors, buildings, enclosure, rings, grid, edging, exits, doors, symbols, cellars, numbers, labels, legend, title, scale, compass)
+threw: --layers: unknown layer sky (underlay, rock, hulls, floors, water, buildings, enclosure, rings, grid, edging, exits, doors, symbols, cellars, numbers, labels, legend, title, scale, compass)
 
 $ artgen dungeon sync crypt --from <root>/dsync-from.json --origin tables --root <root>
 exit 0

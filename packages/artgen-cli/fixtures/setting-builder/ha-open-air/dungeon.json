@@ -1,0 +1,473 @@
+{
+ "id": "HA-a",
+ "version": 2,
+ "seed": 3,
+ "cols": 34,
+ "rows": 36,
+ "grid": {
+  "show": true,
+  "size": 2,
+  "sub": true,
+  "clip": "floor"
+ },
+ "style": {
+  "hatch": "none",
+  "wall": 1.5,
+  "rock": "solid",
+  "numbers": "plain",
+  "doors": "bar",
+  "palette": {
+   "rock": "#a9824c",
+   "floor": "#f6ecd6",
+   "ink": "#3a2a18",
+   "grid": "#c9b48c",
+   "wall": "#3a2a18"
+  }
+ },
+ "scale": {
+  "perCell": 5,
+  "unit": "ft"
+ },
+ "numbers": false,
+ "scaleBar": true,
+ "compass": false,
+ "furniture": {
+  "place": "outside"
+ },
+ "rooms": [
+  {
+   "id": "HA-1",
+   "shape": "rect",
+   "x": 10,
+   "y": 4,
+   "w": 12,
+   "h": 4,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.1"
+  },
+  {
+   "id": "HA-2",
+   "shape": "rect",
+   "x": 14,
+   "y": 8,
+   "w": 2,
+   "h": 8,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.2"
+  },
+  {
+   "id": "HA-3",
+   "shape": "rect",
+   "x": 10,
+   "y": 16,
+   "w": 12,
+   "h": 4,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.3"
+  },
+  {
+   "id": "HA-4",
+   "shape": "rect",
+   "x": 12,
+   "y": 20,
+   "w": 8,
+   "h": 6,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.4"
+  },
+  {
+   "id": "HA-8",
+   "shape": "rect",
+   "x": 10,
+   "y": 26,
+   "w": 10,
+   "h": 6,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.8"
+  },
+  {
+   "id": "HA-6",
+   "shape": "rect",
+   "x": 2,
+   "y": 14,
+   "w": 6,
+   "h": 4,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.6"
+  },
+  {
+   "id": "HA-9",
+   "shape": "rect",
+   "x": 2,
+   "y": 20,
+   "w": 4,
+   "h": 6,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.9"
+  },
+  {
+   "id": "HA-5",
+   "shape": "rect",
+   "x": 24,
+   "y": 12,
+   "w": 8,
+   "h": 6,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.5"
+  },
+  {
+   "id": "HA-7",
+   "shape": "rect",
+   "x": 26,
+   "y": 18,
+   "w": 2,
+   "h": 8,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.7"
+  },
+  {
+   "id": "HA-10",
+   "shape": "circle",
+   "x": 24,
+   "y": 28,
+   "w": 6,
+   "h": 6,
+   "number": false,
+   "origin": "plan",
+   "label": "HA.10",
+   "exits": [
+    {
+     "kind": "stairs-down",
+     "side": "n",
+     "text": "Down to HB.1"
+    }
+   ]
+  }
+ ],
+ "corridors": [
+  {
+   "id": "r5",
+   "from": {
+    "room": "HA-6",
+    "port": [
+     3.0,
+     18.0
+    ]
+   },
+   "to": {
+    "room": "HA-9",
+    "port": [
+     3.0,
+     20.0
+    ]
+   },
+   "via": [
+    3.0,
+    19.0
+   ],
+   "width": 2.0,
+   "origin": "plan",
+   "doors": [
+    "arch",
+    "arch"
+   ]
+  },
+  {
+   "id": "r7",
+   "from": {
+    "room": "HA-7",
+    "port": [
+     27.0,
+     26.0
+    ]
+   },
+   "to": {
+    "room": "HA-10",
+    "port": [
+     27.0,
+     28.0
+    ]
+   },
+   "via": [
+    27.0,
+    27.0
+   ],
+   "width": 2.0,
+   "origin": "plan",
+   "doors": [
+    "arch",
+    "arch"
+   ]
+  },
+  {
+   "id": "r8",
+   "from": {
+    "room": "HA-1",
+    "port": [
+     11.0,
+     4.0
+    ]
+   },
+   "to": {
+    "at": [
+     11.0,
+     2.0
+    ],
+    "exit": {
+     "text": "Out"
+    }
+   },
+   "via": [
+    11.0,
+    3.0
+   ],
+   "width": 2.0,
+   "origin": "plan",
+   "doors": [
+    null,
+    null
+   ]
+  },
+  {
+   "id": "r9",
+   "from": {
+    "room": "HA-3",
+    "port": [
+     10.0,
+     17.0
+    ]
+   },
+   "to": {
+    "room": "HA-6",
+    "port": [
+     8.0,
+     17.0
+    ]
+   },
+   "via": [
+    9.0,
+    17.0
+   ],
+   "width": 2.0,
+   "origin": "plan",
+   "doors": [
+    "arch",
+    "arch"
+   ]
+  },
+  {
+   "id": "r10",
+   "from": {
+    "room": "HA-8",
+    "port": [
+     10.0,
+     27.0
+    ]
+   },
+   "to": {
+    "room": "HA-9",
+    "port": [
+     5.0,
+     26.0
+    ]
+   },
+   "via": [
+    9.0,
+    27.0,
+    5.0,
+    27.0
+   ],
+   "width": 2.0,
+   "origin": "plan",
+   "doors": [
+    "arch",
+    "arch"
+   ]
+  },
+  {
+   "id": "r11",
+   "from": {
+    "room": "HA-4",
+    "port": [
+     20.0,
+     21.0
+    ]
+   },
+   "to": {
+    "room": "HA-5",
+    "port": [
+     25.0,
+     18.0
+    ]
+   },
+   "via": [
+    21.0,
+    21.0,
+    25.0,
+    21.0,
+    25.0,
+    19.0
+   ],
+   "width": 2.0,
+   "origin": "plan",
+   "doors": [
+    "arch",
+    "arch"
+   ]
+  },
+  {
+   "id": "r12",
+   "from": {
+    "room": "HA-8",
+    "port": [
+     20.0,
+     31.0
+    ]
+   },
+   "to": {
+    "room": "HA-10",
+    "port": [
+     24.0,
+     31.0
+    ]
+   },
+   "via": [
+    21.0,
+    31.0,
+    23.0,
+    31.0
+   ],
+   "width": 2.0,
+   "origin": "plan",
+   "doors": [
+    "arch",
+    "arch"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "a": "HA-1",
+   "b": "HA-2",
+   "at": [
+    15.0,
+    8
+   ],
+   "kind": "arch",
+   "origin": "plan"
+  },
+  {
+   "a": "HA-2",
+   "b": "HA-3",
+   "at": [
+    15.0,
+    16
+   ],
+   "kind": "arch",
+   "origin": "plan"
+  },
+  {
+   "a": "HA-3",
+   "b": "HA-4",
+   "at": [
+    16.0,
+    20
+   ],
+   "kind": "arch",
+   "origin": "plan"
+  },
+  {
+   "a": "HA-4",
+   "b": "HA-8",
+   "at": [
+    16.0,
+    26
+   ],
+   "kind": "arch",
+   "origin": "plan"
+  },
+  {
+   "a": "HA-5",
+   "b": "HA-7",
+   "at": [
+    27.0,
+    18
+   ],
+   "kind": "arch",
+   "origin": "plan"
+  }
+ ],
+ "overlay": {
+  "labels": [],
+  "symbols": [
+   {
+    "kind": "altar",
+    "x": 15.0,
+    "y": 31.04,
+    "origin": "tables"
+   },
+   {
+    "kind": "chest",
+    "x": 11.6,
+    "y": 31.04,
+    "origin": "tables"
+   },
+   {
+    "kind": "chest",
+    "x": 18.4,
+    "y": 26.96,
+    "origin": "tables"
+   },
+   {
+    "kind": "trap",
+    "x": 2.64,
+    "y": 25.04,
+    "origin": "tables"
+   },
+   {
+    "kind": "chest",
+    "x": 5.36,
+    "y": 20.96,
+    "origin": "tables"
+   },
+   {
+    "kind": "pit",
+    "x": 25.2,
+    "y": 32.8,
+    "origin": "tables"
+   },
+   {
+    "kind": "chest",
+    "x": 28.8,
+    "y": 32.8,
+    "origin": "tables"
+   },
+   {
+    "kind": "chest",
+    "x": 2.96,
+    "y": 14.64,
+    "origin": "tables"
+   }
+  ]
+ },
+ "bounds": [
+  2.0,
+  2.0,
+  32.0,
+  2.0,
+  32.0,
+  34.0,
+  2.0,
+  34.0
+ ],
+ "legend": true
+}

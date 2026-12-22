@@ -218,7 +218,8 @@ describe('what already renders, renders as before', () => {
     const held = { ...flat, rooms: flat.rooms.map(r => ({ ...r, labelAt: 'c' as const })) };
     expect(hash(dungeon.renderDungeonSvg(held, {}))).toBe('6b61723bc99aaf70463a26ba9ba7b5af70a50efecfa5d8a6ca8e9816963f927d');
     expect(hash(dungeon.renderDungeonSvg(held, { ppu: 12, crop: [0, 0, 50, 40] }))).toBe('65ad5f50314aafc03154c0c0b88b5741ed8ef99a66d9aeaa46a57b21d04d749b');
-    expect(hash(dungeon.renderDungeonSvg(flat, {}))).toBe('ad632297cb8b7e54b3b877afaf16d984d2e09aaa379abcd62175ef855bb6f2d4');
+    // A.12's label, which no spot in its room holds, stands beside it with a leader (#89)
+    expect(hash(dungeon.renderDungeonSvg(flat, {}))).toBe('65e8069b48367c4c2e5aa3e0bd68c4b718240ba1b7c76f7478bd3eb315c55b1d');
     // dungeon format 2 draws walls along corridors by default; with shared walls off, as format 1 drew it, the render is as it was
     const g = dungeon.generateDungeon(dungeon.newDungeon('g', { seed: 7 }));
     expect(hash(dungeon.renderDungeonSvg({ ...g, style: { ...g.style, sharedWalls: false } }, {}))).toBe('f1611f3817177e27831e629114ada16093f8aa861995bf594cfa5b324c1773e1');

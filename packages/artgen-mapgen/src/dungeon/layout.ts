@@ -7,7 +7,8 @@ import { chaikin } from 'artgen-primitives/lib/trace.ts';
 import { junctionPort, naturalOutline, portRoute, routeAround, sidePort, smoothLine, snap, tidy, type Port } from './corridors.ts';
 import { nearestOnLine, pointAlong, segmentDistance, sharedEdges, type P } from './geom.ts';
 import { corridorBoundaries, inBand } from './floor.ts';
-import { corridorOrder, corridorWallsOn, corridorWidth, sharedWallsOn, type Corridor, type DoorKind, type DungeonSpec, type Room } from './spec.ts';
+import { corridorOrder, corridorWallsOn, corridorWidth, isFloor, sharedWallsOn, type Corridor, type DoorKind, type DungeonSpec, type Room } from './spec.ts';
+import { layoutHulls } from './hulls.ts';
 import { layoutWalls } from './walls.ts';
 import { routeMazes } from './maze.ts';
 
@@ -449,7 +450,7 @@ function layoutConnections(spec: DungeonSpec, rooms: RoomGeom[], byId: Map<strin
     return { index, a: c.a, b: c.b, kind, x, y, angle: (Math.atan2(ny, nx) * 180) / Math.PI, width, wall: seg };
   });
   // shared walls between floor rooms, less the openings in them
-  const partitions: number[][] = [], partitionStyle: (PartitionStyle | null)[] = [], floors = sharedWallsOn(spec) ? rooms.filter(g => (g.room.fill ?? 'floor') === 'floor') : [];
+  const partitions: number[][] = [], partitionStyle: (PartitionStyle | null)[] = [], floors = sharedWallsOn(spec) ? rooms.filter(g => isFloor(g.room)) : [];
   for (let i = 0; i < floors.length; i++) for (let j = i + 1; j < floors.length; j++) {
     const A = floors[i], B = floors[j];
     if (!near(A.room, B.room)) continue;
@@ -484,6 +485,7 @@ export function contentBox(spec: DungeonSpec, l = layoutDungeon(spec)): [number,
   for (const c of l.corridors) add(c.outline ?? c.pts, c.outline ? 0 : c.width / 2);
   for (const o of [...spec.overlay.labels, ...spec.overlay.symbols]) add([o.x, o.y], 0.5);
   for (const w of layoutWalls(spec, l)) { add(w.ring, w.thickness / 2); for (const t of w.towers) add([t.x, t.y], t.size / 2); }
+  for (const h of layoutHulls(spec, l)) add(h.ring, h.thickness / 2);
   for (const g of spec.rings ?? []) { if (g.shape === 'circle') add([g.at![0] - g.r!, g.at![1] - g.r!, g.at![0] + g.r!, g.at![1] + g.r!], 0); else add(g.points!, 0); }
   if (!xs.length) return null;
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -496,9 +498,16 @@ export function fitDungeon(spec: DungeonSpec, margin = 2): DungeonSpec {
   const dx = Math.round(margin - box[0]), dy = Math.round(margin - box[1]);
   const mv = (p: number[]) => p.map((v, i) => v + (i % 2 ? dy : dx));
   const out = structuredClone(spec);
-  for (const r of out.rooms) { r.x += dx; r.y += dy; if (r.points) r.points = mv(r.points); }
+  const mvAt = ([x, y]: [number, number]): [number, number] => [x + dx, y + dy];
+  for (const r of out.rooms) {
+    r.x += dx; r.y += dy;
+    if (r.points) r.points = mv(r.points);
+    if (r.anchor) r.anchor = mvAt(r.anchor);
+    for (const x of r.exits ?? []) if (x.at) x.at = mvAt(x.at);
+  }
   for (const c of out.corridors) {
-    for (const e of [c.from, c.to]) { if ('at' in e) e.at = [e.at[0] + dx, e.at[1] + dy]; if ('corridor' in e && e.near) e.near = [e.near[0] + dx, e.near[1] + dy]; }
+    for (const e of [c.from, c.to]) { if ('at' in e) e.at = [e.at[0] + dx, e.at[1] + dy]; if ('corridor' in e && e.near) e.near = mvAt(e.near); if ('room' in e && e.port) e.port = mvAt(e.port); }
+    for (const d of c.midDoors ?? []) if (Array.isArray(d.at)) d.at = mvAt(d.at);
     if (c.via) c.via = mv(c.via);
   }
   for (const o of [...out.overlay.labels, ...out.overlay.symbols]) { o.x += dx; o.y += dy; }
@@ -510,6 +519,9 @@ export function fitDungeon(spec: DungeonSpec, margin = 2): DungeonSpec {
   }
   // the walls and the underlay move with the rooms: a wall's own line and its gates, and the map unit at the corner
   for (const g of out.rings ?? []) { if (g.at) g.at = [g.at[0] + dx, g.at[1] + dy]; if (g.points) g.points = mv(g.points); }
+  for (const h of out.hulls ?? []) if (h.poly) h.poly = mv(h.poly);
+  if (out.bounds) out.bounds = mv(out.bounds);
+  for (const a of out.areas ?? []) a.points = mv(a.points);
   for (const w of out.walls ?? []) { if (w.poly) w.poly = mv(w.poly); for (const g of w.gates ?? []) g.at = [g.at[0] + dx, g.at[1] + dy]; }
   if (out.underlay) out.underlay.origin = [out.underlay.origin[0] - dx * out.underlay.scale, out.underlay.origin[1] - dy * out.underlay.scale];
   out.cols = Math.max(4, Math.ceil(box[2] + dx + margin));

@@ -115,6 +115,7 @@ export function linkEnds(m: DungeonSpec, a: unknown, b: unknown): [unknown, unkn
 
 /** An octagon's `cut`, a hexagon's `orient` and a room's `exits` from an edit (null removes one). */
 function roomExtras(r: Room, o: DungeonOp): void {
+  if (o.flooded === true) r.flooded = true; else if (o.flooded === false || o.flooded === null) delete r.flooded;
   if (o.cut === null) delete r.cut; else if (typeof o.cut === 'number') r.cut = o.cut;
   if (o.orient === null) delete r.orient; else if (o.orient === 'flat' || o.orient === 'pointy') r.orient = o.orient;
   if (o.exits === null) delete r.exits; else if (Array.isArray(o.exits)) r.exits = o.exits as Room['exits'];
