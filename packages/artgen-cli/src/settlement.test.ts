@@ -1,9 +1,10 @@
 // `artgen settlement`: a generated village and a castle in a project, a settlement built by hand with a floor plan,
 // a settlement over a terrain map, renders of the site and the plans, check and facts, and --file path mode.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { decodePNG, map, settlement } from 'artgen-core';
 import { main } from './cli.ts';
 import { mapsMain } from './maps-cli.ts';
 
@@ -92,6 +93,41 @@ describe('artgen settlement', () => {
     expect(readFileSync(join(root, r.files[0]), 'utf8')).toContain('id="underlay"');
     expect((await run('settlement', 'check', 'vale-town', ...R)).code).toBe(0);
   });
+
+  // issue #88: a 5 ft grid on a sheet of 1-mile cells, so the sheet is drawn about 1,056 times its own size
+  test('over a map of 1-mile cells: the PNG shows the ground under the town, wherever it stands', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'artgen-settlement-mile-')), town = join(dir, 'a', 'town'), file = join(town, 'settlement.json');
+    const sheet = map.newMap('Island', 'regional', {
+      cols: 24, rows: 54, seed: 4, gen: { land: 'island', sea: 0.55, moisture: 0.8, roughness: 0.4, relief: 0.5, rivers: 3, simplify: 3, feature: 8 },
+      topo: { maxElevation: 2500, interval: 100, majorEvery: 5, unit: 'ft', labels: false }, grid: { type: 'square', size: 1, coords: false }, scale: { perCell: 1, unit: 'mi' },
+    });
+    const field = map.generateMap(sheet);
+    mkdirSync(town, { recursive: true });
+    writeFileSync(join(dir, 'Island.json'), JSON.stringify(sheet));
+    // the middle of the first patch of each terrain that is the same for 4 samples (half a mile) round it, away from any coast
+    const spots = new Map<string, [number, number]>();
+    for (let j = 4; j < field.h - 4; j++) for (let i = 4; i < field.w - 4; i++) {
+      const t = field.terrain[j * field.w + i], name = map.TERRAINS[t];
+      if (!spots.has(name) && Array.from({ length: 81 }, (_, n) => field.terrain[(j - 4 + Math.floor(n / 9)) * field.w + i - 4 + (n % 9)]).every(v => v === t)) spots.set(name, [i / field.res, j / field.res]);
+    }
+    expect(spots.size).toBeGreaterThan(2);
+    for (const [terrain, at] of spots) {
+      const s = settlement.settlementFromMap(settlement.newSettlement('A-c', 'castle', { cols: 38, rows: 36, seed: 1 }), '../../Island.json', sheet, field, at);
+      expect(s.underlay!.scale).toBeLessThan(0.001);
+      writeFileSync(file, JSON.stringify({ ...s, roads: [], water: [], walls: [], buildings: [], areas: [], trees: [], props: [], grid: { ...s.grid, show: false } }));
+      const r = await run('settlement', 'render', '--file', file, '--format', 'png', '--ppu', '10', '--out', join(dir, 'out'), '--json');
+      expect(r.code, r.out).toBe(0);
+      const png = decodePNG(new Uint8Array(readFileSync(JSON.parse(r.out).files[0]))), count = new Map<string, number>();
+      for (let y = 0; y < 360; y++) for (let x = 0; x < 380; x++) {
+        const i = (y * png.w + x) * 4, hex = '#' + [...png.d.slice(i, i + 3)].map(v => v.toString(16).padStart(2, '0')).join('');
+        count.set(hex, (count.get(hex) ?? 0) + 1);
+      }
+      // one terrain lies under the whole town: its fill is what most of the picture shows
+      const [top, n] = [...count].sort((a, b) => b[1] - a[1])[0], want = map.THEME.color.terrain[terrain as map.Terrain].fill.toLowerCase();
+      expect(top, terrain).toBe(want);
+      expect(n, terrain).toBeGreaterThan(380 * 360 * 0.5);
+    }
+  }, 60_000);
 
   test('list, show and the fixture list', async () => {
     const list = JSON.parse((await run('settlement', 'list', '--json', ...R)).out);
