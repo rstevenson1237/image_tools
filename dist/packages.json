@@ -29,6 +29,10 @@
     "artgen-generate": {
       "version": "0.15.0",
       "file": "artgen-generate-0.15.0.tgz"
+    },
+    "soundgen": {
+      "version": "0.1.0",
+      "file": "soundgen-0.1.0.tgz"
     }
   }
 }

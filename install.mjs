@@ -180,7 +180,7 @@ export function bumpPackages(target, dist = DIST, dry = false) {
   if (!existsSync(f) || !existsSync(idx)) return [];
   const { release, repo, packages } = JSON.parse(readFileSync(idx, 'utf8')), changed = [];
   const text = readFileSync(f, 'utf8');
-  const re = new RegExp(`(https://github\\.com/${repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/releases/download/)artgen-v[\\d.]+/(artgen-[a-z]+)-[\\d.]+\\.tgz`, 'g');
+  const re = new RegExp(`(https://github\\.com/${repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/releases/download/)artgen-v[\\d.]+/((?:artgen-)?[a-z]+)-[\\d.]+\\.tgz`, 'g');
   const next = text.replace(re, (m, base, name) => {
     const p = packages[name];
     if (!p) return m;
