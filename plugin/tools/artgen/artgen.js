@@ -12391,7 +12391,8 @@ var init_theme = __esm({
 function clampCrop(c, cols, rows3) {
   const x0 = Math.max(0, c[0]), y0 = Math.max(0, c[1]), x1 = Math.min(cols, c[0] + c[2]), y1 = Math.min(rows3, c[1] + c[3]);
   if (!(x1 > x0 && y1 > y0)) throw new Error(`crop ${c.join(",")} is outside the sheet (0,0,${cols},${rows3})`);
-  return [r3(x0), r3(y0), r3(x1 - x0), r3(y1 - y0)];
+  const r = Math.min(x1 - x0, y1 - y0) < 1 ? r9 : r3;
+  return [r(x0), r(y0), r(x1 - x0), r(y1 - y0)];
 }
 function frameOf(crop3, cols, rows3, k) {
   const [x, y, w, h] = crop3 ? clampCrop(crop3, cols, rows3) : [0, 0, cols, rows3];
@@ -12418,12 +12419,13 @@ function sizeAttrs(f, unit5 = "px") {
   const s2 = unit5 === "mm" ? (v) => `${Math.round(v / PX_PER_MM * 100) / 100}mm` : (v) => String(r3(v));
   return `width="${s2(f.w)}" height="${s2(f.h)}" viewBox="${r3(f.x)} ${r3(f.y)} ${r3(f.w)} ${r3(f.h)}"`;
 }
-var PX_PER_MM, r3;
+var PX_PER_MM, r3, r9;
 var init_view2 = __esm({
   "../artgen-primitives/src/lib/view.ts"() {
     "use strict";
     PX_PER_MM = 96 / 25.4;
     r3 = (v) => Math.round(v * 1e3) / 1e3;
+    r9 = (v) => Math.round(v * 1e9) / 1e9;
   }
 });
 
@@ -12484,7 +12486,7 @@ function haloText(text3, x, y, size3, color, th, attrs2 = "") {
 function compassSvg(cx, cy, r, u, th) {
   return `<g id="compass" stroke="${th.ink}" stroke-width="${n1(u)}" stroke-linejoin="round"><circle cx="${n1(cx)}" cy="${n1(cy)}" r="${n1(r)}" fill="${th.paper}" fill-opacity="0.85"/><path d="M${n1(cx)} ${n1(cy - r * 0.9)}L${n1(cx + r * 0.3)} ${n1(cy)}L${n1(cx)} ${n1(cy + r * 0.9)}L${n1(cx - r * 0.3)} ${n1(cy)}Z" fill="${th.paper}"/><path d="M${n1(cx)} ${n1(cy - r * 0.9)}L${n1(cx + r * 0.3)} ${n1(cy)}L${n1(cx - r * 0.3)} ${n1(cy)}Z" fill="${th.ink}"/><text x="${n1(cx)}" y="${n1(cy - r - 4 * u)}" font-size="${n1(13 * u)}" font-weight="700" text-anchor="middle" fill="${th.ink}" stroke="none">N</text></g>`;
 }
-var esc, n1, FONT_FAMILY, FONT;
+var esc, n1, FONT_FAMILY, FONT, clipped, windowRect;
 var init_svgdraw = __esm({
   "../artgen-primitives/src/lib/svgdraw.ts"() {
     "use strict";
@@ -12492,6 +12494,8 @@ var init_svgdraw = __esm({
     n1 = (v) => (Math.round(v * 10) / 10).toString();
     FONT_FAMILY = "Alegreya Sans";
     FONT = `'${FONT_FAMILY}', 'Segoe UI', Helvetica, Arial, sans-serif`;
+    clipped = (parts, fr) => parts && `<g clip-path="url(#map-clip)">${windowRect(fr)}${parts}</g>`;
+    windowRect = (fr) => `<rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}" fill="#000" fill-opacity="0" stroke="none"/>`;
   }
 });
 
@@ -12588,6 +12592,11 @@ function renderMapSvg(spec, o = {}) {
   const th = THEME[o.theme ?? "color"], k = o.ppu ?? 40, W4 = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, fr = frameOf(o.crop, spec.cols, spec.rows, k);
   const f = o.field ?? generateMap(spec), on = layersFor(spec, o.layers), tile2 = Math.max(9, Math.min(24, k * 0.4)) * (th.name === "bw" ? 1.4 : 1);
   const parts = [];
+  const own = /* @__PURE__ */ new Set(), pushOwn = (g) => {
+    own.add(parts.length);
+    parts.push(g);
+  };
+  const part2 = fr.w < W4 || fr.h < H, cover = part2 ? windowRect(fr) : "", maskBox = part2 ? `x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"` : `x="0" y="0" width="${W4}" height="${H}"`;
   const used = terrainsUsed(f);
   const regions = on.terrain || on.rivers && f.rivers.length ? terrainRegions(f) : /* @__PURE__ */ new Map();
   if (on.terrain) {
@@ -12608,8 +12617,9 @@ function renderMapSvg(spec, o = {}) {
   const riverD = on.rivers && f.rivers.length ? pathData(f.rivers.map((r) => ({ pts: r.outline, closed: true })), k) : "";
   if (riverD) {
     const d = riverD, water2 = pathData([...regions.get("water") ?? [], ...regions.get("deep") ?? []], k);
-    defs.push(`<mask id="river-land" maskUnits="userSpaceOnUse" x="0" y="0" width="${W4}" height="${H}"><rect width="${W4}" height="${H}" fill="#fff"/>${water2 ? `<path d="${water2}" fill="#000" fill-rule="evenodd"/>` : ""}</mask>`);
-    parts.push(`<g id="rivers" stroke-linejoin="round"><g mask="url(#river-land)"><path d="${d}" fill="${th.riverBank}" stroke="${th.riverBank}" stroke-width="${n1(th.riverBankWidth * 2 * u)}"/></g><path d="${d}" fill="${th.terrain.water.fill}"/></g>`);
+    defs.push(`<mask id="river-land" maskUnits="userSpaceOnUse" ${maskBox}><rect width="${W4}" height="${H}" fill="#fff"/>${water2 ? `<path d="${water2}" fill="#000" fill-rule="evenodd"/>` : ""}</mask>`);
+    const fill3 = `<path d="${d}" fill="${th.terrain.water.fill}"/>`;
+    pushOwn(`<g id="rivers" stroke-linejoin="round"><g mask="url(#river-land)">${cover}<path d="${d}" fill="${th.riverBank}" stroke="${th.riverBank}" stroke-width="${n1(th.riverBankWidth * 2 * u)}"/></g>${part2 ? clipped(fill3, fr) : fill3}</g>`);
   }
   if (on.roads) parts.push(lineGroup("roads", f.roads, (d, w) => `<path d="${d}" stroke="${th.road}" stroke-width="${n1(w)}" stroke-dasharray="${n1(w * 3)} ${n1(w * 2)}"/>`));
   if (on.contours) {
@@ -12624,8 +12634,8 @@ function renderMapSvg(spec, o = {}) {
         g += `<g stroke="none">${haloText(`${level2 * spec.topo.interval} ${spec.topo.unit}`, x, y + 4 * u, 10 * u, th.contour, th)}</g>`;
       }
     }
-    if (riverD) defs.push(`<mask id="no-river" maskUnits="userSpaceOnUse" x="0" y="0" width="${W4}" height="${H}"><rect width="${W4}" height="${H}" fill="#fff"/><path d="${riverD}" fill="#000" stroke="#000" stroke-width="${n1(th.riverBankWidth * 2 * u)}" stroke-linejoin="round"/></mask>`);
-    parts.push(`<g id="contours"${riverD ? ' mask="url(#no-river)"' : ""} fill="none" stroke="${th.contour}" stroke-opacity="${th.contourOpacity}" stroke-linejoin="round" stroke-linecap="round">${g}</g>`);
+    if (riverD) defs.push(`<mask id="no-river" maskUnits="userSpaceOnUse" ${maskBox}><rect width="${W4}" height="${H}" fill="#fff"/><path d="${riverD}" fill="#000" stroke="#000" stroke-width="${n1(th.riverBankWidth * 2 * u)}" stroke-linejoin="round"/></mask>`);
+    (riverD ? pushOwn : (s2) => parts.push(s2))(`<g id="contours"${riverD ? ' mask="url(#no-river)"' : ""} fill="none" stroke="${th.contour}" stroke-opacity="${th.contourOpacity}" stroke-linejoin="round" stroke-linecap="round">${riverD ? cover : ""}${g}</g>`);
   }
   if (on.grid && spec.grid.type !== "none") {
     const gg = gridGeometry(spec, k);
@@ -12686,7 +12696,17 @@ function renderMapSvg(spec, o = {}) {
     const fs = 26 * u, w = Math.max(120 * u, spec.title.length * fs * 0.62 + 30 * u);
     parts.push(`<g id="title">${box2(fr.x + pad2, fr.y + pad2, w, fs * 1.7)}<text x="${n1(fr.x + pad2 + w / 2)}" y="${n1(fr.y + pad2 + fs * 1.18)}" font-size="${n1(fs)}" font-weight="700" letter-spacing="${n1(fs * 0.06)}" text-anchor="middle" fill="${th.ink}">${esc(spec.title)}</text></g>`);
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(fr, o.unit)} font-family="${FONT}"><defs>${patternDefs(th, tile2)}${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs><g clip-path="url(#map-clip)">${parts.join("")}</g></svg>`;
+  let body3 = "", run3 = "";
+  if (part2) {
+    parts.forEach((g, i) => {
+      if (own.has(i)) {
+        body3 += clipped(run3, fr) + g;
+        run3 = "";
+      } else run3 += g;
+    });
+    body3 += clipped(run3, fr);
+  } else body3 = `<g clip-path="url(#map-clip)">${parts.join("")}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(fr, o.unit)} font-family="${FONT}"><defs>${patternDefs(th, tile2)}${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${body3}</svg>`;
 }
 var MAP_LAYERS, LEGEND_SYMBOLS, fieldKey;
 var init_render = __esm({
@@ -16072,15 +16092,16 @@ var init_furniture = __esm({
 });
 
 // ../artgen-mapgen/src/dungeon/underlay.ts
-function underlayWindow(spec, map2) {
+function underlayWindow(spec, map2, crop3 = [0, 0, spec.cols, spec.rows]) {
   const u = spec.underlay;
   if (!u) return null;
-  const x0 = Math.max(0, u.origin[0]), y0 = Math.max(0, u.origin[1]);
-  const x1 = Math.min(map2.cols, u.origin[0] + spec.cols * u.scale), y1 = Math.min(map2.rows, u.origin[1] + spec.rows * u.scale);
+  const ox = u.origin[0] + crop3[0] * u.scale, oy = u.origin[1] + crop3[1] * u.scale;
+  const x0 = Math.max(0, ox), y0 = Math.max(0, oy);
+  const x1 = Math.min(map2.cols, ox + crop3[2] * u.scale), y1 = Math.min(map2.rows, oy + crop3[3] * u.scale);
   return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
-function underlaySvg(spec, map2, k, field, theme) {
-  const u = spec.underlay, win = underlayWindow(spec, map2);
+function underlaySvg(spec, map2, k, field, theme, crop3) {
+  const u = spec.underlay, win = underlayWindow(spec, map2, crop3);
   if (!u || !win) return "";
   const ppu = k / u.scale;
   const svg4 = renderMapSvg(map2, {
@@ -16091,8 +16112,13 @@ function underlaySvg(spec, map2, k, field, theme) {
     layers: { legend: false, scale: false, compass: false, title: false, grid: false, labels: false, symbols: false }
   });
   const x = (win[0] - u.origin[0]) / u.scale * k, y = (win[1] - u.origin[1]) / u.scale * k;
-  const placed = svg4.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}"`).replace(/ id="([^"]+)"/g, ' id="u-$1"').replace(/url\(#([^)]+)\)/g, "url(#u-$1)");
+  const placed = svg4.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}" overflow="visible"`).replace(/ id="([^"]+)"/g, ' id="u-$1"').replace(/url\(#([^)]+)\)/g, "url(#u-$1)");
   return `<g id="underlay">${placed}</g>`;
+}
+function clipSheet(parts, fr) {
+  const at4 = parts.findIndex((g) => g.startsWith('<g id="underlay">'));
+  if (at4 < 0) return `<g clip-path="url(#map-clip)">${parts.join("")}</g>`;
+  return clipped(parts.slice(0, at4).join(""), fr) + parts[at4] + clipped(parts.slice(at4 + 1).join(""), fr);
 }
 var init_underlay = __esm({
   "../artgen-mapgen/src/dungeon/underlay.ts"() {
@@ -16589,7 +16615,7 @@ function renderDungeonSvg(file, o = {}) {
   const parts = [`<rect width="${W4}" height="${H}" fill="${PAPER2}"/>`], defs = [];
   const roomD = pathData([...l.rooms.filter((g) => fillOf(g.room) === "floor").map((g) => ({ pts: clockwise(g.outline), closed: true })), ...l.corridors.flatMap((c) => c.outline ? [{ pts: clockwise(c.outline), closed: true }] : [])], k);
   const corr = l.corridors.filter((c) => !c.outline).map((c) => ({ d: pathData([{ pts: c.pts, closed: false }], k), w: c.width * k }));
-  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field));
+  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, void 0, o.crop));
   if (spec.bounds) defs.push(`<clipPath id="bounds-clip"><path d="${pathData([{ pts: spec.bounds, closed: true }], k)}"/></clipPath>`);
   const inBounds = (g) => spec.bounds ? `<g clip-path="url(#bounds-clip)">${g}</g>` : g;
   if (on.rock) {
@@ -16729,7 +16755,7 @@ function renderDungeonSvg(file, o = {}) {
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${PAPER2}"/>` : "";
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${INK3}" stroke-width="${n1(1.5 * u)}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}<g clip-path="url(#map-clip)">${parts.join("")}${band ? "" : drawn}</g>${frame}${band ? drawn : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ""}</svg>`;
 }
 var DUNGEON_LAYERS, INK2, PAPER, ROCK_COLOR, ROOF, RIDGE, fillOf, BASE_PX, LEGEND_NAMES, rockOf, linked;
 var init_render2 = __esm({
@@ -20964,7 +20990,7 @@ function finish(fr, furn, defs, parts, p2, u, unit5) {
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${p2.paper}"/>` : "";
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${p2.ink}" stroke-width="${n1(1.5 * u)}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit5)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}<g clip-path="url(#map-clip)">${parts.join("")}${band ? "" : drawn}</g>${frame}${band ? drawn : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit5)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ""}</svg>`;
 }
 function labelSize3(l, u, pageScale) {
   const pt3 = { area: PAGE_PT.dungeon.area, name: PAGE_PT.dungeon.name, note: PAGE_PT.dungeon.note, street: PAGE_PT.dungeon.note, water: PAGE_PT.map.water }[l.kind];
@@ -21025,7 +21051,7 @@ function siteSvg(spec, o) {
     return `url(#${id2})`;
   };
   if (on.ground) parts.push(`<rect id="ground" width="${n1(W4)}" height="${n1(H)}" fill="${p2.ground[spec.ground]}"/>`);
-  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, o.theme === "bw" ? "bw" : void 0));
+  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, o.theme === "bw" ? "bw" : void 0, o.crop));
   if (on.areas && spec.areas.length) {
     let g = "";
     for (const a of spec.areas) {
@@ -38574,7 +38600,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.15.0" : "dev";
-    BUILD_SHA = true ? "bb2f17e" : void 0;
+    BUILD_SHA = true ? "6c4c872" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -50103,8 +50129,8 @@ function checkRendered({ parts, rate, loop, level: level2, what }) {
     return false;
   });
   const high = what === "tune" ? { name: "all layers together", value: highestMix(parts.map((p2) => p2.samples)) } : worst(parts, (p2) => peakOf(p2.samples));
-  const clipped = !!broken || !(high.value <= LIMITS.clipped);
-  add2("clipped", !clipped, broken ? `${broken.name} has a sample over ${LIMITS.clipped} or not a number` : `highest ${high.value.toFixed(3)} in ${high.name} (at most ${LIMITS.clipped})`);
+  const clipped2 = !!broken || !(high.value <= LIMITS.clipped);
+  add2("clipped", !clipped2, broken ? `${broken.name} has a sample over ${LIMITS.clipped} or not a number` : `highest ${high.value.toFixed(3)} in ${high.name} (at most ${LIMITS.clipped})`);
   const measured = what === "tune" ? [{ name: "all layers together", samples: mixOf(parts.map((p2) => p2.samples)) }] : parts, seconds = what === "tune" ? TUNE_WINDOW : SOUND_WINDOW;
   const levels = measured.map((p2) => {
     const now2 = toDb(loudest(p2.samples, rate, seconds, loop)), off2 = Math.abs(now2 - level2), top = what === "tune" ? high.value : peakOf(p2.samples);

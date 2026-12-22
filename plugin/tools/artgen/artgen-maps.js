@@ -1514,10 +1514,12 @@ var THEME = {
 // ../artgen-primitives/src/lib/view.ts
 var PX_PER_MM = 96 / 25.4;
 var r3 = (v) => Math.round(v * 1e3) / 1e3;
+var r9 = (v) => Math.round(v * 1e9) / 1e9;
 function clampCrop(c, cols, rows2) {
   const x0 = Math.max(0, c[0]), y0 = Math.max(0, c[1]), x1 = Math.min(cols, c[0] + c[2]), y1 = Math.min(rows2, c[1] + c[3]);
   if (!(x1 > x0 && y1 > y0)) throw new Error(`crop ${c.join(",")} is outside the sheet (0,0,${cols},${rows2})`);
-  return [r3(x0), r3(y0), r3(x1 - x0), r3(y1 - y0)];
+  const r = Math.min(x1 - x0, y1 - y0) < 1 ? r9 : r3;
+  return [r(x0), r(y0), r(x1 - x0), r(y1 - y0)];
 }
 function frameOf(crop2, cols, rows2, k) {
   const [x, y, w, h] = crop2 ? clampCrop(crop2, cols, rows2) : [0, 0, cols, rows2];
@@ -1592,6 +1594,8 @@ var esc = (t) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">":
 var n1 = (v) => (Math.round(v * 10) / 10).toString();
 var FONT_FAMILY = "Alegreya Sans";
 var FONT = `'${FONT_FAMILY}', 'Segoe UI', Helvetica, Arial, sans-serif`;
+var clipped = (parts, fr) => parts && `<g clip-path="url(#map-clip)">${windowRect(fr)}${parts}</g>`;
+var windowRect = (fr) => `<rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}" fill="#000" fill-opacity="0" stroke="none"/>`;
 function haloText(text2, x, y, size2, color, th, attrs2 = "") {
   const a = `x="${n1(x)}" y="${n1(y)}" font-size="${n1(size2)}" text-anchor="middle" ${attrs2}`;
   return `<text ${a} fill="none" stroke="${th.halo}" stroke-width="${n1(size2 * 0.22)}" stroke-linejoin="round" stroke-opacity="0.9">${esc(text2)}</text><text ${a} fill="${color}">${esc(text2)}</text>`;
@@ -1696,6 +1700,11 @@ function renderMapSvg(spec, o = {}) {
   const th = THEME[o.theme ?? "color"], k = o.ppu ?? 40, W3 = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, fr = frameOf(o.crop, spec.cols, spec.rows, k);
   const f = o.field ?? generateMap(spec), on = layersFor(spec, o.layers), tile = Math.max(9, Math.min(24, k * 0.4)) * (th.name === "bw" ? 1.4 : 1);
   const parts = [];
+  const own = /* @__PURE__ */ new Set(), pushOwn = (g) => {
+    own.add(parts.length);
+    parts.push(g);
+  };
+  const part2 = fr.w < W3 || fr.h < H, cover = part2 ? windowRect(fr) : "", maskBox = part2 ? `x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"` : `x="0" y="0" width="${W3}" height="${H}"`;
   const used = terrainsUsed(f);
   const regions = on.terrain || on.rivers && f.rivers.length ? terrainRegions(f) : /* @__PURE__ */ new Map();
   if (on.terrain) {
@@ -1716,8 +1725,9 @@ function renderMapSvg(spec, o = {}) {
   const riverD = on.rivers && f.rivers.length ? pathData(f.rivers.map((r) => ({ pts: r.outline, closed: true })), k) : "";
   if (riverD) {
     const d = riverD, water2 = pathData([...regions.get("water") ?? [], ...regions.get("deep") ?? []], k);
-    defs.push(`<mask id="river-land" maskUnits="userSpaceOnUse" x="0" y="0" width="${W3}" height="${H}"><rect width="${W3}" height="${H}" fill="#fff"/>${water2 ? `<path d="${water2}" fill="#000" fill-rule="evenodd"/>` : ""}</mask>`);
-    parts.push(`<g id="rivers" stroke-linejoin="round"><g mask="url(#river-land)"><path d="${d}" fill="${th.riverBank}" stroke="${th.riverBank}" stroke-width="${n1(th.riverBankWidth * 2 * u)}"/></g><path d="${d}" fill="${th.terrain.water.fill}"/></g>`);
+    defs.push(`<mask id="river-land" maskUnits="userSpaceOnUse" ${maskBox}><rect width="${W3}" height="${H}" fill="#fff"/>${water2 ? `<path d="${water2}" fill="#000" fill-rule="evenodd"/>` : ""}</mask>`);
+    const fill = `<path d="${d}" fill="${th.terrain.water.fill}"/>`;
+    pushOwn(`<g id="rivers" stroke-linejoin="round"><g mask="url(#river-land)">${cover}<path d="${d}" fill="${th.riverBank}" stroke="${th.riverBank}" stroke-width="${n1(th.riverBankWidth * 2 * u)}"/></g>${part2 ? clipped(fill, fr) : fill}</g>`);
   }
   if (on.roads) parts.push(lineGroup("roads", f.roads, (d, w) => `<path d="${d}" stroke="${th.road}" stroke-width="${n1(w)}" stroke-dasharray="${n1(w * 3)} ${n1(w * 2)}"/>`));
   if (on.contours) {
@@ -1732,8 +1742,8 @@ function renderMapSvg(spec, o = {}) {
         g += `<g stroke="none">${haloText(`${level2 * spec.topo.interval} ${spec.topo.unit}`, x, y + 4 * u, 10 * u, th.contour, th)}</g>`;
       }
     }
-    if (riverD) defs.push(`<mask id="no-river" maskUnits="userSpaceOnUse" x="0" y="0" width="${W3}" height="${H}"><rect width="${W3}" height="${H}" fill="#fff"/><path d="${riverD}" fill="#000" stroke="#000" stroke-width="${n1(th.riverBankWidth * 2 * u)}" stroke-linejoin="round"/></mask>`);
-    parts.push(`<g id="contours"${riverD ? ' mask="url(#no-river)"' : ""} fill="none" stroke="${th.contour}" stroke-opacity="${th.contourOpacity}" stroke-linejoin="round" stroke-linecap="round">${g}</g>`);
+    if (riverD) defs.push(`<mask id="no-river" maskUnits="userSpaceOnUse" ${maskBox}><rect width="${W3}" height="${H}" fill="#fff"/><path d="${riverD}" fill="#000" stroke="#000" stroke-width="${n1(th.riverBankWidth * 2 * u)}" stroke-linejoin="round"/></mask>`);
+    (riverD ? pushOwn : (s) => parts.push(s))(`<g id="contours"${riverD ? ' mask="url(#no-river)"' : ""} fill="none" stroke="${th.contour}" stroke-opacity="${th.contourOpacity}" stroke-linejoin="round" stroke-linecap="round">${riverD ? cover : ""}${g}</g>`);
   }
   if (on.grid && spec.grid.type !== "none") {
     const gg = gridGeometry(spec, k);
@@ -1794,7 +1804,17 @@ function renderMapSvg(spec, o = {}) {
     const fs = 26 * u, w = Math.max(120 * u, spec.title.length * fs * 0.62 + 30 * u);
     parts.push(`<g id="title">${box2(fr.x + pad, fr.y + pad, w, fs * 1.7)}<text x="${n1(fr.x + pad + w / 2)}" y="${n1(fr.y + pad + fs * 1.18)}" font-size="${n1(fs)}" font-weight="700" letter-spacing="${n1(fs * 0.06)}" text-anchor="middle" fill="${th.ink}">${esc(spec.title)}</text></g>`);
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(fr, o.unit)} font-family="${FONT}"><defs>${patternDefs(th, tile)}${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs><g clip-path="url(#map-clip)">${parts.join("")}</g></svg>`;
+  let body2 = "", run2 = "";
+  if (part2) {
+    parts.forEach((g, i) => {
+      if (own.has(i)) {
+        body2 += clipped(run2, fr) + g;
+        run2 = "";
+      } else run2 += g;
+    });
+    body2 += clipped(run2, fr);
+  } else body2 = `<g clip-path="url(#map-clip)">${parts.join("")}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(fr, o.unit)} font-family="${FONT}"><defs>${patternDefs(th, tile)}${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${body2}</svg>`;
 }
 
 // ../artgen-primitives/src/lib/round.ts
@@ -5097,15 +5117,16 @@ function placeFurniture(items, fr, place2, side2, pad, covers) {
 }
 
 // ../artgen-mapgen/src/dungeon/underlay.ts
-function underlayWindow(spec, map2) {
+function underlayWindow(spec, map2, crop2 = [0, 0, spec.cols, spec.rows]) {
   const u = spec.underlay;
   if (!u) return null;
-  const x0 = Math.max(0, u.origin[0]), y0 = Math.max(0, u.origin[1]);
-  const x1 = Math.min(map2.cols, u.origin[0] + spec.cols * u.scale), y1 = Math.min(map2.rows, u.origin[1] + spec.rows * u.scale);
+  const ox = u.origin[0] + crop2[0] * u.scale, oy = u.origin[1] + crop2[1] * u.scale;
+  const x0 = Math.max(0, ox), y0 = Math.max(0, oy);
+  const x1 = Math.min(map2.cols, ox + crop2[2] * u.scale), y1 = Math.min(map2.rows, oy + crop2[3] * u.scale);
   return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
-function underlaySvg(spec, map2, k, field, theme) {
-  const u = spec.underlay, win = underlayWindow(spec, map2);
+function underlaySvg(spec, map2, k, field, theme, crop2) {
+  const u = spec.underlay, win = underlayWindow(spec, map2, crop2);
   if (!u || !win) return "";
   const ppu = k / u.scale;
   const svg = renderMapSvg(map2, {
@@ -5116,8 +5137,13 @@ function underlaySvg(spec, map2, k, field, theme) {
     layers: { legend: false, scale: false, compass: false, title: false, grid: false, labels: false, symbols: false }
   });
   const x = (win[0] - u.origin[0]) / u.scale * k, y = (win[1] - u.origin[1]) / u.scale * k;
-  const placed = svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}"`).replace(/ id="([^"]+)"/g, ' id="u-$1"').replace(/url\(#([^)]+)\)/g, "url(#u-$1)");
+  const placed = svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}" overflow="visible"`).replace(/ id="([^"]+)"/g, ' id="u-$1"').replace(/url\(#([^)]+)\)/g, "url(#u-$1)");
   return `<g id="underlay">${placed}</g>`;
+}
+function clipSheet(parts, fr) {
+  const at4 = parts.findIndex((g) => g.startsWith('<g id="underlay">'));
+  if (at4 < 0) return `<g clip-path="url(#map-clip)">${parts.join("")}</g>`;
+  return clipped(parts.slice(0, at4).join(""), fr) + parts[at4] + clipped(parts.slice(at4 + 1).join(""), fr);
 }
 
 // ../artgen-mapgen/src/dungeon/marks.ts
@@ -5600,7 +5626,7 @@ function renderDungeonSvg(file, o = {}) {
   const parts = [`<rect width="${W3}" height="${H}" fill="${PAPER2}"/>`], defs = [];
   const roomD = pathData([...l.rooms.filter((g) => fillOf(g.room) === "floor").map((g) => ({ pts: clockwise(g.outline), closed: true })), ...l.corridors.flatMap((c) => c.outline ? [{ pts: clockwise(c.outline), closed: true }] : [])], k);
   const corr = l.corridors.filter((c) => !c.outline).map((c) => ({ d: pathData([{ pts: c.pts, closed: false }], k), w: c.width * k }));
-  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field));
+  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, void 0, o.crop));
   if (spec.bounds) defs.push(`<clipPath id="bounds-clip"><path d="${pathData([{ pts: spec.bounds, closed: true }], k)}"/></clipPath>`);
   const inBounds = (g) => spec.bounds ? `<g clip-path="url(#bounds-clip)">${g}</g>` : g;
   if (on.rock) {
@@ -5740,7 +5766,7 @@ function renderDungeonSvg(file, o = {}) {
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${PAPER2}"/>` : "";
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${INK2}" stroke-width="${n1(1.5 * u)}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}<g clip-path="url(#map-clip)">${parts.join("")}${band ? "" : drawn}</g>${frame}${band ? drawn : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ""}</svg>`;
 }
 
 // ../artgen-mapgen/src/dungeon/facts.ts
@@ -9721,7 +9747,7 @@ function finish(fr, furn, defs, parts, p2, u, unit) {
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${p2.paper}"/>` : "";
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${p2.ink}" stroke-width="${n1(1.5 * u)}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}<g clip-path="url(#map-clip)">${parts.join("")}${band ? "" : drawn}</g>${frame}${band ? drawn : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit)} font-family="${FONT}"><defs>${defs.join("")}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ""}</svg>`;
 }
 var LABEL_PX = { area: 22, name: 15, note: 12, street: 12, water: 12 };
 function labelSize3(l, u, pageScale) {
@@ -9784,7 +9810,7 @@ function siteSvg(spec, o) {
     return `url(#${id2})`;
   };
   if (on.ground) parts.push(`<rect id="ground" width="${n1(W3)}" height="${n1(H)}" fill="${p2.ground[spec.ground]}"/>`);
-  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, o.theme === "bw" ? "bw" : void 0));
+  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, o.theme === "bw" ? "bw" : void 0, o.crop));
   if (on.areas && spec.areas.length) {
     let g = "";
     for (const a of spec.areas) {
@@ -16913,7 +16939,7 @@ function describeSettlementFacts(f) {
 
 // ../artgen-cli/src/version.ts
 var VERSION = true ? "0.14.1" : "dev";
-var BUILD_SHA = true ? "bb2f17e" : void 0;
+var BUILD_SHA = true ? "6c4c872" : void 0;
 var VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
@@ -21901,7 +21927,7 @@ ${MAPS_BUNDLE_USAGE}
   if (cmd === "formats" || cmd === "schema" || cmd === "map" || cmd === "dungeon" || cmd === "settlement" || core2.includes(cmd)) return dispatch([cmd, ...args]);
   throw new Error(`artgen-maps: ${cmd}: not a command here; this bundle has map, dungeon, settlement, formats, schema, ${core2.join(", ")} (--help)`);
 }
-var MAPS_VERSION = `${true ? "0.14.1" : "dev"} (${true ? "bb2f17e" : "unknown"})`;
+var MAPS_VERSION = `${true ? "0.14.1" : "dev"} (${true ? "6c4c872" : "unknown"})`;
 
 // ../artgen-cli/src/maps-bin.ts
 var exit = (code) => process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
