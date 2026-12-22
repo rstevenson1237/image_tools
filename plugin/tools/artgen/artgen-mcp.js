@@ -38569,7 +38569,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.15.0" : "dev";
-    BUILD_SHA = true ? "381f940" : void 0;
+    BUILD_SHA = true ? "bb2f17e" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -49260,7 +49260,7 @@ function tone(out, b, s2, r) {
     for (let i = 0; i < n && from + i < out.length; i++) {
       const t = i / rate, x = b.decay > 0 ? Math.max(0, (t - b.attack - b.hold) / b.decay) : 0;
       const e = t < b.attack ? t / b.attack : (1 - x) * (1 - x);
-      const hz = (b.pitch + b.slide * t / one) * shift2 + (b.vibrato ? b.vibrato * sin2(TAU3 * b["vibrato-rate"] * t) : 0), d = Math.max(0, Math.min(hz, top)) / rate;
+      const hz = (b.pitch + b.slide * t / one) * shift2 * (b.vibrato ? 1 + b.vibrato * sin2(TAU3 * b["vibrato-rate"] * t) : 1), d = Math.max(0, Math.min(hz, top)) / rate;
       const v = b.wave === "noise" ? both(r) : b.wave === "sine" ? sin2(TAU3 * p2) : b.wave === "triangle" ? p2 < 0.25 ? 4 * p2 : p2 < 0.75 ? 2 - 4 * p2 : 4 * p2 - 4 : d === 0 ? 0 : b.wave === "saw" ? saw(p2, d) : square(p2, d);
       out[from + i] += v * e * loud;
       p2 += d;
@@ -49475,7 +49475,7 @@ var init_fields = __esm({
           hold: num6(0, 0, MAX_SOUND, "Seconds at full loudness."),
           decay: num6(0.2, 0, MAX_SOUND, "Seconds to fall."),
           cutoff: num6(0, 0, 2e4, "Hz of a low-pass filter; 0 for none."),
-          vibrato: num6(0, 0, 5e3, "Hz the pitch swings each way."),
+          vibrato: num6(0, 0, 1, "How far the pitch swings each way, as a fraction of the pitch at that moment."),
           "vibrato-rate": num6(6, 0, 100, "Swings a second."),
           repeat: int3(1, 1, 100, "How many times it plays."),
           gap: num6(0, 0, MAX_SOUND, "Seconds between repeats.")
