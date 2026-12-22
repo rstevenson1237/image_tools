@@ -94,6 +94,22 @@ describe('a sound', () => {
     expect(f).not.toEqual(e);
   });
 
+  test("cutoff is the engine's one-pole filter on the raw wave, before the envelope, and the gap is silent", () => {
+    const base = { kind: 'tone', wave: 'square', pitch: 300 } as const, cutoff = 900, each = 0.1 * 44100;
+    const [raw] = renderBlocks({ blocks: [{ ...base, attack: 0, hold: 0.1, decay: 0 }] });
+    const [made] = renderBlocks({ blocks: [{ ...base, attack: 0.02, hold: 0.03, decay: 0.05, cutoff, repeat: 2, gap: 0.05 }] });
+    const alpha = 1 - Math.exp((-2 * Math.PI * cutoff) / 44100), next = each * 1.5;
+    let filtered = 0, off = 0;
+    for (let i = 0; i < each; i++) {
+      const t = i / 44100, x = Math.max(0, (t - 0.05) / 0.05);
+      filtered += alpha * (raw[i] - filtered);
+      const want = filtered * (t < 0.02 ? t / 0.02 : (1 - x) ** 2);
+      off = Math.max(off, Math.abs(made[i] - want), Math.abs(made[next + i] - want));
+    }
+    expect(off).toBeLessThan(1e-9);
+    expect(made.subarray(each, next).every(v => v === 0)).toBe(true);
+  });
+
   test('every field at either end of its range gives finite samples', () => {
     for (const kind of kinds) {
       for (const [name, f] of Object.entries({ ...FIELDS.block, ...FIELDS.blocks[kind] })) {

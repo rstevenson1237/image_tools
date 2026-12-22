@@ -440,6 +440,8 @@ Where it differs from Part A, or where Part A left a choice:
   2026-12-22: the pitch, slide included, times `1 + vibrato × sin(2π × vibrato-rate × t)`.
 - **Each `repeat` of a tone starts afresh,** as in the engine: `t` counts from the start of the repeat, and the slide, vibrato, envelope, wave phase and
   `cutoff` filter all start again. Only the random stream runs on, so each repeat of a `noise` tone has different noise.
+- **`cutoff` on a tone is the engine's one-pole filter,** run on the raw wave before the envelope and volume: `filtered += alpha × (wave - filtered)`,
+  with `alpha = 1 - exp(-2π × cutoff / sample rate)`. Nothing sounds in a `gap`.
 - **Saw and square waves are rounded at their jumps** so high notes do not fold back as false tones. The engine's own may sound slightly brighter.
 - **Extra limits:** `loop` is 0 or at least 0.05 seconds, `scatter` has at most 400 pieces and a sound at most 32 blocks. `FIELDS` holds them.
 - **`FIELDS` groups:** `sound`, `block` (what every block has), `blocks.<kind>`, `tune`, `layer`, `style` and `options`.
