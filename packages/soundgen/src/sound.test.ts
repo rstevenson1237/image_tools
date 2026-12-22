@@ -81,6 +81,19 @@ describe('a sound', () => {
     expect(hz({ pitch: 1000, slide: 1000, vibrato: 0.1 }, 0.75)).toBeCloseTo(1750 * 0.9, -1);
   });
 
+  test('each repeat of a tone starts afresh, its filter too, but its noise runs on', () => {
+    // no gap and no fall, so a filter that ran on would carry the end of one repeat into the next
+    const play = (wave: 'square' | 'noise') => {
+      const [x] = renderBlocks({ blocks: [{ kind: 'tone', wave, pitch: 310, slide: 200, vibrato: 0.1, 'vibrato-rate': 7, attack: 0, hold: 0.1, decay: 0, cutoff: 400, repeat: 3 }] });
+      return [0, 1, 2].map(k => [...x.subarray(k * 4410, (k + 1) * 4410)]);
+    };
+    const [a, b, c] = play('square'), [d, e, f] = play('noise');
+    expect(b).toEqual(a);
+    expect(c).toEqual(a);
+    expect(e).not.toEqual(d);
+    expect(f).not.toEqual(e);
+  });
+
   test('every field at either end of its range gives finite samples', () => {
     for (const kind of kinds) {
       for (const [name, f] of Object.entries({ ...FIELDS.block, ...FIELDS.blocks[kind] })) {

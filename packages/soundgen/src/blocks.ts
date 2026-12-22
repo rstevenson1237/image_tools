@@ -123,9 +123,11 @@ function flow(out: Float64Array, b: Filled<FlowBlock>, s: Setting, r: Random): v
 
 function tone(out: Float64Array, b: Filled<ToneBlock>, s: Setting, r: Random): void {
   const { rate } = s, one = b.attack + b.hold + b.decay, shift = pitchOf(s, b.vary, 0.15), top = topOf(rate);
-  const loud = 1 - r() * b.vary * 0.2 * (s.variant ? 1 : 0), f = b.cutoff > 0 ? new Filter(rate, b.cutoff) : undefined;
+  const loud = 1 - r() * b.vary * 0.2 * (s.variant ? 1 : 0);
+  // every repeat starts afresh, its filter too; only the random stream runs on, so no two repeats have the same noise
+  const start = (k: number) => Math.round(k * (one + b.gap) * rate);
   for (let k = 0; k < b.repeat; k++) {
-    const from = Math.round(k * (one + b.gap) * rate), n = Math.round(one * rate);
+    const from = start(k), n = Math.round(one * rate);
     let p = 0;
     for (let i = 0; i < n && from + i < out.length; i++) {
       const t = i / rate, x = b.decay > 0 ? Math.max(0, (t - b.attack - b.hold) / b.decay) : 0;
@@ -137,5 +139,8 @@ function tone(out: Float64Array, b: Filled<ToneBlock>, s: Setting, r: Random): v
       p += d; if (p >= 1) p -= 1;
     }
   }
-  if (f) for (let i = 0; i < out.length; i++) { f.step(out[i]); out[i] = f.low; }
+  if (b.cutoff > 0) for (let k = 0; k < b.repeat; k++) {
+    const f = new Filter(rate, b.cutoff), end = k + 1 < b.repeat ? Math.min(start(k + 1), out.length) : out.length;
+    for (let i = start(k); i < end; i++) { f.step(out[i]); out[i] = f.low; }
+  }
 }
