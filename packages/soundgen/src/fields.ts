@@ -57,7 +57,7 @@ export const FIELDS: SpecFields = {
       wave: choice(['sine', 'square', 'triangle', 'saw', 'noise'], 'sine', 'The shape of the wave.'), pitch: num(440, 1, 20000, 'Hz at the start.'),
       slide: num(0, -20000, 20000, 'Hz added by the end.'), attack: num(0.01, 0, MAX_SOUND, 'Seconds to rise.'), hold: num(0, 0, MAX_SOUND, 'Seconds at full loudness.'),
       decay: num(0.2, 0, MAX_SOUND, 'Seconds to fall.'), cutoff: num(0, 0, 20000, 'Hz of a low-pass filter; 0 for none.'),
-      vibrato: num(0, 0, 5000, 'Hz the pitch swings each way.'), 'vibrato-rate': num(6, 0, 100, 'Swings a second.'),
+      vibrato: num(0, 0, 1, 'How far the pitch swings each way, as a fraction of the pitch at that moment.'), 'vibrato-rate': num(6, 0, 100, 'Swings a second.'),
       repeat: int(1, 1, 100, 'How many times it plays.'), gap: num(0, 0, MAX_SOUND, 'Seconds between repeats.'),
     },
   },

@@ -16,12 +16,15 @@ export interface Frame { x: number; y: number; w: number; h: number; r: number; 
 export const PX_PER_MM = 96 / 25.4;
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+/** For a window under one unit wide: the ground under a town is a few hundredths of a cell of a map with 1-mile cells. */
+const r9 = (v: number) => Math.round(v * 1e9) / 1e9;
 
 /** The window cut to the sheet; an error when nothing of the sheet is inside it. */
 export function clampCrop(c: Crop, cols: number, rows: number): Crop {
   const x0 = Math.max(0, c[0]), y0 = Math.max(0, c[1]), x1 = Math.min(cols, c[0] + c[2]), y1 = Math.min(rows, c[1] + c[3]);
   if (!(x1 > x0 && y1 > y0)) throw new Error(`crop ${c.join(',')} is outside the sheet (0,0,${cols},${rows})`);
-  return [r3(x0), r3(y0), r3(x1 - x0), r3(y1 - y0)];
+  const r = Math.min(x1 - x0, y1 - y0) < 1 ? r9 : r3;
+  return [r(x0), r(y0), r(x1 - x0), r(y1 - y0)];
 }
 
 /** The window in pixels at `k` pixels per unit (the whole sheet when there is no crop). */

@@ -22,6 +22,7 @@ test('fitPpu fits the long side and keeps the aspect', () => {
 
 test('clampCrop cuts the window to the sheet and refuses one outside it', () => {
   expect(clampCrop([-2, 10, 8, 100], 16, 50)).toEqual([0, 10, 6, 40]);
+  expect(clampCrop([15.23, 45.47, 0.035984848, 0.034090909], 24, 54)).toEqual([15.23, 45.47, 0.035984848, 0.034090909]);   // a town on 1-mile cells
   expect(() => clampCrop([20, 0, 5, 5], 16, 50)).toThrow(/outside the sheet/);
 });
 

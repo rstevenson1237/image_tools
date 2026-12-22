@@ -20,7 +20,7 @@ import { wavyEdges } from './edging.ts';
 import { layoutExits } from './exits.ts';
 import { area2 } from './geom.ts';
 import { coversContent, placeFurniture, type FurnitureItem, type FurnitureLayout } from './furniture.ts';
-import { underlaySvg } from './underlay.ts';
+import { clipSheet, underlaySvg } from './underlay.ts';
 import { nameSize, numberSize, roomLabelLayout } from './roomlabels.ts';
 import { markScale, NOTE_OF, withMarks } from './marks.ts';
 import { ownersAt } from './floor.ts';
@@ -408,7 +408,7 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   const roomD = pathData([...l.rooms.filter(g => isFloor(g.room)).map(g => ({ pts: clockwise(g.outline), closed: true })), ...l.corridors.flatMap(c => (c.outline ? [{ pts: clockwise(c.outline), closed: true }] : []))], k);
   const corr = l.corridors.filter(c => !c.outline).map(c => ({ d: pathData([{ pts: c.pts, closed: false }], k), w: c.width * k }));
 
-  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field));
+  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, undefined, o.crop));
 
   // the level's ground: the rock and the grid are drawn inside it
   if (spec.bounds) defs.push(`<clipPath id="bounds-clip"><path d="${pathData([{ pts: spec.bounds, closed: true }], k)}"/></clipPath>`);
@@ -613,5 +613,5 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${PAPER}"/>` : '';
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${INK}" stroke-width="${n1(1.5 * u)}"/>` : '';
   // with no band, the furniture is drawn on the map, inside its clip; with one, over the band and the frame
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join('')}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}<g clip-path="url(#map-clip)">${parts.join('')}${band ? '' : drawn}</g>${frame}${band ? drawn : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join('')}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ''}</svg>`;
 }

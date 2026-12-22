@@ -36,6 +36,18 @@ function layer(svg: string, id: string): string | undefined {
   }
   throw new Error(`layer ${id} is not closed`);
 }
+/** A window's layer without what only a window has: the rects that paint nothing, and the clip round a river's fill. */
+const drawn = (g: string) => g.replace(/<rect [^>]*fill-opacity="0" stroke="none"\/>/g, '').replace(/<g clip-path="url\(#map-clip\)">(<path [^>]*>)<\/g>/g, '$1');
+/** The most clipped or masked groups that stand inside one another. */
+function layerDepth(svg: string): number {
+  const open: number[] = [];
+  let depth = 0, most = 0;
+  for (const m of svg.replace(/<defs>.*?<\/defs>/gs, '').matchAll(/<g[\s>][^>]*>?|<\/g>/g)) {
+    if (m[0] === '</g>') depth -= open.pop()!;
+    else { open.push(/(clip-path|mask)=/.test(m[0]) ? 1 : 0); depth += open[open.length - 1]; most = Math.max(most, depth); }
+  }
+  return most;
+}
 const viewBox = (svg: string) => svg.match(/<svg [^>]*viewBox="([^"]+)"/)![1].split(' ').map(Number);
 const attr = (svg: string, name: string) => svg.match(new RegExp(`<svg [^>]*${name}="([^"]+)"`))![1];
 /** The box rect a furniture layer opens with, as [x, y, right, bottom]. */
@@ -56,7 +68,8 @@ describe('ravine: --crop and --fit', () => {
     expect(cut).toContain(`<clipPath id="map-clip"><rect x="0" y="${127 * ppu}" width="640" height="1840"/>`);
     const sheet = ['terrain', 'rivers', 'roads', 'contours', 'symbols', 'labels'].filter(id => layer(full, id));
     expect(sheet).toEqual(expect.arrayContaining(['terrain', 'rivers', 'roads', 'symbols', 'labels']));
-    for (const id of sheet) expect(layer(cut, id), id).toBe(layer(full, id));
+    for (const id of sheet) expect(drawn(layer(cut, id)!), id).toBe(layer(full, id));
+    expect(layerDepth(cut), 'resvg loses a layer inside a layer that runs far outside the picture').toBe(1);
     expect(cut).toContain(spec.overlay.labels.find(l => l.text.startsWith('E.2 '))!.text);
   });
 
@@ -139,7 +152,7 @@ describe('warren: --room F.3 --margin 2', () => {
     expect(viewBox(cut)).toEqual(frame.map(v => +v.toFixed(3)));
     const sheet = ['rock', 'floors', 'grid', 'doors', 'symbols', 'numbers', 'room-labels', 'labels'].filter(id => layer(full, id));
     expect(sheet).toEqual(expect.arrayContaining(['floors', 'grid', 'doors', 'numbers', 'room-labels']));
-    for (const id of sheet) expect(layer(cut, id), id).toBe(layer(full, id));
+    for (const id of sheet) expect(drawn(layer(cut, id)!), id).toBe(layer(full, id));
     // grid names and the numbers stay the sheet's: F.3 is still drawn as room 3
     expect(layer(cut, 'numbers')).toContain('>3</text>');
     if (layer(cut, 'scale')) expect(inside(box(layer(cut, 'scale')!), frame)).toBe(true);

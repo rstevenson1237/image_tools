@@ -7,28 +7,33 @@
 import { generateMap, type MapField } from '../map/generate.ts';
 import { renderMapSvg } from '../map/render.ts';
 import type { MapSpec } from '../map/spec.ts';
-import { n1 } from 'artgen-primitives/lib/svgdraw.ts';
-import type { Crop } from 'artgen-primitives/lib/view.ts';
+import { clipped, n1 } from 'artgen-primitives/lib/svgdraw.ts';
+import type { Crop, Frame } from 'artgen-primitives/lib/view.ts';
 import type { DungeonSpec } from './spec.ts';
 
 /** What the underlay needs of the sheet it lies under (a dungeon's or a settlement's). */
 export type UnderlaySheet = Pick<DungeonSpec, 'cols' | 'rows' | 'underlay'>;
 
-/** The part of the map under the dungeon, in map units, cut to the map; null when the dungeon lies wholly off it. */
-export function underlayWindow(spec: UnderlaySheet, map: Pick<MapSpec, 'cols' | 'rows'>): Crop | null {
+/**
+ * The part of the map under the dungeon (or under `crop`, a window on the dungeon in its cells), in map units, cut to the
+ * map; null when that lies wholly off it.
+ */
+export function underlayWindow(spec: UnderlaySheet, map: Pick<MapSpec, 'cols' | 'rows'>, crop: Crop = [0, 0, spec.cols, spec.rows]): Crop | null {
   const u = spec.underlay;
   if (!u) return null;
-  const x0 = Math.max(0, u.origin[0]), y0 = Math.max(0, u.origin[1]);
-  const x1 = Math.min(map.cols, u.origin[0] + spec.cols * u.scale), y1 = Math.min(map.rows, u.origin[1] + spec.rows * u.scale);
+  const ox = u.origin[0] + crop[0] * u.scale, oy = u.origin[1] + crop[1] * u.scale;
+  const x0 = Math.max(0, ox), y0 = Math.max(0, oy);
+  const x1 = Math.min(map.cols, ox + crop[2] * u.scale), y1 = Math.min(map.rows, oy + crop[3] * u.scale);
   return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
 
 /**
  * The underlay as SVG at `k` pixels per dungeon cell (empty when there is none, or it lies off the map). `theme` overrides
- * the underlay's own: a sheet drawn in black and white draws its ground in black and white too.
+ * the underlay's own: a sheet drawn in black and white draws its ground in black and white too. Only the part under `crop`
+ * is drawn, and it clips itself: it goes on the sheet with `clipSheet`, not inside the sheet's clip.
  */
-export function underlaySvg(spec: UnderlaySheet, map: MapSpec, k: number, field?: MapField, theme?: 'color' | 'bw'): string {
-  const u = spec.underlay, win = underlayWindow(spec, map);
+export function underlaySvg(spec: UnderlaySheet, map: MapSpec, k: number, field?: MapField, theme?: 'color' | 'bw', crop?: Crop): string {
+  const u = spec.underlay, win = underlayWindow(spec, map, crop);
   if (!u || !win) return '';
   const ppu = k / u.scale;
   const svg = renderMapSvg(map, {
@@ -36,7 +41,14 @@ export function underlaySvg(spec: UnderlaySheet, map: MapSpec, k: number, field?
     layers: { legend: false, scale: false, compass: false, title: false, grid: false, labels: false, symbols: false },
   });
   const x = ((win[0] - u.origin[0]) / u.scale) * k, y = ((win[1] - u.origin[1]) / u.scale) * k;
-  const placed = svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre: string) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}"`)
+  const placed = svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre: string) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}" overflow="visible"`)
     .replace(/ id="([^"]+)"/g, ' id="u-$1"').replace(/url\(#([^)]+)\)/g, 'url(#u-$1)');
   return `<g id="underlay">${placed}</g>`;
+}
+
+/** A sheet's parts clipped to its window, with an underlay among them left outside the clip (see `clipped`: no layer goes in another). */
+export function clipSheet(parts: string[], fr: Frame): string {
+  const at = parts.findIndex(g => g.startsWith('<g id="underlay">'));
+  if (at < 0) return `<g clip-path="url(#map-clip)">${parts.join('')}</g>`;
+  return clipped(parts.slice(0, at).join(''), fr) + parts[at] + clipped(parts.slice(at + 1).join(''), fr);
 }

@@ -21,7 +21,7 @@ import { idSeed } from '../dungeon/layout.ts';
 import { offsetRing } from '../dungeon/walls.ts';
 import { area2 } from '../dungeon/geom.ts';
 import { placeFurniture, type FurnitureItem, type FurnitureLayout } from '../dungeon/furniture.ts';
-import { underlaySvg } from '../dungeon/underlay.ts';
+import { clipSheet, underlaySvg } from '../dungeon/underlay.ts';
 import { SYMBOLS as DUNGEON_SYMBOLS } from '../dungeon/symbols.ts';
 import { SYMBOLS as MAP_SYMBOLS } from '../map/symbols.ts';
 import { FIXTURES, fixtureSize } from './fixtures.ts';
@@ -391,7 +391,7 @@ function finish(fr: Frame, furn: FurnitureLayout, defs: string[], parts: string[
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${p.paper}"/>` : '';
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${p.ink}" stroke-width="${n1(1.5 * u)}"/>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit)} font-family="${FONT}"><defs>${defs.join('')}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}<g clip-path="url(#map-clip)">${parts.join('')}${band ? '' : drawn}</g>${frame}${band ? drawn : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit)} font-family="${FONT}"><defs>${defs.join('')}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ''}</svg>`;
 }
 
 const LABEL_PX = { area: 22, name: 15, note: 12, street: 12, water: 12 } as const;
@@ -453,7 +453,7 @@ function siteSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
   const pat = new Set<string>(), usePat = (name: string, cells = 1) => { const id = `p-${name}`; if (!pat.has(id)) { pat.add(id); defs.push(patternDef(id, name, k, ink, cells)); } return `url(#${id})`; };
 
   if (on.ground) parts.push(`<rect id="ground" width="${n1(W)}" height="${n1(H)}" fill="${p.ground[spec.ground]}"/>`);
-  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, o.theme === 'bw' ? 'bw' : undefined));
+  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, o.theme === 'bw' ? 'bw' : undefined, o.crop));
 
   if (on.areas && spec.areas.length) {
     let g = '';

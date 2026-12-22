@@ -25,7 +25,9 @@ export interface FlowBlock extends BlockBase { kind: 'flow'; length?: number; lo
 /** One oscillator with an envelope. */
 export interface ToneBlock extends BlockBase {
   kind: 'tone'; wave?: Wave; pitch?: number; slide?: number; attack?: number; hold?: number; decay?: number; cutoff?: number;
-  vibrato?: number; 'vibrato-rate'?: number; repeat?: number; gap?: number;
+  /** A fraction of the pitch at that moment, not Hz: 0.04 swings 620 Hz by about 25 each way. */
+  vibrato?: number;
+  'vibrato-rate'?: number; repeat?: number; gap?: number;
 }
 export type Block = StrikeBlock | ScatterBlock | ScrapeBlock | FlowBlock | ToneBlock;
 

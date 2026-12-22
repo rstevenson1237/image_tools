@@ -8,7 +8,10 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   no imports. The same request gives the same samples in Node and in Chromium (docs/SOUNDGEN.md).
 - `artgen soundgen <spec.json> --out <dir>` renders a file of sounds and tunes to WAV files, with a frequency picture and checks of each.
 - `update` also moves a `soundgen` release URL in your `package.json`.
-- soundgen changed nothing in artgen's output.
+- artgen's output did not change, but for the map renders and level maps below.
+- Settlements and dungeons over a terrain map (`underlay`): the PNG shows the map. It failed with `unreachable`, or left the map out without
+  a word, when the map was much larger than the sheet; `map render --crop` to PNG failed the same way when no river was in the window. The ground
+  also sits exactly where `underlay.origin` puts it: on a map of 1-mile cells it could be half a 5 ft square off, in SVG too (#88).
 
 **Level maps (issues #89, #91, #92, from setting_builder)**
 - A room's label that finds no clear spot at its anchor or by a wall takes the nearest clear spot in the room, then a smaller size,

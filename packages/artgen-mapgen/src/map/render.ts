@@ -9,7 +9,7 @@ import { TERRAIN_NAMES, TERRAINS, type MapLabel, type MapSpec, type MapSymbol, t
 import { SYMBOLS } from './symbols.ts';
 import { PAGE_PT, PAGE_SYMBOL_MM, pageUnit, placeLabels, pointsToPx, textBox, type Box, type PlaceLabel } from 'artgen-primitives/lib/page.ts';
 import { PATTERNS, THEME, type MapTheme, type ThemeName } from './theme.ts';
-import { compassSvg, esc, FONT, FONT_FAMILY, haloText, n1 } from 'artgen-primitives/lib/svgdraw.ts';
+import { clipped, compassSvg, esc, FONT, FONT_FAMILY, haloText, n1, windowRect } from 'artgen-primitives/lib/svgdraw.ts';
 import { frameOf, sizeAttrs, type Crop, type SizeUnit } from 'artgen-primitives/lib/view.ts';
 import { chaikin, isolines, lineLength, pathData, simplifyLine, type Line } from 'artgen-primitives/lib/trace.ts';
 
@@ -144,6 +144,9 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
   const th = THEME[o.theme ?? 'color'], k = o.ppu ?? 40, W = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, fr = frameOf(o.crop, spec.cols, spec.rows, k);
   const f = o.field ?? generateMap(spec), on = layersFor(spec, o.layers), tile = Math.max(9, Math.min(24, k * 0.4)) * (th.name === 'bw' ? 1.4 : 1);
   const parts: string[] = [];
+  // a window's layers are not nested (see `clipped`): the masked groups stand outside the clip, and the mask's own box cuts them to the window
+  const own = new Set<number>(), pushOwn = (g: string) => { own.add(parts.length); parts.push(g); };
+  const part = fr.w < W || fr.h < H, cover = part ? windowRect(fr) : '', maskBox = part ? `x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"` : `x="0" y="0" width="${W}" height="${H}"`;
   const used = terrainsUsed(f);
 
   const regions = on.terrain || (on.rivers && f.rivers.length) ? terrainRegions(f) : new Map<Terrain, Line[]>();
@@ -171,8 +174,9 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
     // shallow-water fill, which covers the coast where a river crosses it, matches the lake or sea it opens into,
     // and merges rivers where a tributary joins
     const d = riverD, water = pathData([...(regions.get('water') ?? []), ...(regions.get('deep') ?? [])], k);
-    defs.push(`<mask id="river-land" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${water ? `<path d="${water}" fill="#000" fill-rule="evenodd"/>` : ''}</mask>`);
-    parts.push(`<g id="rivers" stroke-linejoin="round"><g mask="url(#river-land)"><path d="${d}" fill="${th.riverBank}" stroke="${th.riverBank}" stroke-width="${n1(th.riverBankWidth * 2 * u)}"/></g><path d="${d}" fill="${th.terrain.water.fill}"/></g>`);
+    defs.push(`<mask id="river-land" maskUnits="userSpaceOnUse" ${maskBox}><rect width="${W}" height="${H}" fill="#fff"/>${water ? `<path d="${water}" fill="#000" fill-rule="evenodd"/>` : ''}</mask>`);
+    const fill = `<path d="${d}" fill="${th.terrain.water.fill}"/>`;
+    pushOwn(`<g id="rivers" stroke-linejoin="round"><g mask="url(#river-land)">${cover}<path d="${d}" fill="${th.riverBank}" stroke="${th.riverBank}" stroke-width="${n1(th.riverBankWidth * 2 * u)}"/></g>${part ? clipped(fill, fr) : fill}</g>`);
   }
   if (on.roads) parts.push(lineGroup('roads', f.roads, (d, w) => `<path d="${d}" stroke="${th.road}" stroke-width="${n1(w)}" stroke-dasharray="${n1(w * 3)} ${n1(w * 2)}"/>`));
 
@@ -189,8 +193,8 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
       }
     }
     // contour lines stop at the river banks rather than crossing the water
-    if (riverD) defs.push(`<mask id="no-river" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><path d="${riverD}" fill="#000" stroke="#000" stroke-width="${n1(th.riverBankWidth * 2 * u)}" stroke-linejoin="round"/></mask>`);
-    parts.push(`<g id="contours"${riverD ? ' mask="url(#no-river)"' : ''} fill="none" stroke="${th.contour}" stroke-opacity="${th.contourOpacity}" stroke-linejoin="round" stroke-linecap="round">${g}</g>`);
+    if (riverD) defs.push(`<mask id="no-river" maskUnits="userSpaceOnUse" ${maskBox}><rect width="${W}" height="${H}" fill="#fff"/><path d="${riverD}" fill="#000" stroke="#000" stroke-width="${n1(th.riverBankWidth * 2 * u)}" stroke-linejoin="round"/></mask>`);
+    (riverD ? pushOwn : (s: string) => parts.push(s))(`<g id="contours"${riverD ? ' mask="url(#no-river)"' : ''} fill="none" stroke="${th.contour}" stroke-opacity="${th.contourOpacity}" stroke-linejoin="round" stroke-linecap="round">${riverD ? cover : ''}${g}</g>`);
   }
 
   if (on.grid && spec.grid.type !== 'none') {
@@ -260,5 +264,10 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
     parts.push(`<g id="title">${box(fr.x + pad, fr.y + pad, w, fs * 1.7)}<text x="${n1(fr.x + pad + w / 2)}" y="${n1(fr.y + pad + fs * 1.18)}" font-size="${n1(fs)}" font-weight="700" letter-spacing="${n1(fs * 0.06)}" text-anchor="middle" fill="${th.ink}">${esc(spec.title)}</text></g>`);
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(fr, o.unit)} font-family="${FONT}"><defs>${patternDefs(th, tile)}${defs.join('')}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs><g clip-path="url(#map-clip)">${parts.join('')}</g></svg>`;
+  let body = '', run = '';
+  if (part) {
+    parts.forEach((g, i) => { if (own.has(i)) { body += clipped(run, fr) + g; run = ''; } else run += g; });
+    body += clipped(run, fr);
+  } else body = `<g clip-path="url(#map-clip)">${parts.join('')}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(fr, o.unit)} font-family="${FONT}"><defs>${patternDefs(th, tile)}${defs.join('')}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${body}</svg>`;
 }

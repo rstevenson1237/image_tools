@@ -436,7 +436,8 @@ Where it differs from Part A, or where Part A left a choice:
 - **`scrape` strikes one body,** so its modes ring on between blows. It does not slide in pitch, as the prototype's creak did, since the spec has no field for it.
 - **`cloth`, `flesh` and `dirt` have a longer noise burst** (35 to 70 ms, not 12). Without it they were a click.
 - **`force` also shortens the contact and raises its noise.** In a sound of one block, loudness comes from `level`, so `force` is heard as brightness.
-- **`vibrato` is in Hz,** as `slide` is. The design did not say. The engine should compare this with its own field.
+- **`vibrato` is a fraction of the pitch,** from 0 to 1, and only `vibrato-rate` is in Hz. The design did not say; the repo owner gave the engine's rule on
+  2026-12-22: the pitch, slide included, times `1 + vibrato × sin(2π × vibrato-rate × t)`. Each repeat of a tone starts `t` again, as it does its slide.
 - **Saw and square waves are rounded at their jumps** so high notes do not fold back as false tones. The engine's own may sound slightly brighter.
 - **Extra limits:** `loop` is 0 or at least 0.05 seconds, `scatter` has at most 400 pieces and a sound at most 32 blocks. `FIELDS` holds them.
 - **`FIELDS` groups:** `sound`, `block` (what every block has), `blocks.<kind>`, `tune`, `layer`, `style` and `options`.
