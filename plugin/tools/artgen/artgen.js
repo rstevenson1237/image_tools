@@ -38842,7 +38842,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.15.0" : "dev";
-    BUILD_SHA = true ? "7577a2b" : void 0;
+    BUILD_SHA = true ? "8fbb64e" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -49672,23 +49672,21 @@ function flow(out, b, s2, r) {
 }
 function tone(out, b, s2, r) {
   const { rate } = s2, one = b.attack + b.hold + b.decay, shift2 = pitchOf(s2, b.vary, 0.15), top = topOf(rate);
-  const loud = 1 - r() * b.vary * 0.2 * (s2.variant ? 1 : 0), f = b.cutoff > 0 ? new Filter(rate, b.cutoff) : void 0;
+  const loud = 1 - r() * b.vary * 0.2 * (s2.variant ? 1 : 0);
+  const alpha = b.cutoff > 0 ? 1 - exp(-TAU3 * b.cutoff / rate) : 1;
   for (let k = 0; k < b.repeat; k++) {
     const from = Math.round(k * (one + b.gap) * rate), n = Math.round(one * rate);
-    let p2 = 0;
+    let p2 = 0, filtered = 0;
     for (let i = 0; i < n && from + i < out.length; i++) {
       const t = i / rate, x = b.decay > 0 ? Math.max(0, (t - b.attack - b.hold) / b.decay) : 0;
       const e = t < b.attack ? t / b.attack : (1 - x) * (1 - x);
       const hz = (b.pitch + b.slide * t / one) * shift2 * (b.vibrato ? 1 + b.vibrato * sin2(TAU3 * b["vibrato-rate"] * t) : 1), d = Math.max(0, Math.min(hz, top)) / rate;
       const v = b.wave === "noise" ? both(r) : b.wave === "sine" ? sin2(TAU3 * p2) : b.wave === "triangle" ? p2 < 0.25 ? 4 * p2 : p2 < 0.75 ? 2 - 4 * p2 : 4 * p2 - 4 : d === 0 ? 0 : b.wave === "saw" ? saw(p2, d) : square(p2, d);
-      out[from + i] += v * e * loud;
+      filtered = alpha === 1 ? v : filtered + alpha * (v - filtered);
+      out[from + i] += filtered * e * loud;
       p2 += d;
       if (p2 >= 1) p2 -= 1;
     }
-  }
-  if (f) for (let i = 0; i < out.length; i++) {
-    f.step(out[i]);
-    out[i] = f.low;
   }
 }
 var noiseOf, looseOf, fills, STEP3;
