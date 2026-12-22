@@ -68,6 +68,25 @@ jobs:
 
       - run: node scripts/artgen-consumer-ci.mjs
 
+  # soundgen in a browser (docs/SOUNDGEN.md S1 accepts 2 and 7, S2 accepts 1 and 6): the same samples as Node, and in time.
+  soundgen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm install --no-save playwright@1.63.0
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run accept:soundgen
+
   # The Python client (python/artgen) runs the CLI from this repo's sources, so it needs the workspace installed.
   python:
     runs-on: ubuntu-latest

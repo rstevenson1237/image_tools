@@ -3,6 +3,7 @@
 export * from './lib/color.ts';
 export { Grid } from './lib/grid.ts';
 export { rng, hashString } from './lib/rng.ts';
+export { fnv1a32, fnv1a64, sortedJson } from './lib/key.ts';
 export { encodePNG, decodePNG, encodeAPNG } from './lib/png.ts';
 export { encodeGIF } from './lib/gif.ts';
 export * from './lib/palette.ts';

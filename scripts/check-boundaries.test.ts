@@ -32,6 +32,7 @@ describe('layerOf', () => {
     expect(layerOf(CORE + 'finish.ts')).toBe('artgen');
     expect(layerOf('packages/artgen-runtime/src/runtime.ts')).toBe('runtime');
     expect(layerOf('packages/artgen-generate/src/model.ts')).toBe('generate');
+    expect(layerOf('packages/soundgen/src/tune.ts')).toBe('soundgen');
     expect(layerOf('src/tools/TokenCutter/x.ts')).toBe('interface');
   });
   it('leaves the facade and the bench out', () => {
@@ -69,6 +70,16 @@ describe('findViolations', () => {
       [SCENE + 't2/scene.ts']: 'export {};\n',
     });
     expect(summarize(findViolations(dir)).byArrow).toEqual({ 'mapgen -> facade': 1, 'mapgen -> scene': 1 });
+  });
+  it('lets soundgen import primitives only, and only interfaces import soundgen', () => {
+    const dir = repo({
+      [PRIM + 'lib/key.ts']: 'export const k = 1;\n',
+      'packages/soundgen/src/key.ts': "import { k } from 'artgen-primitives/lib/key.ts';\nexport const s = k;\n",
+      'packages/soundgen/src/bad.ts': "import type { Check } from 'artgen-workflow';\n",
+      [SCENE + 'direction.ts']: "import { s } from 'soundgen';\n",
+      'packages/artgen-cli/src/soundgen.ts': "import { s } from 'soundgen/key.ts';\n",
+    });
+    expect(findViolations(dir).map(v => `${v.from} -> ${v.to}`).sort()).toEqual(['scene -> soundgen', 'soundgen -> workflow']);
   });
   it('lets the generation library use artgen-core only through its browser-safe entry, and no layer below use the library', () => {
     const dir = repo({

@@ -558,18 +558,20 @@ describe('modules', () => {
     const dir = repo('packages', {
       'package.json': JSON.stringify({ dependencies: {
         'artgen-mapgen': `${base}/artgen-v0.10.0/artgen-mapgen-0.9.0.tgz`, 'artgen-runtime': `${base}/artgen-v0.10.0/artgen-runtime-1.2.0.tgz`,
+        soundgen: `${base}/artgen-v0.10.0/soundgen-0.0.9.tgz`,
         other: 'https://github.com/someone/else/releases/download/artgen-v0.10.0/artgen-mapgen-0.9.0.tgz', left: '^1.0.0',
       } }, null, 2),
     });
     install(dir, { dist: DIST(), modules: ['maps'], ...quiet });
-    expect(install(dir, { mode: 'update', dist: DIST(), scaffold: false, dryRun: true, ...quiet }).packages).toEqual(['artgen-mapgen', 'artgen-runtime']);
+    expect(install(dir, { mode: 'update', dist: DIST(), scaffold: false, dryRun: true, ...quiet }).packages).toEqual(['artgen-mapgen', 'artgen-runtime', 'soundgen']);
     expect(readFileSync(join(dir, 'package.json'), 'utf8')).toContain('artgen-v0.10.0');   // a dry run changes nothing
     const r = install(dir, { mode: 'update', dist: DIST(), scaffold: false, ...quiet });
-    expect(r.packages).toEqual(['artgen-mapgen', 'artgen-runtime']);
+    expect(r.packages).toEqual(['artgen-mapgen', 'artgen-runtime', 'soundgen']);
     const deps = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).dependencies;
     const pk = JSON.parse(readFileSync(join(DIST(), 'packages.json'), 'utf8'));
     expect(deps['artgen-mapgen']).toBe(`${base}/artgen-v${pk.release}/artgen-mapgen-${MAPGEN_VERSION}.tgz`);
     expect(deps['artgen-runtime']).toBe(`${base}/artgen-v${pk.release}/${pk.packages['artgen-runtime'].file}`);
+    expect(deps.soundgen).toBe(`${base}/artgen-v${pk.release}/${pk.packages.soundgen.file}`);
     expect(deps.other).toContain('someone/else');
     expect(deps.left).toBe('^1.0.0');
     expect(install(dir, { mode: 'update', dist: DIST(), scaffold: false, ...quiet }).packages).toEqual([]);

@@ -18,6 +18,7 @@
     "artgen-generate": "0.0.0",
     "artgen-imagekit": "0.0.0",
     "artgen-primitives": "0.0.0",
-    "artgen-runtime": "1.6.0"
+    "artgen-runtime": "1.6.0",
+    "soundgen": "0.1.0"
   }
 }

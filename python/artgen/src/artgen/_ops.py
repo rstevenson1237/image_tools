@@ -73,6 +73,7 @@ _OPS: dict[str, tuple[tuple[str, ...], tuple[str, ...], dict[str, tuple[str, str
     "extrude": (("extrude",), ("target",), {"depth": ("--depth", "value"), "version": ("--version", "value"), "asset": ("--asset", "value"), "to": ("--to", "value"), "out": ("--out", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "rig": (("rig",), ("asset",), {"version": ("--version", "value"), "budget": ("--budget", "value"), "mode": ("--mode", "value"), "texels": ("--texels", "value"), "look": ("--look", "value"), "lods": ("--lods", "value"), "keys": ("--keys", "value"), "scale": ("--scale", "value"), "out": ("--out", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
     "anim": (("anim",), ("asset",), {"version": ("--version", "value"), "state": ("--state", "value"), "facing": ("--facing", "value"), "scale": ("--scale", "value"), "out": ("--out", "value"), "direction": ("--direction", "value"), "ledger": ("--ledger", "value")}),
+    "soundgen": (("soundgen",), ("file",), {"out": ("--out", "value")}),
     "map.list": (("map", "list"), (), {"file": ("--file", "value")}),
     "map.symbols": (("map", "symbols"), (), {}),
     "map.show": (("map", "show"), ("id",), {"file": ("--file", "value")}),
@@ -435,6 +436,10 @@ class Ops:
     def anim(self, asset: str, *, version: Optional[str] = None, state: Optional[str] = None, facing: Optional[str] = None, scale: Optional[float] = None, out: Optional[str] = None, direction: Optional[str] = None, ledger: Optional[str] = None) -> "Result":
         """GIF and APNG previews of an asset's animation states. (artgen anim)"""
         return self._op("anim", [asset], {"version": version, "state": state, "facing": facing, "scale": scale, "out": out, "direction": direction, "ledger": ledger})
+
+    def soundgen(self, file: str, *, out: Optional[str] = None) -> "Result":
+        """Render a file of sound effects and tunes to WAV files to listen to, with a frequency picture and the automatic checks of each. (artgen soundgen)"""
+        return self._op("soundgen", [file], {"out": out})
 
     def map_list(self, *, file: Optional[str] = None) -> "Result":
         """List the terrain maps in the project (or the one named by --file). (artgen map list)"""
