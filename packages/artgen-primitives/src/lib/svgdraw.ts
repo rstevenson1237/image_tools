@@ -6,6 +6,20 @@ export const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 export const FONT_FAMILY = 'Alegreya Sans';
 export const FONT = `'${FONT_FAMILY}', 'Segoe UI', Helvetica, Arial, sans-serif`;
 
+/**
+ * Parts of a sheet clipped to the window `fr` by the sheet's `map-clip`, for a sheet of which only a window is drawn.
+ *
+ * resvg draws each clipped or masked group on a layer of its own, and has two faults with groups that run far outside the
+ * picture: one that misses the picture altogether makes it panic ("unreachable"), and one inside another such group is
+ * lost, or panics too. So a window's layers are never nested, and each holds a rect over the window that paints nothing.
+ */
+export const clipped = (parts: string, fr: { x: number; y: number; w: number; h: number }): string =>
+  parts && `<g clip-path="url(#map-clip)">${windowRect(fr)}${parts}</g>`;
+
+/** The rect over the window that paints nothing (see `clipped`). */
+export const windowRect = (fr: { x: number; y: number; w: number; h: number }): string =>
+  `<rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}" fill="#000" fill-opacity="0" stroke="none"/>`;
+
 /** Text with a paper-coloured halo so it stays legible over any terrain. */
 export function haloText(text: string, x: number, y: number, size: number, color: string, th: { halo: string }, attrs = ''): string {
   const a = `x="${n1(x)}" y="${n1(y)}" font-size="${n1(size)}" text-anchor="middle" ${attrs}`;
