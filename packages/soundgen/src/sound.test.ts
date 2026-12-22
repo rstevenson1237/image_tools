@@ -68,6 +68,19 @@ describe('a sound', () => {
     expect(hz(2)).toBeLessThan(970);
   });
 
+  test('vibrato is a fraction of the pitch, slide included, as the engine has it', () => {
+    // the pitch over the 40 ms round `at`, from the rising zero crossings of a sine
+    const hz = (tone: object, at: number) => {
+      const { samples: x } = renderSound({ blocks: [{ kind: 'tone', attack: 0, hold: 1, decay: 0, 'vibrato-rate': 1, ...tone }] }), up: number[] = [];
+      for (let i = Math.round((at - 0.02) * 44100); i < (at + 0.02) * 44100; i++) if (x[i - 1] < 0 && x[i] >= 0) up.push(i - x[i] / (x[i] - x[i - 1]));
+      return ((up.length - 1) * 44100) / (up.at(-1)! - up[0]);
+    };
+    // a quarter of the way round the swing is at its top, three quarters round at its bottom
+    expect(hz({ pitch: 620, vibrato: 0.04 }, 0.25)).toBeCloseTo(620 * 1.04, 0);
+    expect(hz({ pitch: 620, vibrato: 0.04 }, 0.75)).toBeCloseTo(620 * 0.96, 0);
+    expect(hz({ pitch: 1000, slide: 1000, vibrato: 0.1 }, 0.75)).toBeCloseTo(1750 * 0.9, -1);
+  });
+
   test('every field at either end of its range gives finite samples', () => {
     for (const kind of kinds) {
       for (const [name, f] of Object.entries({ ...FIELDS.block, ...FIELDS.blocks[kind] })) {

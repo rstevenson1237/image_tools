@@ -67,7 +67,7 @@
     "laser": { "level": -18, "variants": 6, "blocks": [
       { "kind": "tone", "wave": "saw", "pitch": 1400, "slide": -1100, "decay": 0.25, "attack": 0.002 } ] },
     "alarm": { "level": -18, "variants": 6, "blocks": [
-      { "kind": "tone", "wave": "triangle", "pitch": 660, "vibrato": 30, "vibrato-rate": 8, "attack": 0.02, "hold": 0.15, "decay": 0.05, "repeat": 3, "gap": 0.1 } ] },
+      { "kind": "tone", "wave": "triangle", "pitch": 660, "vibrato": 0.0455, "vibrato-rate": 8, "attack": 0.02, "hold": 0.15, "decay": 0.05, "repeat": 3, "gap": 0.1 } ] },
     "hurt-blip": { "level": -18, "variants": 6, "blocks": [
       { "kind": "tone", "wave": "sine", "pitch": 520, "slide": -300, "decay": 0.18, "vary": 0.5 },
       { "kind": "tone", "wave": "noise", "decay": 0.06, "cutoff": 2500, "gain": 0.4 } ] }
