@@ -217,7 +217,8 @@ describe('what already renders, renders as before', () => {
     // room labels move off what they would lie on (R9 D4): held at their anchors, the Keep draws as it did
     const held = { ...flat, rooms: flat.rooms.map(r => ({ ...r, labelAt: 'c' as const })) };
     expect(hash(dungeon.renderDungeonSvg(held, {}))).toBe('6b61723bc99aaf70463a26ba9ba7b5af70a50efecfa5d8a6ca8e9816963f927d');
-    expect(hash(dungeon.renderDungeonSvg(held, { ppu: 12, crop: [0, 0, 50, 40] }))).toBe('65ad5f50314aafc03154c0c0b88b5741ed8ef99a66d9aeaa46a57b21d04d749b');
+    // (a window's layers do not stand in one another, so its PNG keeps them: crop.test.ts holds it to the full render's pixels)
+    expect(hash(dungeon.renderDungeonSvg(held, { ppu: 12, crop: [0, 0, 50, 40] }))).toBe('bc6d37c7d91aa0aeefa479df411ba0be423551d3c11974d141689bcd3b4adf6b');
     // A.12's label, which no spot in its room holds, stands beside it with a leader (#89)
     expect(hash(dungeon.renderDungeonSvg(flat, {}))).toBe('65e8069b48367c4c2e5aa3e0bd68c4b718240ba1b7c76f7478bd3eb315c55b1d');
     // dungeon format 2 draws walls along corridors by default; with shared walls off, as format 1 drew it, the render is as it was

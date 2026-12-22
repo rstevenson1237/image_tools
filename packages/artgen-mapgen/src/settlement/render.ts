@@ -11,7 +11,7 @@
  * Everything is drawn from plain shapes: polygons, stroked lines, circles and the fixture drawings in `fixtures.ts`.
  */
 import { rng } from 'artgen-primitives/lib/rng.ts';
-import { compassSvg, esc, FONT, haloText, n1 } from 'artgen-primitives/lib/svgdraw.ts';
+import { compassSvg, esc, FONT, haloText, n1, windowRect } from 'artgen-primitives/lib/svgdraw.ts';
 import { pathData } from 'artgen-primitives/lib/trace.ts';
 import { frameOf, sizeAttrs, type Crop, type Frame, type SizeUnit } from 'artgen-primitives/lib/view.ts';
 import { PAGE_PT, pageUnit, pointsToPx, overlaps, type Box } from 'artgen-primitives/lib/page.ts';
@@ -21,7 +21,7 @@ import { idSeed } from '../dungeon/layout.ts';
 import { offsetRing } from '../dungeon/walls.ts';
 import { area2 } from '../dungeon/geom.ts';
 import { placeFurniture, type FurnitureItem, type FurnitureLayout } from '../dungeon/furniture.ts';
-import { clipSheet, underlaySvg } from '../dungeon/underlay.ts';
+import { clipSheet, isWindow, underlaySvg } from '../dungeon/underlay.ts';
 import { SYMBOLS as DUNGEON_SYMBOLS } from '../dungeon/symbols.ts';
 import { SYMBOLS as MAP_SYMBOLS } from '../map/symbols.ts';
 import { FIXTURES, fixtureSize } from './fixtures.ts';
@@ -151,7 +151,7 @@ function badge(text: string, x: number, y: number, fs: number, p: Palette): stri
 // ---- floors ---------------------------------------------------------------------------------------------------------
 
 /** A floor drawn in its own plan pixels (origin at the footprint's top-left corner, `k` pixels a plan cell). */
-function floorSvg(fl: FloorLayout, k: number, p: Palette, u: number, on: { grid: boolean; numbers: boolean; labels: boolean; fixtures: boolean; doors: boolean; windows: boolean; walls: boolean; floor: boolean }, clipId: string, gridSize: number, text: { number: number; name: number }): Record<string, string> {
+function floorSvg(fl: FloorLayout, k: number, p: Palette, u: number, on: { grid: boolean; numbers: boolean; labels: boolean; fixtures: boolean; doors: boolean; windows: boolean; walls: boolean; floor: boolean }, clipId: string, gridSize: number, text: { number: number; name: number }, pane = ''): Record<string, string> {
   const out: Record<string, string> = {}, tOut = Math.max(1.5 * u, 0.3 * k), tIn = Math.max(1 * u, 0.15 * k), sw = Math.max(0.6, 0.9 * u);
   const d = ring(fl.outline, k);
   if (on.floor) out.floor = `<path d="${d}" fill="${p.floor}"/>`;
@@ -159,7 +159,8 @@ function floorSvg(fl: FloorLayout, k: number, p: Palette, u: number, on: { grid:
     let gd = '';
     for (let x = 0; x <= fl.w + 1e-9; x += gridSize) gd += `M${n1(x * k)} 0V${n1(fl.h * k)}`;
     for (let y = 0; y <= fl.h + 1e-9; y += gridSize) gd += `M0 ${n1(y * k)}H${n1(fl.w * k)}`;
-    out.grid = `<clipPath id="${clipId}"><path d="${d}"/></clipPath><path d="${gd}" clip-path="url(#${clipId})" stroke="${p.grid}" stroke-opacity="${p.gridOpacity}" stroke-width="${n1(0.8 * u)}" fill="none"/>`;
+    const at = pane ? '' : ` clip-path="url(#${clipId})"`, lines = `<path d="${gd}"${at} stroke="${p.grid}" stroke-opacity="${p.gridOpacity}" stroke-width="${n1(0.8 * u)}" fill="none"/>`;
+    out.grid = `<clipPath id="${clipId}"><path d="${d}"/></clipPath>${pane ? `<g clip-path="url(#${clipId})">${pane}${lines}</g>` : lines}`;
   }
   if (on.fixtures && fl.fixtures.length) out.fixtures = fl.fixtures.map(f => fixtureSvg(f, k, p, sw)).join('');
   if (on.walls) {
@@ -283,7 +284,7 @@ function cavernSvg(w: WallGeom, k: number, p: Palette, sw: number, th: number, W
   return g;
 }
 
-function wallSvg(w: WallGeom, k: number, p: Palette, u: number, W: number, H: number, defs: string[]): string {
+function wallSvg(w: WallGeom, k: number, p: Palette, u: number, W: number, H: number, defs: string[], pane: string): string {
   const d = line(w.pts, k, w.closed), th = w.thickness * k, sw = Math.max(0.8, 1.1 * u), tone = p.wall[w.kind];
   const mid = `wall-gates-${w.index}`, cut = w.gates.map(g => `<rect x="${n1(-g.width * k / 2)}" y="${n1(-th * 2)}" width="${n1(g.width * k)}" height="${n1(th * 4)}" transform="translate(${n1(g.x * k)} ${n1(g.y * k)}) rotate(${n1(g.angle)})" fill="#000"/>`).join('');
   if (cut) defs.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="${n1(W)}" height="${n1(H)}"><rect width="${n1(W)}" height="${n1(H)}" fill="#fff"/>${cut}</mask>`);
@@ -308,7 +309,7 @@ function wallSvg(w: WallGeom, k: number, p: Palette, u: number, W: number, H: nu
   else if (w.kind === 'palisade') body = S(th * 0.5, p.wall.palisade) + dots(th * 0.95, th / 2, p.ripples ? p.paper : '#a07a50', p.ink);
   else if (w.kind === 'hedge') body = S(th, p.ripples ? p.paper : tone, ' stroke-linecap="round" stroke-linejoin="round"') + dots(th * 0.7, th * 0.52, p.ripples ? p.paper : tone, p.treeDark);
   else body = S(Math.max(sw, th * 0.6), tone) + dots(Math.max(1, 6 / Math.max(1, th / k)) * k * 0.25 + k, Math.max(sw, th * 0.7), tone, p.ink);
-  let g = `<g${cut ? ` mask="url(#${mid})"` : ''}>${body}</g>`;
+  let g = `<g${cut ? ` mask="url(#${mid})"` : ''}>${cut ? pane : ''}${body}</g>`;
   // drawbridges, then towers, then the gates over the openings
   for (const gt of w.gates) if (gt.drawbridge > 0) {
     const a = (Math.atan2(gt.outward[1], gt.outward[0]) * 180) / Math.PI, len = gt.drawbridge * k, bw = gt.width * k;
@@ -386,12 +387,12 @@ function furniture(a: FurnitureArgs): FurnitureLayout {
   return placeFurniture(items, fr, a.place, a.side, pad, a.covers);
 }
 
-function finish(fr: Frame, furn: FurnitureLayout, defs: string[], parts: string[], p: Palette, u: number, unit?: SizeUnit): string {
+function finish(fr: Frame, window: boolean, furn: FurnitureLayout, defs: string[], parts: string[], p: Palette, u: number, unit?: SizeUnit): string {
   const drawn = furn.placed.map(q => q.item.draw(q.x, q.y)).join('');
   const out = { ...fr, w: fr.w + furn.band.right, h: fr.h + furn.band.bottom, r: fr.r + furn.band.right, b: fr.b + furn.band.bottom };
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${p.paper}"/>` : '';
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${p.ink}" stroke-width="${n1(1.5 * u)}"/>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit)} font-family="${FONT}"><defs>${defs.join('')}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, unit)} font-family="${FONT}"><defs>${defs.join('')}<clipPath id="map-clip"><rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr, window, furn.band, p.paper)}${frame}${band ? drawn : ''}</svg>`;
 }
 
 const LABEL_PX = { area: 22, name: 15, note: 12, street: 12, water: 12 } as const;
@@ -448,7 +449,7 @@ function legendFor(spec: SettlementSpec, p: Palette, view: SettlementView, floor
 
 function siteSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
   const k = o.ppu ?? 24, W = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 24, p = PALETTES[o.theme ?? 'color'];
-  const l = o.layout ?? layoutSettlement(spec), on = settlementLayersFor(spec, 'site', o.layers), mode = o.buildings ?? 'roofs', fr = frameOf(o.crop, spec.cols, spec.rows, k);
+  const l = o.layout ?? layoutSettlement(spec), on = settlementLayersFor(spec, 'site', o.layers), mode = o.buildings ?? 'roofs', fr = frameOf(o.crop, spec.cols, spec.rows, k), pane = isWindow(fr, W, H) ? windowRect(fr) : '';
   const parts: string[] = [], defs: string[] = [], per = spec.scale.perCell, sw = Math.max(0.6, 0.9 * u), ink = patternInk(o.theme ?? 'color');
   const pat = new Set<string>(), usePat = (name: string, cells = 1) => { const id = `p-${name}`; if (!pat.has(id)) { pat.add(id); defs.push(patternDef(id, name, k, ink, cells)); } return `url(#${id})`; };
 
@@ -496,7 +497,7 @@ function siteSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
 
   // a cavern's rock is solid: it is drawn over the grid (and over anything beyond its edge), in a layer of its own after it
   const caverns = on.walls ? l.walls.filter(w => w.kind === 'cavern') : [], others = on.walls ? l.walls.filter(w => w.kind !== 'cavern') : [];
-  if (others.length) parts.push(`<g id="walls">${others.map(w => wallSvg(w, k, p, u, W, H, defs)).join('')}</g>`);
+  if (others.length) parts.push(`<g id="walls">${others.map(w => wallSvg(w, k, p, u, W, H, defs, pane)).join('')}</g>`);
 
   const txt = textSizes(u, o.pageScale);
   if (on.buildings && l.buildings.length) {
@@ -527,7 +528,7 @@ function siteSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
     g += `<path d="${ln(s)}" stroke="${p.grid}" stroke-opacity="${p.gridOpacity}" stroke-width="${n1(0.9 * u)}"/>`;
     parts.push(`<g id="grid" fill="none">${g}</g>`);
   }
-  if (caverns.length) parts.push(`<g id="caverns">${caverns.map(w => wallSvg(w, k, p, u, W, H, defs)).join('')}</g>`);
+  if (caverns.length) parts.push(`<g id="caverns">${caverns.map(w => wallSvg(w, k, p, u, W, H, defs, pane)).join('')}</g>`);
 
   if (on.symbols && spec.overlay.symbols.length)
     parts.push(`<g id="symbols">${spec.overlay.symbols.map(s => { const sym = SYMBOLS[s.kind] ?? DUNGEON_SYMBOLS.trap; return `<g transform="translate(${n1(s.x * k)} ${n1(s.y * k)})${s.angle ? ` rotate(${n1(s.angle)})` : ''} scale(${((k / 20) * (s.scale ?? 1) * 1.5).toFixed(3)})">${sym.svg.replaceAll('{ink}', p.ink).replaceAll('{fill}', p.fixture.paper)}</g>`; }).join('')}</g>`);
@@ -559,7 +560,7 @@ function siteSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
   const boxes = l.buildings.map(bg => { const xs = bg.outline.filter((_, i) => i % 2 === 0), ys = bg.outline.filter((_, i) => i % 2 === 1); return { x: Math.min(...xs) * k, y: Math.min(...ys) * k, w: (Math.max(...xs) - Math.min(...xs)) * k, h: (Math.max(...ys) - Math.min(...ys)) * k }; });
   const f = spec.furniture ?? { place: 'over' as const };
   const furn = furniture({ fr, k, u, p, on, title: spec.title, perCell: per, unit: spec.scale.unit, legend: legendFor(spec, p, 'site'), north: 0, place: f.place, side: f.side ?? 'bottom', covers: b => boxes.some(x => overlaps(x, b)) });
-  return finish(fr, furn, defs, parts, p, u, o.unit);
+  return finish(fr, isWindow(fr, W, H), furn, defs, parts, p, u, o.unit);
 }
 
 function planSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
@@ -569,13 +570,13 @@ function planSvg(spec: SettlementSpec, o: RenderSettlementOptions): string {
   const parts: string[] = [], defs: string[] = [], txt = textSizes(u, o.pageScale);
   if (on.ground) parts.push(`<rect id="ground" width="${n1(W)}" height="${n1(H)}" fill="${p.ground[spec.ground]}"/>`);
   const empty: Floor = { level: 0, rooms: [] }, lay = layoutFloor(spec, b, floor ?? empty);
-  const drawn = floorSvg(lay, k, p, u, { grid: on.grid, numbers: on.numbers, labels: on.labels, fixtures: on.fixtures, doors: on.doors, windows: on.windows, walls: on.walls, floor: on.floor }, 'plan-clip', 1, txt);
+  const drawn = floorSvg(lay, k, p, u, { grid: on.grid, numbers: on.numbers, labels: on.labels, fixtures: on.fixtures, doors: on.doors, windows: on.windows, walls: on.walls, floor: on.floor }, 'plan-clip', 1, txt, isWindow(fr, W, H) ? windowRect({ ...fr, x: fr.x - M, y: fr.y - M }) : '');
   for (const layer of ['floor', 'grid', 'fixtures', 'walls', 'doors', 'windows', 'numbers', 'labels'] as const) if (drawn[layer]) parts.push(`<g id="${layer}" transform="translate(${n1(M)} ${n1(M)})">${drawn[layer]}</g>`);
   const title = `${b.label ?? b.kind[0].toUpperCase() + b.kind.slice(1)} — ${floor ? floorName(floor) : 'no floors yet'}`;
   const f = spec.furniture ?? { place: 'auto' as const };
   const fb = { x: M, y: M, w: lay.w * k, h: lay.h * k };
   const furn = furniture({ fr, k, u, p, on, title, perCell: spec.interior.perCell, unit: spec.scale.unit, legend: legendFor(spec, p, 'plan', floor), north: -(b.angle ?? 0), place: f.place, side: f.side ?? 'bottom', covers: x => overlaps(x, fb) });
-  return finish(fr, furn, defs, parts, p, u, o.unit);
+  return finish(fr, isWindow(fr, W, H), furn, defs, parts, p, u, o.unit);
 }
 
 /** The settlement as SVG: the site, or one building's floor (`view: 'plan'`). */
