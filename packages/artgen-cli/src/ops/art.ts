@@ -11,13 +11,14 @@ import { STAGE_OPS } from './art-stages.ts';
 import { IMAGE_ART_OPS } from './art-image.ts';
 import { LOOP_ART_OPS } from './art-loop.ts';
 import { MESH_OPS } from './art-mesh.ts';
+import { soundgen } from './art-sound.ts';
 import { usageLines, type OpDef } from './registry.ts';
 
 export const ART_OPS: OpDef[] = [
   init, candidates, directionShow, tile, mix, lockOp, anchors, draft, validate, paletteImport, paletteExtract, ramp, newOp,
   passStatus, passNext, render, review, conformance, score, variants, reportOp, finish,
   makeOp, briefLint, briefAdd, briefList, briefRm, status, galleryOp, sheetOp, feedbackOp, sweepOp, approveOp, ...STAGE_OPS, roster, rosterRecordOp, lineupOp, refsheetOp,
-  texture, fx, ...IMAGE_ART_OPS, exportOp, restyleOp, tokensOp, analytics, ...LOOP_ART_OPS, importEditOp, voxel, ...MESH_OPS, anim, bench,
+  texture, fx, ...IMAGE_ART_OPS, exportOp, restyleOp, tokensOp, analytics, ...LOOP_ART_OPS, importEditOp, voxel, ...MESH_OPS, anim, soundgen, bench,
 ];
 
 /** The `--help` lines of the art operations, in order. */

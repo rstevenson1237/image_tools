@@ -4,24 +4,11 @@
  * never changes without a rise of `GENERATION`; `key.test.ts` holds a table of requests and their keys.
  */
 import { meshSettings, type BriefEntry, type Direction } from 'artgen-core/generate';
+import { fnv1a64, sortedJson } from 'artgen-primitives/lib/key.ts';
 import type { GenerateRequest, ModelOptions, RecipeEntry, SpritesOptions } from './types.ts';
 import { GENERATION } from './version.ts';
 
-const OFFSET = 0xcbf29ce484222325n, PRIME = 0x100000001b3n, MASK = 0xffffffffffffffffn;
-const utf8 = new TextEncoder();
-
-/** FNV-1a, 64 bits, of a string's UTF-8 bytes, as 16 hexadecimal digits. */
-export function fnv1a64(text: string): string {
-  let h = OFFSET;
-  for (const b of utf8.encode(text)) h = ((h ^ BigInt(b)) * PRIME) & MASK;
-  return h.toString(16).padStart(16, '0');
-}
-
-/** JSON with every object's keys sorted (arrays keep their order; undefined fields are left out, as JSON does). */
-export function sortedJson(v: unknown): string {
-  return JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) && !ArrayBuffer.isView(x)
-    ? Object.fromEntries(Object.keys(x).sort().map(k => [k, (x as Record<string, unknown>)[k]])) : x));
-}
+export { fnv1a64, sortedJson };
 
 const dirHashes = new WeakMap<object, string>();
 

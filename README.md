@@ -70,8 +70,14 @@ week it runs `update` and opens a pull request with the changelog and the files 
 
 Code that imports the engine (a game's runtime, a tool that builds maps in code) installs the library packages attached
 to each release: `npm install https://github.com/rstevenson1237/image_tools/releases/download/artgen-v0.15.0/artgen-mapgen-0.14.1.tgz`
-(`artgen-runtime`, `artgen-primitives`, `artgen-scene`, `artgen-workflow` and `artgen-mapgen`; no registry). `update` moves those URLs in
+(`artgen-runtime`, `artgen-primitives`, `artgen-scene`, `artgen-workflow` and `artgen-mapgen`, and `soundgen` below; no registry). `update` moves those URLs in
 your `package.json` to the new release.
+
+**Sound and music.** `soundgen` turns a plain description of a sound or a tune into audio samples while a game loads: hits,
+debris, scrapes, wind and simple tones, made of materials such as metal, wood and glass, and tunes whose layers stay in
+step so a game can fade them in and out. The same description and seed give the same samples in Node and in every browser.
+`artgen soundgen <spec.json> --out <dir>` writes a file of them as WAV files to listen to, with a frequency picture and
+automatic checks. It has its own version line; the design is [`docs/SOUNDGEN.md`](docs/SOUNDGEN.md).
 
 Later: `npx -y github:rstevenson1237/image_tools#artgen-dist update` (keeps your local edits), or pin a release with
 `#artgen-dist-v0.11.0` ([changelog](packages/artgen-dist/CHANGELOG.md)). `node tools/artgen/artgen.js --help` lists
@@ -86,6 +92,7 @@ dungeon (Pixi.js) and a first-person billboard crawler (three.js).
 | [`packages/artgen-workflow`](packages/artgen-workflow) | what pixel art and maps share once something is made: ledger, status, versions and diffs, analytics, metrics, the data sheet |
 | [`packages/artgen-mapgen`](packages/artgen-mapgen) | the terrain, dungeon and settlement map engines |
 | [`packages/artgen-imagekit`](packages/artgen-imagekit) | the image tools as plain TypeScript on pixels: trace, cut, palette, slice (the web tools, `artgen trace`, `cut`, `slice`, `quantize` and `map trace` all run it) |
+| [`packages/soundgen`](packages/soundgen) | sound effects and music from plain data, as one browser-safe module (its own version line) |
 | [`packages/artgen-core`](packages/artgen-core) | the artgen pipeline (rendering, passes, checks, workflows, export) and the facade that re-exports the four above |
 | [`packages/artgen-cli`](packages/artgen-cli) | the `artgen` CLI the skills call |
 | [`packages/artgen-runtime`](packages/artgen-runtime) | the runtime vendored into games, with Pixi.js / three.js / Canvas 2D adapters |
@@ -157,6 +164,7 @@ npm run build:dist      # build the artgen committed-install distribution (packa
 npm run pack:libs       # build the library package files a release attaches (lib-dist/)
 npm run accept:ui       # headless-browser run of `artgen ui` against a fixture game (needs Playwright)
 npm run accept:images   # headless-browser run of the four image tools against the production build (needs Playwright)
+npm run accept:soundgen # headless-browser run of soundgen: the same samples as Node, and in time (needs Playwright)
 npm run accept:release  # tag → `npx …#artgen-dist-v<B> update` for the full and the maps-only install
 npm run fixtures:install  # restore the generated tools in the examples/ fixture game repos
 ```

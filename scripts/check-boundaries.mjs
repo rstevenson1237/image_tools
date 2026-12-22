@@ -7,6 +7,7 @@
 //   artgen (artgen-core)                →  scene, workflow, primitives
 //   mapgen                              →  workflow, primitives
 //   imagekit, workflow, scene           →  primitives
+//   soundgen                            →  primitives (only interfaces import it, docs/SOUNDGEN.md A.1)
 //   primitives, runtime                 →  nothing
 //
 // artgen-core is both the artgen layer and the facade that re-exports the lower packages for existing imports. Its
@@ -33,8 +34,9 @@ export const ALLOWED = {
   generate: ['artgen', 'scene', 'workflow', 'primitives', 'runtime'],
   mapgen: ['primitives', 'workflow'],
   imagekit: ['primitives'],
+  soundgen: ['primitives'],
   runtime: [],
-  interface: ['primitives', 'scene', 'workflow', 'artgen', 'generate', 'mapgen', 'imagekit', 'runtime'],
+  interface: ['primitives', 'scene', 'workflow', 'artgen', 'generate', 'mapgen', 'imagekit', 'soundgen', 'runtime'],
 };
 
 const CORE = 'packages/artgen-core/src/';
@@ -48,12 +50,13 @@ const LAYERS = [
   ['scene', ['packages/artgen-scene/']],
   ['mapgen', ['packages/artgen-mapgen/']],
   ['imagekit', ['packages/artgen-imagekit/']],
+  ['soundgen', ['packages/soundgen/']],
   ['workflow', ['packages/artgen-workflow/']],
   ['artgen', [CORE]],
   ['interface', ['packages/artgen-cli/', 'packages/artgen-mcp/', 'packages/artgen-dist/', 'src/', 'python/']],
 ];
 /** The layer a bare package specifier belongs to. `artgen-core` is the facade: a layer must not import it. */
-const PACKAGE_LAYER = { 'artgen-generate': 'generate', 'artgen-primitives': 'primitives', 'artgen-scene': 'scene', 'artgen-mapgen': 'mapgen', 'artgen-imagekit': 'imagekit', 'artgen-workflow': 'workflow', 'artgen-runtime': 'runtime' };
+const PACKAGE_LAYER = { 'artgen-generate': 'generate', 'artgen-primitives': 'primitives', 'artgen-scene': 'scene', 'artgen-mapgen': 'mapgen', 'artgen-imagekit': 'imagekit', 'artgen-workflow': 'workflow', 'artgen-runtime': 'runtime', soundgen: 'soundgen' };
 
 /** Test files that import the facade on purpose. */
 const FACADE_TESTS = [

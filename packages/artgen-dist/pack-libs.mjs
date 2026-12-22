@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * The library package files of a release (docs/TOOLING-PLAN.md §4, R3): `artgen-runtime`, `artgen-primitives`, `artgen-scene`,
- * `artgen-workflow`, `artgen-imagekit` and `artgen-mapgen` built to JavaScript with type declarations, and `artgen-generate` bundled into
- * one module (docs/GENERATE.md), and packed with `npm pack`, so code can install them from the
+ * `artgen-workflow`, `artgen-imagekit` and `artgen-mapgen` built to JavaScript with type declarations, and `artgen-generate`
+ * (docs/GENERATE.md) and `soundgen` (docs/SOUNDGEN.md) each bundled into one module, and packed with `npm pack`, so code can install them from the
  * GitHub release without an npm account or registry:
  *
  *   npm install https://github.com/rstevenson1237/image_tools/releases/download/artgen-v0.12.0/artgen-mapgen-0.11.0.tgz
@@ -39,10 +39,13 @@ const EXPORTS = {
   },
 };
 
-/** `exports` of a bundled package (artgen-generate): the one module, the model path alone, and the hand-written declarations. */
+/** `exports` of the bundled packages: the one module with its hand-written declarations, and artgen-generate's model path alone. */
 const BUNDLE_EXPORTS = {
-  '.': { types: './dist/artgen-generate.d.ts', default: './dist/artgen-generate.js' },
-  './models': { types: './dist/artgen-generate.d.ts', default: './dist/artgen-generate.models.js' },
+  'artgen-generate': {
+    '.': { types: './dist/artgen-generate.d.ts', default: './dist/artgen-generate.js' },
+    './models': { types: './dist/artgen-generate.d.ts', default: './dist/artgen-generate.models.js' },
+  },
+  soundgen: { '.': { types: './dist/soundgen.d.ts', default: './dist/soundgen.js' } },
 };
 
 const walk = dir => readdirSync(dir).flatMap(n => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
@@ -83,9 +86,9 @@ export async function packLibs(outDir, release = JSON.parse(readFileSync(join(HE
       if (bundle) {
         // one ES module with no imports, built by the package's own build.mjs, and its declarations
         const { bundle: build } = await import(pathToFileURL(join(PKGS, dir, 'build.mjs')).href);
-        await build(join(root, 'dist'), release);
+        await build(join(root, 'dist'), version);
         cpSync(join(PKGS, dir, `${name}.d.ts`), join(root, 'dist', `${name}.d.ts`));
-        made.push(pack(root, outDir, release, name, version, dir, src, { exports: BUNDLE_EXPORTS, types: `./dist/${name}.d.ts` }));
+        made.push(pack(root, outDir, release, name, version, dir, src, { exports: BUNDLE_EXPORTS[name], types: `./dist/${name}.d.ts` }));
         continue;
       }
       cpSync(join(work, 'js', dir, 'src'), join(root, 'dist'), { recursive: true });

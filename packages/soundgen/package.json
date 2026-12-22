@@ -1,0 +1,22 @@
+{
+  "name": "soundgen",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sound effects and music from plain data (docs/SOUNDGEN.md): a description and a seed to samples, in one browser-safe ES module with no imports. The same request gives the same samples in Node and in every browser.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "artgen-primitives": "0.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}
