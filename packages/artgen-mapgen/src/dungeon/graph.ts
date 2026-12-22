@@ -56,7 +56,7 @@ export interface GraphRoom {
   ring?: { pad?: number; line?: 'solid' | 'dashed'; width?: number; dash?: [number, number] };
 }
 /** The room fields a graph passes through to the file (see `Room`): what a table cannot place but the map should show. */
-export const ROOM_DRAW_KEYS = ['number', 'fill', 'href', 'seed', 'cut', 'orient', 'exits', 'edge', 'edgeSides', 'partition', 'labelAt'] as const;
+export const ROOM_DRAW_KEYS = ['number', 'fill', 'flooded', 'href', 'seed', 'cut', 'orient', 'exits', 'edge', 'edgeSides', 'partition', 'labelAt'] as const;
 export type RoomDraw = Partial<Pick<Room, (typeof ROOM_DRAW_KEYS)[number]>>;
 /** A symbol placed from a room's centre. */
 export interface GraphSymbol { kind: string; dx?: number; dy?: number; scale?: number; scaleX?: number; scaleY?: number; angle?: number; sweep?: number }

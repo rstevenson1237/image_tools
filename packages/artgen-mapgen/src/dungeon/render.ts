@@ -13,8 +13,8 @@ import { frameOf, sizeAttrs, type Crop, type SizeUnit } from 'artgen-primitives/
 import type { MapField } from '../map/generate.ts';
 import type { MapSpec } from '../map/spec.ts';
 import { overlaps, PAGE_PT, PAGE_SYMBOL_MM, pageUnit, placeLabels, pointsToPx, textBox, type Box } from 'artgen-primitives/lib/page.ts';
-import { layoutDungeon, type DoorGeom, type DungeonLayout } from './layout.ts';
-import type { DungeonLabel, DungeonSpec, Room } from './spec.ts';
+import { inPolygon, layoutDungeon, type DoorGeom, type DungeonLayout } from './layout.ts';
+import { DOOR_NAMES, isFloor, type DoorKind, type DungeonLabel, type DungeonSpec, type RockStyle, type Room } from './spec.ts';
 import { SYMBOLS, symbolScale, symbolSvg } from './symbols.ts';
 import { wavyEdges } from './edging.ts';
 import { layoutExits } from './exits.ts';
@@ -24,9 +24,10 @@ import { clipSheet, underlaySvg } from './underlay.ts';
 import { nameSize, numberSize, roomLabelLayout } from './roomlabels.ts';
 import { markScale, NOTE_OF, withMarks } from './marks.ts';
 import { ownersAt } from './floor.ts';
+import { hullSeams, layoutHulls } from './hulls.ts';
 import { layoutWalls } from './walls.ts';
 
-export const DUNGEON_LAYERS = ['underlay', 'rock', 'floors', 'buildings', 'enclosure', 'rings', 'grid', 'edging', 'exits', 'doors', 'symbols', 'cellars', 'numbers', 'labels', 'legend', 'title', 'scale', 'compass'] as const;
+export const DUNGEON_LAYERS = ['underlay', 'rock', 'hulls', 'floors', 'water', 'buildings', 'enclosure', 'rings', 'grid', 'edging', 'exits', 'doors', 'symbols', 'cellars', 'numbers', 'labels', 'legend', 'title', 'scale', 'compass'] as const;
 export type DungeonLayer = (typeof DUNGEON_LAYERS)[number];
 
 const INK = '#000000', PAPER = '#ffffff';
@@ -36,7 +37,7 @@ const INK = '#000000', PAPER = '#ffffff';
  * `hatch` is the colour of the rock's hatching: the rock's colour where the file sets one, else the ink.
  */
 export interface DungeonPalette {
-  paper: string; rock: string; floor: string; ink: string; wall: string; grid: string; partition: string; hatch: string;
+  paper: string; rock: string; floor: string; ink: string; wall: string; grid: string; partition: string; hatch: string; water: string; open: string;
   /** The grid colour was set, so it is drawn as given, not faint. */ gridSet: boolean;
 }
 const ROCK_COLOR = '#bdbdbd';
@@ -45,12 +46,17 @@ export function lightness(hex: string): number {
   const v = parseInt(hex.slice(1), 16), r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
+/** A colour moved toward white by `t` (0 the colour, 1 white). */
+const lighten = (hex: string, t: number): string => `#${[1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + (255 - v) * t).toString(16).padStart(2, '0'); }).join('')}`;
+/** Water where the palette names none: pale under dark ink, deep under light ink, so labels on it can be read. */
+const WATER = '#bcd6e0', DEEP_WATER = '#2f5566';
 export function paletteOf(spec: Pick<DungeonSpec, 'style'>): DungeonPalette {
   const p = spec.style.palette ?? {}, ink = p.ink ?? INK, rockSet = p.rock ?? spec.style.rockColor, rock = rockSet ?? ROCK_COLOR, wall = p.wall ?? ink;
   // light ink on white paper cannot be read: the title, scale bar and legend then stand on the rock's colour (or black)
   const paper = p.paper ?? (lightness(ink) > 0.6 ? (rockSet && lightness(rockSet) < 0.4 ? rockSet : '#000000') : PAPER);
   return {
     paper, rock, floor: p.floor ?? PAPER, ink, wall, grid: p.grid ?? ink, gridSet: p.grid !== undefined,
+    water: p.water ?? (lightness(ink) > 0.6 ? DEEP_WATER : WATER), open: p.open ?? lighten(p.floor ?? PAPER, 0.55),
     partition: p.partition ?? (wall.toLowerCase() === rock.toLowerCase() ? ink : wall), hatch: rockSet ?? ink,
   };
 }
@@ -173,12 +179,12 @@ export function dungeonLabelLayout(spec: DungeonSpec, k: number, pageScale?: num
 export const LEGEND_NAMES = (kind: string): string => (SYMBOLS[kind] ?? SYMBOLS.trap).name.split(' (')[0];
 
 /** How the rock is drawn: `style.rock`, else hatching unless `hatch` is none. */
-export const rockOf = (spec: DungeonSpec): 'hatch' | 'solid' | 'none' => spec.style.rock ?? (spec.style.hatch === 'none' ? 'none' : 'hatch');
+export const rockOf = (spec: DungeonSpec): RockStyle => spec.style.rock ?? (spec.style.hatch === 'none' ? 'none' : 'hatch');
 
 /** Which layers render: everything on, the optional ones as the file says, then the caller's overrides. */
 export function dungeonLayersFor(spec: DungeonSpec, over: Partial<Record<DungeonLayer, boolean>> = {}): Record<DungeonLayer, boolean> {
   const on = Object.fromEntries(DUNGEON_LAYERS.map(l => [l, true])) as Record<DungeonLayer, boolean>;
-  on.rock = rockOf(spec) !== 'none' || !!spec.areas?.length; on.underlay = !!spec.underlay; on.enclosure = !!spec.walls?.length; on.rings = !!spec.rings?.length; on.edging = spec.rooms.some(r => r.edge === 'wavy'); on.legend = !!spec.legend; on.grid = spec.grid.show; on.numbers = spec.numbers;
+  on.rock = rockOf(spec) !== 'none' || !!spec.areas?.length; on.underlay = !!spec.underlay; on.enclosure = !!spec.walls?.length; on.hulls = !!spec.hulls?.length; on.water = spec.rooms.some(r => r.flooded); on.rings = !!spec.rings?.length; on.edging = spec.rooms.some(r => r.edge === 'wavy'); on.legend = !!spec.legend; on.grid = spec.grid.show; on.numbers = spec.numbers;
   on.scale = spec.scaleBar; on.compass = spec.compass; on.title = !!spec.title;
   return { ...on, ...over };
 }
@@ -201,6 +207,26 @@ function hatchPattern(k: number, INK: string, cells = 4): string {
   }
   return `<pattern id="hatch" patternUnits="userSpaceOnUse" width="${n1(T)}" height="${n1(T)}"><path d="${d}" stroke="${INK}" stroke-width="${n1(sw)}" stroke-linecap="round"/></pattern>`;
 }
+
+/** Water's marks: short double ripples, staggered, in a seamless tile. */
+function wavePattern(k: number, INK: string): string {
+  const T = 2 * k, w = 0.34 * k, a = 0.12 * k, ripple = (x: number, y: number) => `M${n1(x)} ${n1(y)}q${n1(w / 2)} ${n1(-a)} ${n1(w)} 0t${n1(w)} 0`;
+  return `<pattern id="waves" patternUnits="userSpaceOnUse" width="${n1(T)}" height="${n1(T)}"><path d="${ripple(0.16 * k, 0.5 * k)}${ripple(1.16 * k, 1.5 * k)}" fill="none" stroke="${INK}" stroke-opacity="0.45" stroke-width="${n1(Math.max(0.7, 0.045 * k))}" stroke-linecap="round"/></pattern>`;
+}
+
+/** Open ground's marks: small flecks scattered in a seamless tile. Fixed seed, so every render flecks the same way. */
+function fleckPattern(k: number, INK: string): string {
+  const T = 3 * k, r = rng(11), step = 0.5 * k;
+  let d = '';
+  for (let gy = 0; gy < T / step; gy++) for (let gx = 0; gx < T / step; gx++) {
+    const x = (gx + 0.2 + r() * 0.5) * step, y = (gy + 0.2 + r() * 0.6) * step;
+    d += `M${n1(x)} ${n1(y)}h${n1(0.07 * k)}`;
+  }
+  return `<pattern id="flecks" patternUnits="userSpaceOnUse" width="${n1(T)}" height="${n1(T)}"><path d="${d}" stroke="${INK}" stroke-opacity="0.5" stroke-width="${n1(Math.max(0.7, 0.05 * k))}" stroke-linecap="round"/></pattern>`;
+}
+
+/** The door kinds whose marks a reader cannot guess, so the legend names them (a plain door, a double door and an arch explain themselves). */
+const LEGEND_DOORS: DoorKind[] = ['locked', 'secret', 'portcullis'];
 
 function doorSvg(door: DoorGeom, k: number, t: number, u: number, pal: DungeonPalette, glyph: 'bar' | 'square' = 'bar'): string {
   const dr = drawnDoor(door), INK = pal.ink, PAPER = pal.floor, TH = { ink: INK, paper: pal.paper, halo: PAPER };
@@ -295,23 +321,36 @@ export function dungeonFurniture(spec: DungeonSpec, o: RenderDungeonOptions = {}
   const items: FurnitureItem[] = [];
 
   if (on.legend) {
-    const kinds = [...new Set(spec.overlay.symbols.map(s => s.kind))];
-    if (kinds.length) {
+    // the entries: the symbols used, then the doors that need naming, then the looks a room can have; each draws its key in an 18u box round 0, 0
+    const swatch = (fill: string, marks: string) => `<rect x="${n1(-8 * u)}" y="${n1(-6 * u)}" width="${n1(16 * u)}" height="${n1(12 * u)}" fill="${fill}" stroke="${INK}" stroke-width="${n1(u)}"/>${marks}`;
+    const ripple = (x: number, y: number) => `<path d="M${n1(x * u)} ${n1(y * u)}q${n1(2 * u)} ${n1(-2 * u)} ${n1(4 * u)} 0t${n1(4 * u)} 0" fill="none" stroke="${INK}" stroke-opacity="0.6" stroke-width="${n1(0.8 * u)}" stroke-linecap="round"/>`;
+    const flecks = [[-5, -3], [0, -2], [4, -3.4], [-3, 1], [2, 2], [5, 0.6], [-5.6, 3.4], [-0.6, 4]].map(([x, y]) => `M${n1(x * u)} ${n1(y * u)}h${n1(1.2 * u)}`).join('');
+    const entries: { name: string; draw: string }[] = [...new Set(spec.overlay.symbols.map(s => s.kind))].map(kind => ({
+      name: LEGEND_NAMES(kind), draw: `<g transform="scale(${((18 * u) / 20).toFixed(3)})">${(SYMBOLS[kind] ?? SYMBOLS.trap).svg.replaceAll('{ink}', INK).replaceAll('{fill}', pal.floor)}</g>`,
+    }));
+    if (on.doors) for (const kind of LEGEND_DOORS) if (l.doors.some(d => d.kind === kind)) {
+      // the door in a stretch of wall, as the map draws it
+      const size = 14 * u, t = 2.4 * u, w = 0.62, gap = (w * size) / 2;
+      entries.push({ name: DOOR_NAMES[kind], draw: `<path d="M0 ${n1(-9 * u)}V${n1(-gap)}M0 ${n1(gap)}V${n1(9 * u)}" stroke="${pal.wall}" stroke-width="${n1(t)}"/>${doorSvg({ x: 0, y: 0, angle: 0, width: w, kind, corridor: -1, inner: true }, size, t, u, pal, spec.style.doors)}` });
+    }
+    if (on.floors && spec.rooms.some(r => r.fill === 'open')) entries.push({ name: 'Open to the sky', draw: swatch(pal.open, `<path d="${flecks}" stroke="${INK}" stroke-opacity="0.7" stroke-width="${n1(u)}" stroke-linecap="round"/>`) });
+    if (on.water && spec.rooms.some(r => r.flooded)) entries.push({ name: 'Flooded', draw: swatch(pal.water, ripple(-6, -1) + ripple(-2, 3.4)) });
+    if (entries.length) {
       // a long legend runs in columns, so it stands no taller than about a third of the map (a map is not shrunk to fit it);
       // in a band right of the map it may stand as tall as the map, so it takes fewer columns from the page's width.
       // A column is as wide as its longest name needs.
       const rh = 22 * u, fs = 12 * u, f = spec.furniture, beside = f?.place === 'outside' && f.side === 'right';
-      const cw = 36 * u + Math.max(...kinds.map(kind => textBox(LEGEND_NAMES(kind), 0, 0, fs, { bold: false }).w)) + 14 * u;
-      const rows = Math.max(6, Math.floor((beside ? fr.h - 2 * pad - 12 * u : fr.h * 0.34) / rh)), cols = Math.ceil(kinds.length / rows), per = Math.ceil(kinds.length / cols);
+      const cw = 36 * u + Math.max(...entries.map(e => textBox(e.name, 0, 0, fs, { bold: false }).w)) + 14 * u;
+      const rows = Math.max(6, Math.floor((beside ? fr.h - 2 * pad - 12 * u : fr.h * 0.34) / rh)), cols = Math.ceil(entries.length / rows), per = Math.ceil(entries.length / cols);
       const w = cols * cw, h = per * rh + 12 * u;
       items.push({
         id: 'legend', rank: 2, w, h, over: { x: fr.r - w - pad, y: fr.b - h - pad },
         draw: (x, y) => {
           let g = box(x, y, w, h);
-          kinds.forEach((kind, i) => {
-            const cx = x + Math.floor(i / per) * cw, sy = y + 6 * u + (i % per) * rh + rh / 2, sym = SYMBOLS[kind] ?? SYMBOLS.trap;
-            g += `<g transform="translate(${n1(cx + 18 * u)} ${n1(sy)}) scale(${((18 * u) / 20).toFixed(3)})">${sym.svg.replaceAll('{ink}', INK).replaceAll('{fill}', pal.floor)}</g>`;
-            g += `<text x="${n1(cx + 36 * u)}" y="${n1(sy + fs * 0.35)}" font-size="${n1(fs)}" fill="${INK}">${esc(LEGEND_NAMES(kind))}</text>`;
+          entries.forEach((e, i) => {
+            const cx = x + Math.floor(i / per) * cw, sy = y + 6 * u + (i % per) * rh + rh / 2;
+            g += `<g transform="translate(${n1(cx + 18 * u)} ${n1(sy)})">${e.draw}</g>`;
+            g += `<text x="${n1(cx + 36 * u)}" y="${n1(sy + fs * 0.35)}" font-size="${n1(fs)}" fill="${INK}">${esc(e.name)}</text>`;
           });
           return `<g id="legend">${g}</g>`;
         },
@@ -320,7 +359,9 @@ export function dungeonFurniture(spec: DungeonSpec, o: RenderDungeonOptions = {}
   }
 
   if (on.scale) {
-    const n = scaleCells(fr.w / k), len = n * k, fs = 11 * u, seg = Math.min(4, n), w = len + 34 * u, h = 40 * u;
+    const n = scaleCells(fr.w / k), len = n * k, fs = 11 * u, seg = Math.min(4, n), h = 40 * u;
+    // on a narrow map the note under the bar is wider than the bar
+    const note = `1 square = ${spec.scale.perCell} ${spec.scale.unit}`, noteW = textBox(note, 0, 0, fs * 0.85, { bold: false }).w, w = Math.max(len + 34 * u, noteW + 16 * u);
     items.push({
       id: 'scale', rank: 1, w, h, over: { x: fr.x + pad, y: fr.b - pad - 38 * u },
       draw: (bx, by) => {
@@ -329,7 +370,7 @@ export function dungeonFurniture(spec: DungeonSpec, o: RenderDungeonOptions = {}
         for (let i = 0; i < seg; i++) g += `<rect x="${n1(x + (len / seg) * i)}" y="${n1(y)}" width="${n1(len / seg)}" height="${n1(5 * u)}" fill="${i % 2 ? PAPER : INK}" stroke="${INK}" stroke-width="${n1(0.8 * u)}"/>`;
         g += `<text x="${n1(x)}" y="${n1(y - 5 * u)}" font-size="${n1(fs)}" fill="${INK}" text-anchor="middle">0</text>`;
         g += `<text x="${n1(x + len)}" y="${n1(y - 5 * u)}" font-size="${n1(fs)}" fill="${INK}" text-anchor="middle">${n * spec.scale.perCell} ${esc(spec.scale.unit)}</text>`;
-        g += `<text x="${n1(x + len / 2)}" y="${n1(y + 16 * u)}" font-size="${n1(fs * 0.85)}" fill="${INK}" text-anchor="middle">1 square = ${spec.scale.perCell} ${esc(spec.scale.unit)}</text>`;
+        g += `<text x="${n1(Math.max(x + len / 2, x + noteW / 2))}" y="${n1(y + 16 * u)}" font-size="${n1(fs * 0.85)}" fill="${INK}" text-anchor="middle">${esc(note)}</text>`;
         return `<g id="scale">${g}</g>`;
       },
     });
@@ -364,7 +405,7 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   const parts: string[] = [`<rect width="${W}" height="${H}" fill="${PAPER}"/>`], defs: string[] = [];
   // floor shapes: the floor rooms and natural passages (filled), and built corridors (stroked to their width)
   // every ring turns the same way, so where floors overlap the non-zero fill adds them up instead of cutting a hole
-  const roomD = pathData([...l.rooms.filter(g => fillOf(g.room) === 'floor').map(g => ({ pts: clockwise(g.outline), closed: true })), ...l.corridors.flatMap(c => (c.outline ? [{ pts: clockwise(c.outline), closed: true }] : []))], k);
+  const roomD = pathData([...l.rooms.filter(g => isFloor(g.room)).map(g => ({ pts: clockwise(g.outline), closed: true })), ...l.corridors.flatMap(c => (c.outline ? [{ pts: clockwise(c.outline), closed: true }] : []))], k);
   const corr = l.corridors.filter(c => !c.outline).map(c => ({ d: pathData([{ pts: c.pts, closed: false }], k), w: c.width * k }));
 
   if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, undefined, o.crop));
@@ -372,12 +413,15 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   // the level's ground: the rock and the grid are drawn inside it
   if (spec.bounds) defs.push(`<clipPath id="bounds-clip"><path d="${pathData([{ pts: spec.bounds, closed: true }], k)}"/></clipPath>`);
   const inBounds = (g: string) => (spec.bounds ? `<g clip-path="url(#bounds-clip)">${g}</g>` : g);
+  const wet = on.water ? l.rooms.filter(g => g.room.flooded) : [];
+  if (wet.length || (on.rock && rock === 'water')) defs.push(wavePattern(k, pal.ink));
   if (on.rock) {
     const hatched = rock === 'hatch' || spec.areas?.some(a => a.kind === 'rock');
     if (hatched) defs.push(hatchPattern(k, pal.hatch));
     const band = spec.style.band * k;
     let g = rock === 'solid' ? `<rect width="${W}" height="${H}" fill="${rockFill}"/>`
       : rock === 'none' ? ''
+      : rock === 'water' ? `<rect width="${W}" height="${H}" fill="${pal.water}"/><rect width="${W}" height="${H}" fill="url(#waves)"/>`
       : spec.style.hatch === 'full' ? `<rect width="${W}" height="${H}" fill="url(#hatch)"/>`
       : `<g fill="url(#hatch)" stroke="url(#hatch)" stroke-linejoin="round" stroke-linecap="round">${roomD ? `<path d="${roomD}" stroke-width="${n1(2 * (t + band))}"/>` : ''}${corr.map(c => `<path d="${c.d}" fill="none" stroke-width="${n1(c.w + 2 * (t + band))}"/>`).join('')}</g>`;
     // rock within the level is drawn as rock; a void is open paper, edged with a dashed line
@@ -389,6 +433,15 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
     parts.push(`<g id="rock">${inBounds(g)}</g>`);
   }
   if (spec.bounds) parts.push(`<path id="bounds" d="${pathData([{ pts: spec.bounds, closed: true }], k)}" fill="none" stroke="${INK}" stroke-width="${n1(1.5 * u)}"/>`);
+
+  // ships' hulls: solid timber round the rooms, its planks running from stern to bow
+  if (on.hulls && spec.hulls?.length) {
+    const g = layoutHulls(spec, l).map(h => {
+      const d = pathData([{ pts: h.ring, closed: true }], k), planks = hullSeams(h).map(([x0, y0, x1, y1]) => `M${n1(x0 * k)} ${n1(y0 * k)}L${n1(x1 * k)} ${n1(y1 * k)}`).join('');
+      return `<g id="hull-${h.index}"><path d="${d}" fill="${rockFill}"/><path d="${planks}" stroke="${INK}" stroke-opacity="0.3" stroke-width="${n1(0.8 * u)}"/><path d="${d}" fill="none" stroke="${WALL}" stroke-width="${n1(h.thickness * k)}" stroke-linejoin="round"/></g>`;
+    }).join('');
+    parts.push(`<g id="hulls">${g}</g>`);
+  }
 
   // the floor's shape: rooms filled, corridors stroked to their width (square ends, so dead ends close with a wall)
   const floor = (fill: string, extra: number) =>
@@ -404,7 +457,15 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
     groups.set(key, g);
   });
   const inner = [...groups.values()].map((g, i) => `<path id="partitions${i ? `-${i}` : ''}" d="${g.d}" stroke="${pal.partition}" stroke-width="${n1(g.weight * 1.1)}" stroke-linecap="${g.dashed ? 'butt' : 'square'}"${g.dashed ? ` stroke-dasharray="${n1(0.34 * k)} ${n1(0.22 * k)}"` : ''} fill="none"/>`).join('');
-  if (on.floors) parts.push(`<g id="floors"><g id="walls">${floor(WALL, t)}</g><g id="floor">${floor(FLOOR, 0)}</g>${inner}</g>`);
+  const outline = (g: DungeonLayout['rooms'][number]) => pathData([{ pts: clockwise(g.outline), closed: true }], k);
+  // rooms under the sky: paler, flecked ground, with a line of light along the middle of their outer walls (a low wall seen from above)
+  const sky = l.rooms.filter(g => g.room.fill === 'open'), skyD = sky.map(outline).join('');
+  if (sky.length) defs.push(fleckPattern(k, INK));
+  const openSky = sky.length ? `<g id="open"><path d="${skyD}" fill="${pal.open}"/><path d="${skyD}" fill="url(#flecks)"/></g>` : '';
+  const parapet = sky.length ? `<g id="parapets" stroke-linejoin="miter"><path d="${skyD}" fill="none" stroke="${pal.open}" stroke-width="${n1(t * 1.36)}"/><path d="${skyD}" fill="none" stroke="${WALL}" stroke-width="${n1(t * 0.64)}"/></g>` : '';
+  // a flooded room's floor lies under water
+  const wetD = wet.map(outline).join(''), water = wet.length ? `<g id="water"><path d="${wetD}" fill="${pal.water}"/><path d="${wetD}" fill="url(#waves)"/></g>` : '';
+  if (on.floors) parts.push(`<g id="floors"><g id="walls">${floor(WALL, t)}${parapet}</g><g id="floor">${floor(FLOOR, 0)}</g>${openSky}${water}${inner}</g>`);
 
   const ofFill = (f: string) => l.rooms.filter(g => fillOf(g.room) === f);
   if (on.buildings && ofFill('building').length) {
@@ -475,10 +536,12 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   // exits off the map: the corridor fades to white toward the edge, and a boxed note says where it leads
   const exits = on.exits ? layoutExits(spec, l) : [];
   if (exits.length) {
+    // (a way out that ends inside a ship is a hatch or a companionway: the hull goes on past it, so nothing fades)
+    const hulls = on.hulls ? layoutHulls(spec, l) : [];
     let g = '';
     exits.forEach((x, i) => {
       const len = Math.hypot(x.edge[0] - x.from[0], x.edge[1] - x.from[1]) * k, ext = 2 * k, wide = (x.width + 1) * k + 2 * (t + (spec.style.hatch === 'band' ? spec.style.band * k : 0));
-      if (len > 0.5) {
+      if (len > 0.5 && !hulls.some(h => inPolygon(h.ring, x.edge[0], x.edge[1]))) {
         const angle = (Math.atan2(x.dir[1], x.dir[0]) * 180) / Math.PI, stop = (len / (len + ext)).toFixed(3);
         defs.push(`<linearGradient id="exit-fade-${i}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${PAPER}" stop-opacity="0"/><stop offset="${stop}" stop-color="${PAPER}" stop-opacity="1"/></linearGradient>`);
         g += `<g transform="translate(${n1(x.from[0] * k)} ${n1(x.from[1] * k)}) rotate(${n1(angle)})"><rect x="0" y="${n1(-wide / 2)}" width="${n1(len + ext)}" height="${n1(wide)}" fill="url(#exit-fade-${i})"/></g>`;
@@ -509,22 +572,24 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
 
   // the overlay labels' places; a note moved off its room has a leader to its mark, drawn under the rooms' names and the labels
   const labelLay = dungeonLabelLayout(spec, k, o.pageScale, l, on.numbers);
-  if (on.labels && labelLay.leaders.length) parts.push(`<g id="leaders" stroke="${INK}" stroke-width="${n1(Math.max(1, 0.8 * u))}" stroke-linecap="round">${labelLay.leaders.map(([x1, y1, x2, y2]) => `<path d="M${n1(x1)} ${n1(y1)}L${n1(x2)} ${n1(y2)}"/>`).join('')}</g>`);
+  const roomLabels = on.numbers || on.labels ? roomLabelLayout(spec, l, { ppu: k, pageScale: o.pageScale, numbers: on.numbers, labels: on.labels }) : [];
+  const leaders = [...(on.labels ? labelLay.leaders : []), ...roomLabels.flatMap(r => (r.leader ? [r.leader.map(v => v * k)] : []))];
+  if (leaders.length) parts.push(`<g id="leaders" stroke="${INK}" stroke-width="${n1(Math.max(1, 0.8 * u))}" stroke-linecap="round">${leaders.map(([x1, y1, x2, y2]) => `<path d="M${n1(x1)} ${n1(y1)}L${n1(x2)} ${n1(y2)}"/>`).join('')}</g>`);
 
   if (on.numbers || on.labels) {
     let nums = '', names = '';
-    const placed = new Map(roomLabelLayout(spec, l, { ppu: k, pageScale: o.pageScale, numbers: on.numbers, labels: on.labels }).map(r => [r.room, r]));
+    const placed = new Map(roomLabels.map(r => [r.room, r]));
     for (const g of l.rooms) {
       const at = placed.get(g.index);
       if (!at) continue;
       const x = at.x * k, y = at.y * k, badge = on.numbers && g.number !== undefined;
       if (badge) {
-        const txt = String(g.number), fs = numberSize(u, o.pageScale), bh = fs * 1.45, bw = Math.max(bh, txt.length * fs * 0.62 + fs * 0.7);
+        const txt = String(g.number), fs = numberSize(u, o.pageScale) * at.scale, bh = fs * 1.45, bw = Math.max(bh, txt.length * fs * 0.62 + fs * 0.7);
         // `plain`: bold numerals on the floor; the default: white on a badge of ink
         nums += linked(g.room.href, spec.style.numbers === 'plain' ? haloText(txt, x, y + fs * 0.36, fs, INK, TH, 'font-weight="700"')
           : `<rect x="${n1(x - bw / 2)}" y="${n1(y - bh / 2)}" width="${n1(bw)}" height="${n1(bh)}" rx="${n1(bh * 0.32)}" fill="${INK}"/><text x="${n1(x)}" y="${n1(y + fs * 0.36)}" font-size="${n1(fs)}" font-weight="700" text-anchor="middle" fill="${PAPER}">${esc(txt)}</text>`);
       }
-      if (on.labels && g.room.label) names += linked(g.room.href, haloText(g.room.label, x, y + (badge ? numberSize(u, o.pageScale) * (31 / 19) : 5 * u), nameSize(u, o.pageScale), INK, TH, 'font-weight="700"'));
+      if (on.labels && g.room.label) names += linked(g.room.href, haloText(g.room.label, x, y + (badge ? numberSize(u, o.pageScale) * (31 / 19) : 5 * u) * at.scale, nameSize(u, o.pageScale) * at.scale, INK, TH, 'font-weight="700"'));
     }
     if (nums) parts.push(`<g id="numbers">${nums}</g>`);
     if (names) parts.push(`<g id="room-labels">${names}</g>`);

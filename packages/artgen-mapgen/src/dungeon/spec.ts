@@ -32,7 +32,7 @@ export const CURVES = ['none', 'smooth'] as const;
 export type Curve = (typeof CURVES)[number];
 
 export const HATCH_STYLES = ['band', 'full', 'none'] as const;
-export const ROCK_STYLES = ['hatch', 'solid', 'none'] as const;
+export const ROCK_STYLES = ['hatch', 'solid', 'none', 'water'] as const;
 export type RockStyle = (typeof ROCK_STYLES)[number];
 
 /** Kinds of area: `rock` (solid ground inside the level, drawn as rock) or `void` (a shaft, a chasm: nothing to stand on). */
@@ -53,10 +53,11 @@ export type DoorGlyph = (typeof DOOR_GLYPHS)[number];
 /**
  * A map's colours. `paper` is what the title, scale bar and legend are drawn on (default white, or the rock's colour when the
  * ink is light, so light ink stays readable); `partition` the walls between touching floors (default the wall colour, or the
- * ink where the walls take the rock's colour, so those walls stay visible).
+ * ink where the walls take the rock's colour, so those walls stay visible); `water` flooded rooms and open water (default a pale
+ * blue, or a deep one under light ink); `open` the ground of rooms under the sky (default the floor's colour, lighter).
  */
-export interface Palette { rock?: string; floor?: string; ink?: string; grid?: string; wall?: string; paper?: string; partition?: string }
-export const PALETTE_KEYS = ['rock', 'floor', 'ink', 'grid', 'wall', 'paper', 'partition'] as const;
+export interface Palette { rock?: string; floor?: string; ink?: string; grid?: string; wall?: string; paper?: string; partition?: string; water?: string; open?: string }
+export const PALETTE_KEYS = ['rock', 'floor', 'ink', 'grid', 'wall', 'paper', 'partition', 'water', 'open'] as const;
 
 /**
  * Named looks for matching an existing map. A preset fills the style and grid settings a file leaves out; what the file sets wins.
@@ -74,9 +75,11 @@ export const PRESET_NAMES = Object.keys(STYLE_PRESETS) as StylePreset[];
 export const LABEL_KINDS = ['name', 'note', 'area'] as const;
 export type LabelKind = (typeof LABEL_KINDS)[number];
 
-/** What a room is: `floor` (a dungeon room), `building` (roofed, a plain tone, thin walls), `yard` (open ground, no walls, the underlay showing through) or `cellar` (a dashed outline, drawn above everything else). */
-export const ROOM_FILLS = ['floor', 'building', 'yard', 'cellar'] as const;
+/** What a room is: `floor` (a dungeon room), `open` (a room under the sky, a terrace or a court: floor in every way, drawn as paler flecked ground in a low double wall), `building` (roofed, a plain tone, thin walls), `yard` (open ground, no walls, the underlay showing through) or `cellar` (a dashed outline, drawn above everything else). */
+export const ROOM_FILLS = ['floor', 'open', 'building', 'yard', 'cellar'] as const;
 export type RoomFill = (typeof ROOM_FILLS)[number];
+/** Whether a room is part of the level's floor (walled, joined to the passages that reach it): a `floor` room or an `open` one. */
+export const isFloor = (r: { fill?: RoomFill }): boolean => (r.fill ?? 'floor') === 'floor' || r.fill === 'open';
 
 export const WALL_TOWER_SHAPES = ['round', 'square'] as const;
 export const GATE_KINDS = ['gate', 'postern'] as const;
@@ -102,6 +105,8 @@ export interface Room {
   number?: number | string | false;
   /** What the room is (default `floor`). */
   fill?: RoomFill;
+  /** Water over the room's floor (a `floor` or `open` room). */
+  flooded?: boolean;
   /** A link from the room's number and name (see {@link hrefError} for what is allowed). */
   href?: string;
   /** Who wrote the entry; none means a hand entry (see `sync`). Optional, so the format version is unchanged. */
@@ -260,6 +265,13 @@ export interface WallGate { at: [number, number]; kind: GateKind; room?: string;
 export interface Wall { id?: string; rooms?: string[]; poly?: number[]; thickness?: number; inset?: number; towers?: WallTowers; gates?: WallGate[]; origin?: string }
 
 
+/**
+ * A ship's hull, the outline a deck's rooms stand inside: round `rooms` (default: all of them) as a ship whose bow points `bow`
+ * (default `n`), `inset` cells clear of them (default 1), or along `poly` as given. Between it and the rooms the ship is solid,
+ * in the rock's colour; what lies outside is as `style.rock` says (`water` for a ship afloat).
+ */
+export interface Hull { id?: string; rooms?: string[]; poly?: number[]; bow?: Side; inset?: number; thickness?: number; origin?: string }
+
 export interface DungeonSpec {
   id: string;
   version: typeof DUNGEON_FORMAT;
@@ -299,7 +311,7 @@ export interface DungeonSpec {
    */
   style: {
     hatch: HatchStyle; band: number; wall: number; sharedWalls?: SharedWalls;
-    /** The rock: `hatch` (as `hatch` says; the default), `solid` (`rockColor` everywhere off the floor, white floors) or `none` (plain paper). */
+    /** The rock: `hatch` (as `hatch` says; the default), `solid` (`rockColor` everywhere off the floor, white floors), `none` (plain paper) or `water` (open water round the rooms). */
     rock?: RockStyle;
     /** The colour of solid rock (default #bdbdbd). */
     rockColor?: string;
@@ -329,13 +341,15 @@ export interface DungeonSpec {
   underlay?: Underlay;
   /** Optional: walls, towers and gates (see {@link Wall}). */
   walls?: Wall[];
+  /** Optional: ship hulls the rooms stand inside (see {@link Hull}). */
+  hulls?: Hull[];
   /** Optional: the ground the level occupies, as a polygon (x,y cells): the rock and grid are drawn inside it and its edge is drawn. */
   bounds?: number[];
   /** Optional: rock and voids within the level (see {@link Area}). */
   areas?: Area[];
   /** Optional: lines over the rock with no floor, such as a ring of dashes (see {@link Ring}). */
   rings?: Ring[];
-  /** A key of the symbols used, in the corner (default off). */
+  /** A key of the symbols used, of locked, secret and barred doors, and of open and flooded rooms, in the corner (default off). */
   legend?: boolean;
   /**
    * Where the title, scale bar, compass and legend go: `over` the map in its corners (the default), `outside` in a band
@@ -479,6 +493,20 @@ function enclosureErrors(m: Partial<DungeonSpec>, ids: Set<string>): string[] {
       if (u.theme !== undefined && u.theme !== 'color' && u.theme !== 'bw') e.push('underlay.theme: color or bw');
     }
   }
+  if (m.hulls !== undefined && !Array.isArray(m.hulls)) e.push('hulls: an array');
+  else (m.hulls ?? []).forEach((h, i) => {
+    const at = `hulls[${i}]`;
+    if (!h || typeof h !== 'object') { e.push(`${at}: an object`); return; }
+    if (h.rooms !== undefined) {
+      if (!Array.isArray(h.rooms) || !h.rooms.length) e.push(`${at}.rooms: room ids`);
+      else for (const r of h.rooms) if (!ids.has(r)) e.push(`${at}.rooms: no room ${JSON.stringify(r)}`);
+    }
+    if (h.poly !== undefined && !(nums(h.poly) && h.poly.length >= 6 && h.poly.length % 2 === 0)) e.push(`${at}.poly: at least 3 x,y pairs`);
+    if (h.bow !== undefined && !SIDES.includes(h.bow)) e.push(`${at}.bow: ${SIDES.join(', ')}`);
+    if (h.inset !== undefined && !(isNum(h.inset) && h.inset >= 0)) e.push(`${at}.inset: cells, 0 or more`);
+    if (h.thickness !== undefined && !(isNum(h.thickness) && h.thickness > 0 && h.thickness <= 4)) e.push(`${at}.thickness: cells, above 0 and at most 4`);
+    originError(h, at, e);
+  });
   const walls = m.walls;
   if (walls === undefined) return e;
   if (!Array.isArray(walls)) return [...e, 'walls: an array'];
@@ -567,6 +595,8 @@ export function validateDungeon(raw: unknown): string[] {
     if (r?.edgeSides !== undefined && r.edge === undefined) e.push(`${at}.edgeSides: goes with edge`);
     if (r?.partition !== undefined && !(isNum(r.partition) && r.partition >= 0.2 && r.partition <= 4)) e.push(`${at}.partition: 0.2..4`);
     if (r?.fill !== undefined && !ROOM_FILLS.includes(r.fill)) e.push(`${at}.fill: one of ${ROOM_FILLS.join(', ')}`);
+    if (r?.flooded !== undefined && typeof r.flooded !== 'boolean') e.push(`${at}.flooded: true or false`);
+    else if (r?.flooded && !isFloor(r)) e.push(`${at}.flooded: goes with fill floor or open`);
     if (r?.href !== undefined && hrefError(r.href)) e.push(`${at}.href: ${hrefError(r.href)}`);
     if (r?.hand !== undefined && !(Array.isArray(r.hand) && r.hand.every(f => typeof f === 'string'))) e.push(`${at}.hand: field names`);
     if (r?.anchor !== undefined && !isPoint(r.anchor)) e.push(`${at}.anchor: [x, y] in cells`);
@@ -817,6 +847,7 @@ export function removeRoom(m: DungeonSpec, id: string): number {
   const before = m.corridors.length;
   m.rooms = m.rooms.filter(r => r.id !== id);
   if (m.connections) m.connections = m.connections.filter(c => c.a !== id && c.b !== id);
+  if (m.hulls) m.hulls = m.hulls.map(h => (h.rooms ? { ...h, rooms: h.rooms.filter(r => r !== id) } : h)).filter(h => !h.rooms || h.rooms.length > 0);
   m.corridors = withoutDangling(m.corridors.filter(c => ![c.from, c.to].some(e => 'room' in e && e.room === id)));
   return before - m.corridors.length;
 }

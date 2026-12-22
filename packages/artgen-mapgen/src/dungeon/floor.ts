@@ -8,7 +8,7 @@
  */
 import { sharedEdges, type P } from './geom.ts';
 import { inPolygon, type CorridorGeom, type DoorGeom, type DungeonLayout } from './layout.ts';
-import type { DungeonSpec } from './spec.ts';
+import { isFloor, type DungeonSpec } from './spec.ts';
 
 /** Whether (x, y) is on a built corridor's floor: within half its width of a run, each run reaching half a width past its ends. */
 export function inBand(pts: number[], width: number, x: number, y: number): boolean {
@@ -34,7 +34,7 @@ export const ownerName = (spec: DungeonSpec, o: Owner): string => ('room' in o ?
 /** Every unit whose floor holds (x, y): rooms first, in file order, then corridors. Cellars and yards are not floor, unless `all`. */
 export function ownersAt(l: DungeonLayout, x: number, y: number, all = false): Owner[] {
   const out: Owner[] = [];
-  l.rooms.forEach((g, i) => { const f = g.room.fill ?? 'floor'; if ((all || f === 'floor' || f === 'building') && inPolygon(g.outline, x, y)) out.push({ room: i }); });
+  l.rooms.forEach((g, i) => { if ((all || isFloor(g.room) || g.room.fill === 'building') && inPolygon(g.outline, x, y)) out.push({ room: i }); });
   l.corridors.forEach((c, i) => { if (inCorridor(c, x, y)) out.push({ corridor: i }); });
   return out;
 }
@@ -170,7 +170,7 @@ function apart(l: DungeonLayout, a: Owner, b: Owner, seg: [P, P]): [P, P][] {
  */
 export function corridorBoundaries(l: DungeonLayout): Boundary[] {
   const out: Boundary[] = [], pieces = l.corridors.map(corridorPieces);
-  const floors = l.rooms.filter(g => (g.room.fill ?? 'floor') === 'floor');
+  const floors = l.rooms.filter(g => isFloor(g.room));
   const meet = (a: Owner, b: Owner, pa: number[], pb: number[]) => { for (const seg of sharedEdges(pa, pb)) for (const s of apart(l, a, b, seg)) out.push({ a, b, seg: s }); };
   l.corridors.forEach((c, i) => {
     if (c.outline) return;

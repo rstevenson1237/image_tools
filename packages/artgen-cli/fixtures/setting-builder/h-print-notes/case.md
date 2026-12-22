@@ -26,10 +26,10 @@ render: ok
 
 - 20 rooms, 10 corridors; `check` finds nothing.
 - At `--fit 110x150mm` the exit notes of H-1 (`Up to G.19`, `Up to B.10`) and H-12 (`Down to I.1`) are each one whole line,
-  placed off every other room's floor with a leader to its stair; H.1 and H.12 keep their own labels (#63).
+  placed off every other room's floor with a leader to its stair; every room's label is placed, H.1's beside its
+  room with a leader (#63, #89).
 
 ## Does not yet draw well
 
-- H.15's label is not placed at `--fit 110x150mm` (it was not before #63 either).
 - At this size H-1 (2 × 4 cells, about 4 × 8 mm) is smaller than its two 5 mm stair marks, which overlap each other.
 - F.1 and G.1 (levels F and G, not in this file) are reported unplaced by the consumer's own draw step.

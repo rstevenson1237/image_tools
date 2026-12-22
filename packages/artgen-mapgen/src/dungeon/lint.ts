@@ -10,7 +10,8 @@ import { fileMarks, withMarks } from './marks.ts';
 import { roomLabelLayout } from './roomlabels.ts';
 import { area2, lineLength, samples, segmentCross, segmentDistance, selfCrossing, sharedEdges, type P } from './geom.ts';
 import { inPolygon, layoutDungeon, type DungeonLayout, type RoomGeom } from './layout.ts';
-import { corridorWallsOn, sharedWallsOn, type DungeonSpec, type Issue } from './spec.ts';
+import { layoutHulls } from './hulls.ts';
+import { corridorWallsOn, isFloor, sharedWallsOn, type DungeonSpec, type Issue } from './spec.ts';
 
 export type Severity = 'error' | 'warning';
 /** A finding: where, what, how bad, and a stable `id` for its kind, so a consumer can raise chosen kinds to errors (`CHECK_IDS`). */
@@ -48,6 +49,7 @@ export const CHECK_IDS = {
   'marks-overlap': 'two of a room\'s exit marks are drawn on each other',
   'label-overlap': 'a label lies over another label',
   'outside-bounds': 'a room or corridor has floor outside the level\'s bounds',
+  'outside-hull': 'a room stands across or outside the line of the hull it belongs to',
   'in-keep-out': 'a room or corridor has floor on an area of rock or a void',
 } as const;
 export type CheckId = keyof typeof CHECK_IDS;
@@ -150,7 +152,7 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
 
   // floor rooms that touch run together as one floor when no wall is drawn between them
   if (!sharedWallsOn(spec)) {
-    const floors = l.rooms.filter(g => (g.room.fill ?? 'floor') === 'floor');
+    const floors = l.rooms.filter(g => isFloor(g.room));
     for (let a = 0; a < floors.length; a++) for (let b = a + 1; b < floors.length; b++) {
       const A = floors[a], B = floors[b], along = sharedEdges(A.outline, B.outline).reduce((s, [p, q]) => s + Math.hypot(q[0] - p[0], q[1] - p[1]), 0);
       if (along > 1e-6) add('rooms-merge', 'warning', `rooms[${B.index}]`, `${B.room.id} touches ${A.room.id} along ${along.toFixed(1)} cells and shared walls are off, so their floors run together; leave style.sharedWalls unset (or true)`);
@@ -297,6 +299,11 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
       const [v, i] = k.split(',').map(Number);
       add('in-keep-out', 'warning', name(v).path, `${name(v).what} has ${n} cell${n === 1 ? '' : 's'} of floor on areas[${i}] (${spec.areas![i].kind}${spec.areas![i].label ? ` "${spec.areas![i].label}"` : ''})`);
     }
+  }
+
+  for (const h of layoutHulls(spec, l)) {
+    for (const id of h.outside) add('outside-hull', 'warning', `hulls[${h.index}]`, `${id} is not wholly inside the hull; move its line, or name the hull's own rooms in hulls[${h.index}].rooms`);
+    if (h.ring.some((v, i) => v < 0 || v > (i % 2 ? spec.rows : spec.cols))) add('off-sheet', 'warning', `hulls[${h.index}]`, `the hull runs off the sheet; \`artgen dungeon fit\` makes room for it`);
   }
 
   // marks (the overlay, and the marks rooms' exits and areas' labels add): off the sheet, symbols on a badge, labels on labels
