@@ -130,7 +130,7 @@ function tone(out: Float64Array, b: Filled<ToneBlock>, s: Setting, r: Random): v
     for (let i = 0; i < n && from + i < out.length; i++) {
       const t = i / rate, x = b.decay > 0 ? Math.max(0, (t - b.attack - b.hold) / b.decay) : 0;
       const e = t < b.attack ? t / b.attack : (1 - x) * (1 - x);
-      const hz = (b.pitch + (b.slide * t) / one) * shift + (b.vibrato ? b.vibrato * sin(TAU * b['vibrato-rate'] * t) : 0), d = Math.max(0, Math.min(hz, top)) / rate;
+      const hz = (b.pitch + (b.slide * t) / one) * shift * (b.vibrato ? 1 + b.vibrato * sin(TAU * b['vibrato-rate'] * t) : 1), d = Math.max(0, Math.min(hz, top)) / rate;
       const v = b.wave === 'noise' ? both(r) : b.wave === 'sine' ? sin(TAU * p) : b.wave === 'triangle' ? (p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4)
         : d === 0 ? 0 : b.wave === 'saw' ? saw(p, d) : square(p, d);
       out[from + i] += v * e * loud;
