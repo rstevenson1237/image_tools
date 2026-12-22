@@ -5,11 +5,12 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test, vi } from 'vitest';
-import { dungeon, map } from 'artgen-core';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { dungeon, map, rasterizeSvg, settlement } from 'artgen-core';
 import { main } from './cli.ts';
 import { readDungeon } from './dungeon.ts';
 import { readMap } from './map.ts';
+import { initNodeMapSvg } from './node-svg.ts';
 
 const FIXTURES = fileURLToPath(new URL('../fixtures/setting-builder/', import.meta.url));
 
@@ -257,5 +258,36 @@ describe('#64 --fit with a furniture band on the right and a legend', () => {
       expect(Math.max(r.svg.width / w, r.svg.height / h)).toBeGreaterThan(0.97);
       expect(r.warnings).toEqual([]); // the band fits where the file puts it
     }
+  });
+});
+
+describe('a window as a PNG is the full PNG cut to it (resvg loses layers that stand in one another)', () => {
+  const read = (name: string, kind: string) => JSON.parse(readFileSync(join(FIXTURES, name, `${kind}.json`), 'utf8'));
+  // the layers that depend on the window are off: the furniture, and an exit's note, which is kept inside it
+  const off = { legend: false, scale: false, title: false, compass: false, labels: false, numbers: false }, k = 12;
+  const { underlay: _, ...keep } = read('keep', 'dungeon');
+  const cases: [string, { cols: number; rows: number }, (o: { ppu: number; crop?: [number, number, number, number] }) => string][] = [
+    ...(['ha-open-air', 'd-corner-arch', 'hb-label'] as const).map((n): (typeof cases)[number] => { const s = dungeon.parseDungeon(read(n, 'dungeon')); return [`${n}: bounds and a grid on the floor`, s, o => dungeon.renderDungeonSvg(s, { ...o, layers: { ...off, exits: false } })]; }),
+    (s => ['keep: an enclosing wall with gates', s, o => dungeon.renderDungeonSvg(s, { ...o, layers: { ...off, exits: false } })] as (typeof cases)[number])(dungeon.parseDungeon(keep)),
+    (s => ['a-kept-buildings: a settlement\'s walls with gates', s, o => settlement.renderSettlementSvg(s, { ...o, layers: off })] as (typeof cases)[number])(settlement.parseSettlement({ ...read('a-kept-buildings', 'settlement'), walls: [{ id: 'w', kind: 'stone', closed: true, thickness: 1, points: [14, 22, 125, 22, 125, 199, 14, 199], gates: [{ at: [70, 22], kind: 'gate', width: 2 }, { at: [70, 199], kind: 'gate', width: 2 }] }] })),
+  ];
+  beforeAll(initNodeMapSvg);
+  test.each(cases)('%s', (_name, s, svg) => {
+    const W = s.cols * k, full = rasterizeSvg(svg({ ppu: k }), W, s.rows * k), w = Math.floor(s.cols / 4), h = Math.floor(s.rows / 4);
+    for (const fx of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) {
+      const x = Math.round((s.cols - w) * fx), y = Math.round((s.rows - h) * fy), cut = rasterizeSvg(svg({ ppu: k, crop: [x, y, w, h] }), w * k, h * k);
+      let wrong = 0;
+      for (let j = 0; j < h * k; j++) for (let i = 0; i < w * k; i++) {
+        const a = (j * w * k + i) * 4, b = ((j + y * k) * W + i + x * k) * 4;
+        if (Math.abs(cut.d[a] - full.d[b]) + Math.abs(cut.d[a + 1] - full.d[b + 1]) + Math.abs(cut.d[a + 2] - full.d[b + 2]) > 90) wrong++;
+      }
+      expect(wrong / (w * h * k * k), `window ${x},${y},${w},${h}`).toBeLessThan(0.002);
+    }
+  }, 60_000);
+  test('a window with a legend band: nothing of the map runs into the band', () => {
+    const s = dungeon.parseDungeon(read('ha-open-air', 'dungeon')), o = { ppu: k, crop: [10, 8, 10, 10] as [number, number, number, number] }, size = dungeon.dungeonRenderSize(s, o), g = rasterizeSvg(dungeon.renderDungeonSvg(s, o), Math.round(size.width), Math.round(size.height));
+    // the line of paper just under the map's frame
+    const j = 10 * k + 2;
+    for (let i = 0; i < Math.floor(size.width) - 1; i++) expect([...g.d.slice((j * g.w + i) * 4, (j * g.w + i) * 4 + 3)], `x ${i}`).toEqual([255, 255, 255]);
   });
 });

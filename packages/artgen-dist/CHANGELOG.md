@@ -12,6 +12,8 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - Settlements and dungeons over a terrain map (`underlay`): the PNG shows the map. It failed with `unreachable`, or left the map out without
   a word, when the map was much larger than the sheet; `map render --crop` to PNG failed the same way when no river was in the window. The ground
   also sits exactly where `underlay.origin` puts it: on a map of 1-mile cells it could be half a 5 ft square off, in SVG too (#88).
+- `--crop` and `--room` to PNG: a level or settlement keeps its rock, grid and gated walls in every window. A window away from the
+  top left could lose them, or fail. The SVG looked right, and a render of the whole sheet is unchanged.
 
 **Level maps (issues #89, #91, #92, from setting_builder)**
 - A room's label that finds no clear spot at its anchor or by a wall takes the nearest clear spot in the room, then a smaller size,

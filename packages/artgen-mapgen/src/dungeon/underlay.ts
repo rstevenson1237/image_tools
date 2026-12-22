@@ -46,8 +46,19 @@ export function underlaySvg(spec: UnderlaySheet, map: MapSpec, k: number, field?
   return `<g id="underlay">${placed}</g>`;
 }
 
-/** A sheet's parts clipped to its window, with an underlay among them left outside the clip (see `clipped`: no layer goes in another). */
-export function clipSheet(parts: string[], fr: Frame): string {
+/** Whether `fr` is a window on a `w` by `h` px sheet, not the whole of it. */
+export const isWindow = (fr: Frame, w: number, h: number): boolean => fr.x > 0 || fr.y > 0 || fr.r < w || fr.b < h;
+
+/**
+ * A sheet's parts as drawn in the picture. The whole sheet is clipped to its frame, with an underlay among the parts left outside
+ * the clip. A window on it (`window`) is not clipped: its layers clip and mask themselves, and no layer may stand in another
+ * (see `clipped`). The picture's edge cuts the parts there, and paper is laid over what runs into the furniture band.
+ */
+export function clipSheet(parts: string[], fr: Frame, window: boolean, band: { right: number; bottom: number }, paper: string): string {
+  if (window) {
+    const lay = (x: number, y: number, w: number, h: number) => (w > 0 && h > 0 ? `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="${paper}"/>` : '');
+    return parts.join('') + lay(fr.r, fr.y, band.right, fr.h + band.bottom) + lay(fr.x, fr.b, fr.w, band.bottom);
+  }
   const at = parts.findIndex(g => g.startsWith('<g id="underlay">'));
   if (at < 0) return `<g clip-path="url(#map-clip)">${parts.join('')}</g>`;
   return clipped(parts.slice(0, at).join(''), fr) + parts[at] + clipped(parts.slice(at + 1).join(''), fr);

@@ -7,7 +7,7 @@
  * top, so where a corridor runs into a room (or two rooms overlap) the walls between them disappear on their own.
  */
 import { rng } from 'artgen-primitives/lib/rng.ts';
-import { compassSvg, esc, FONT, haloText, n1 } from 'artgen-primitives/lib/svgdraw.ts';
+import { compassSvg, esc, FONT, haloText, n1, windowRect } from 'artgen-primitives/lib/svgdraw.ts';
 import { pathData } from 'artgen-primitives/lib/trace.ts';
 import { frameOf, sizeAttrs, type Crop, type SizeUnit } from 'artgen-primitives/lib/view.ts';
 import type { MapField } from '../map/generate.ts';
@@ -20,7 +20,7 @@ import { wavyEdges } from './edging.ts';
 import { layoutExits } from './exits.ts';
 import { area2 } from './geom.ts';
 import { coversContent, placeFurniture, type FurnitureItem, type FurnitureLayout } from './furniture.ts';
-import { clipSheet, underlaySvg } from './underlay.ts';
+import { clipSheet, isWindow, underlaySvg } from './underlay.ts';
 import { nameSize, numberSize, roomLabelLayout } from './roomlabels.ts';
 import { markScale, NOTE_OF, withMarks } from './marks.ts';
 import { ownersAt } from './floor.ts';
@@ -412,7 +412,9 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
 
   // the level's ground: the rock and the grid are drawn inside it
   if (spec.bounds) defs.push(`<clipPath id="bounds-clip"><path d="${pathData([{ pts: spec.bounds, closed: true }], k)}"/></clipPath>`);
-  const inBounds = (g: string) => (spec.bounds ? `<g clip-path="url(#bounds-clip)">${g}</g>` : g);
+  // in a window, a clipped or masked layer holds a rect over it and none stands in another (see `clipped` in svgdraw.ts)
+  const window = isWindow(fr, W, H), pane = window ? windowRect(fr) : '';
+  const inBounds = (g: string) => (spec.bounds ? `<g clip-path="url(#bounds-clip)">${pane}${g}</g>` : g);
   const wet = on.water ? l.rooms.filter(g => g.room.flooded) : [];
   if (wet.length || (on.rock && rock === 'water')) defs.push(wavePattern(k, pal.ink));
   if (on.rock) {
@@ -486,7 +488,7 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
       const ring = pathData([{ pts: w.ring, closed: true }], k), th = w.thickness * k, cut = w.gates.map(gt => `<rect x="${n1(-gt.width * k / 2)}" y="${n1(-th)}" width="${n1(gt.width * k)}" height="${n1(2 * th)}" transform="translate(${n1(gt.x * k)} ${n1(gt.y * k)}) rotate(${n1(gt.angle)})" fill="#000"/>`).join('');
       const mid = `gates-${w.index}`;
       if (cut) defs2.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${cut}</mask>`);
-      g += `<g id="wall-${w.index}"><g${cut ? ` mask="url(#${mid})"` : ''}><path d="${ring}" fill="none" stroke="${WALL}" stroke-width="${n1(th)}" stroke-linejoin="miter"/></g>`;
+      g += `<g id="wall-${w.index}"><g${cut ? ` mask="url(#${mid})"` : ''}>${cut ? pane : ''}<path d="${ring}" fill="none" stroke="${WALL}" stroke-width="${n1(th)}" stroke-linejoin="miter"/></g>`;
       const tower = (tw: { x: number; y: number; shape: string; size: number }) => {
         const r = (tw.size * k) / 2, ring2 = Math.max(1, th * 0.4);
         return tw.shape === 'square'
@@ -524,7 +526,8 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
     g += `<path d="${line(s)}" stroke="${pal.grid}" stroke-opacity="${mainOp}" stroke-width="${n1(1.1 * u)}"/>`;
     const clip = spec.grid.clip === 'floor';
     if (clip) defs.push(`<mask id="floor-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">${floor('#ffffff', 0)}</mask>`);
-    parts.push(inBounds(`<g id="grid" fill="none"${clip ? ' mask="url(#floor-mask)"' : ''}>${g}</g>`));
+    const mask = clip ? ' mask="url(#floor-mask)"' : '';
+    parts.push(window ? `<g id="grid" fill="none"${mask}${spec.bounds ? ' clip-path="url(#bounds-clip)"' : ''}>${pane}${g}</g>` : inBounds(`<g id="grid" fill="none"${mask}>${g}</g>`));
   }
 
   // wavy edging along rooms' walls (a curtain, drapery, a rubble margin)
@@ -613,5 +616,5 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   const band = furn.band.right || furn.band.bottom ? `<rect x="${n1(out.x)}" y="${n1(out.y)}" width="${n1(out.w)}" height="${n1(out.h)}" fill="${PAPER}"/>` : '';
   const frame = band ? `<rect x="${n1(fr.x)}" y="${n1(fr.y)}" width="${n1(fr.w)}" height="${n1(fr.h)}" fill="none" stroke="${INK}" stroke-width="${n1(1.5 * u)}"/>` : '';
   // with no band, the furniture is drawn on the map, inside its clip; with one, over the band and the frame
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join('')}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr)}${frame}${band ? drawn : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs(out, o.unit)} font-family="${FONT}"><defs>${defs.join('')}<clipPath id="map-clip"><rect x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"/></clipPath></defs>${band}${clipSheet(band ? parts : [...parts, drawn], fr, window, furn.band, PAPER)}${frame}${band ? drawn : ''}</svg>`;
 }
