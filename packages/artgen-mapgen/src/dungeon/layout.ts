@@ -525,6 +525,7 @@ export function fitDungeon(spec: DungeonSpec, margin = 2): DungeonSpec {
   }
   // the walls and the underlay move with the rooms: a wall's own line and its gates, and the map unit at the corner
   for (const g of out.rings ?? []) { if (g.at) g.at = [g.at[0] + dx, g.at[1] + dy]; if (g.points) g.points = mv(g.points); }
+  for (const g of out.grids ?? []) if (g.at) g.at = mvAt(g.at);
   for (const h of out.hulls ?? []) if (h.poly) h.poly = mv(h.poly);
   if (out.bounds) out.bounds = mv(out.bounds);
   for (const a of out.areas ?? []) a.points = mv(a.points);

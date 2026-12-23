@@ -120,6 +120,10 @@ export const DUNGEON_SCHEMA: Schema = {
       towers: obj('towers', { shape: oneOf('round or square', ['round', 'square']), size: num('cells across (default 3)'), at: anyOf('at the corners or at these vertices', { const: 'corners' }, arr('', { type: 'integer' })) }, ['shape']),
       gates: arr('gates', obj('a gate', { at: point('near the wall'), kind: oneOf('gate or postern', ['gate', 'postern']), room: str('the room it opens into'), width: num('cells') }, ['at', 'kind'])), origin,
     })),
+    grids: arr('rooms whose grid is turned with them; the rest of the map keeps its square grid', obj('a turned grid', {
+      rooms: arr('the rooms it is drawn in, and in the corridors between two of them', { type: 'string' }), angle: num('degrees, clockwise on the page, -180..180'),
+      at: point('where two main lines cross (default: the first corner of the first room)'), origin,
+    }, ['rooms', 'angle'])),
     hulls: arr('ship hulls the rooms stand inside: solid in the rock\'s colour between the outline and the rooms', obj('a hull', {
       id: str('its id'), rooms: arr('the rooms it goes round (default: all of them)', { type: 'string' }), poly: points('its own line'), bow: oneOf('the way the bow points (default n)', SIDES),
       inset: num('cells clear of the rooms at the beam, half of that at the ends (default 1)'), thickness: num('the line\'s width, cells, at most 4 (default 0.4)'), origin,

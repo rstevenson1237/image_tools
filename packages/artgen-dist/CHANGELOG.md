@@ -36,6 +36,10 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - `check` reports `corridor-along-wall` for a natural passage too, where `style.sharedWalls` is `"rooms"` or `false`.
 - New exit marks and symbols `shaft-up` and `shaft-down`, each with its own legend entry (#103).
 
+**Turned grids (issue #104, from setting_builder)**
+- New `grids: [{ "rooms": ["g1", "g2"], "angle": 30 }]`: the grid turns with a group of rooms set at an angle, on their floor only
+  (`artgen dungeon update <id> --grids '<json>'`). Optional: a file without it is drawn as before.
+
 ## 0.15.0 — 2026-12-09
 
 mapgen 0.14.0 → 0.14.1

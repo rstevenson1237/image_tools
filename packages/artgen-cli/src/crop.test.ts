@@ -268,6 +268,7 @@ describe('a window as a PNG is the full PNG cut to it (resvg loses layers that s
   const { underlay: _, ...keep } = read('keep', 'dungeon');
   const cases: [string, { cols: number; rows: number }, (o: { ppu: number; crop?: [number, number, number, number] }) => string][] = [
     ...(['ha-open-air', 'd-corner-arch', 'hb-label'] as const).map((n): (typeof cases)[number] => { const s = dungeon.parseDungeon(read(n, 'dungeon')); return [`${n}: bounds and a grid on the floor`, s, o => dungeon.renderDungeonSvg(s, { ...o, layers: { ...off, exits: false } })]; }),
+    ((file, rooms) => { const s = dungeon.parseDungeon({ ...file, grids: [{ rooms, angle: 30 }] }); return ['ha-open-air: a turned grid in two rooms', s, o => dungeon.renderDungeonSvg(s, { ...o, layers: { ...off, exits: false } })] as (typeof cases)[number]; })(read('ha-open-air', 'dungeon'), read('ha-open-air', 'dungeon').rooms.slice(0, 2).map((r: { id: string }) => r.id)),
     (s => ['keep: an enclosing wall with gates', s, o => dungeon.renderDungeonSvg(s, { ...o, layers: { ...off, exits: false } })] as (typeof cases)[number])(dungeon.parseDungeon(keep)),
     (s => ['a-kept-buildings: a settlement\'s walls with gates', s, o => settlement.renderSettlementSvg(s, { ...o, layers: off })] as (typeof cases)[number])(settlement.parseSettlement({ ...read('a-kept-buildings', 'settlement'), walls: [{ id: 'w', kind: 'stone', closed: true, thickness: 1, points: [14, 22, 125, 22, 125, 199, 14, 199], gates: [{ at: [70, 22], kind: 'gate', width: 2 }, { at: [70, 199], kind: 'gate', width: 2 }] }] })),
   ];

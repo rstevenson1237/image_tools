@@ -7,7 +7,7 @@
 import { rng } from 'artgen-primitives/lib/rng.ts';
 import { polygonArea, sharedEdges } from './geom.ts';
 import { idSeed, roomOutline } from './layout.ts';
-import { polyBox, withoutDangling, type Block, type Connection, type DungeonSpec, type Room } from './spec.ts';
+import { polyBox, pruneGrids, withoutDangling, type Block, type Connection, type DungeonSpec, type Room } from './spec.ts';
 
 type Rect = [number, number, number, number];
 
@@ -151,6 +151,7 @@ export function applyBlock(spec: DungeonSpec, id: string): { spec: DungeonSpec; 
   });
   out.corridors = withoutDangling(kept);
   if (out.corridors.length < kept.length) dropped.push(`${kept.length - out.corridors.length} corridor(s) that joined those`);
+  pruneGrids(out);
   return { spec: out, dropped };
 }
 
@@ -162,6 +163,7 @@ export function removeBlock(spec: DungeonSpec, id: string): void {
   spec.rooms = spec.rooms.filter(r => !gone.has(r.id));
   if (spec.connections) { spec.connections = spec.connections.filter(c => !gone.has(c.a) && !gone.has(c.b)); if (!spec.connections.length) delete spec.connections; }
   spec.corridors = withoutDangling(spec.corridors.filter(c => ![c.from, c.to].some(e => 'room' in e && gone.has(e.room))));
+  pruneGrids(spec);
 }
 
 /** The block's room nearest a point (a corridor to the block runs to it). */

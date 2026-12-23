@@ -80,7 +80,7 @@ export function generateDungeon(spec: DungeonSpec): DungeonSpec {
   if (g.entrance && placed.length) corridors.unshift(entrance(spec, placed[0], placed[0].shape === 'cave' ? null : 'door'));
   out.rooms = placed;
   out.corridors = corridors;
-  delete out.connections; delete out.blocks;
+  delete out.connections; delete out.blocks; delete out.grids;
   return out;
 }
 
@@ -156,6 +156,7 @@ function generateDense(spec: DungeonSpec): DungeonSpec {
   }
   readingOrder(placed);
   out.rooms = placed;
+  delete out.grids;
   out.connections = joinTouching(placed, r, g.loops, g.doors);
   if (!out.connections.length) delete out.connections;
   out.corridors = g.entrance && placed.length ? [entrance(spec, edgeRoom(spec, placed), 'door')] : [];
@@ -185,7 +186,7 @@ function generateBlocks(spec: DungeonSpec): DungeonSpec {
     boxes.push([x, y, w, h]); break;
   }
   let out: DungeonSpec = { ...structuredClone(spec), rooms: [], corridors: [], blocks: [] };
-  delete out.connections;
+  delete out.connections; delete out.grids;
   boxes.sort((a, b) => Math.floor(a[1] / 6) - Math.floor(b[1] / 6) || a[0] - b[0]);
   boxes.forEach(([x, y, w, h], k) => {
     const id = `b${k + 1}`, split = { mode: 'bsp' as const, min: g.minSize, seed: int(1, 1e6) }, roll = r();

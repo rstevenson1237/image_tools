@@ -34,6 +34,7 @@ export function syncDungeon(target: DungeonSpec, from: DungeonSpec, origin: stri
   const corridors = take('corridors', target.corridors, from.corridors), walls = take('walls', target.walls ?? [], from.walls ?? []);
   const connections = take('connections', target.connections ?? [], from.connections ?? []);
   const hulls = target.hulls?.length || from.hulls?.length ? take('hulls', target.hulls ?? [], from.hulls ?? []) : undefined;
+  const grids = target.grids?.length || from.grids?.length ? take('grids', target.grids ?? [], from.grids ?? []) : undefined;
   const labels = take('labels', target.overlay.labels, from.overlay.labels), symbols = take('symbols', target.overlay.symbols, from.overlay.symbols);
   const ids = new Set(rooms.list.map((r: Room) => r.id));
   // a kept entry that refers to a room the sync removed is dropped
@@ -62,9 +63,11 @@ export function syncDungeon(target: DungeonSpec, from: DungeonSpec, origin: stri
   const keptConnections = dropped('connections', connections.list, target.connections ?? [], c => [c.a, c.b]);
   const keptWalls = dropped('walls', walls.list, target.walls ?? [], w => [...(w.rooms ?? []), ...(w.gates ?? []).flatMap(g => (g.room ? [g.room] : []))]);
   const keptHulls = hulls && dropped('hulls', hulls.list, target.hulls ?? [], h => h.rooms ?? []);
+  const keptGrids = grids && dropped('grids', grids.list, target.grids ?? [], g => g.rooms);
   const spec = parseDungeon({
     ...target, rooms: rooms.list, corridors: keptCorridors, ...((target.walls?.length || from.walls?.length) && { walls: keptWalls }),
     ...((target.connections?.length || from.connections?.length) && { connections: keptConnections }),
+    ...(keptGrids && { grids: keptGrids }),
     ...(keptHulls && { hulls: keptHulls }),
     overlay: { labels: labels.list, symbols: symbols.list },
   });
