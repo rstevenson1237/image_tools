@@ -1,6 +1,6 @@
 {
   "version": "0.15.0",
-  "build": "8fbb64e",
+  "build": "5d36267",
   "modules": {
     "core": "0.15.0",
     "art": "0.15.0",
@@ -130,7 +130,7 @@
     ".claude/commands/artgen-map.md": "e9761c50c8dde955",
     ".claude/commands/artgen-settlement.md": "c2cbb814a69662a7",
     ".claude/skills/dungeon-design/SKILL.md": "058555d0d34604ce",
-    ".claude/skills/dungeon-map/SKILL.md": "98a656354eaf9ee7",
+    ".claude/skills/dungeon-map/SKILL.md": "edede0f7f0e11938",
     ".claude/skills/settlement-map/SKILL.md": "618389ababf994b8",
     ".claude/skills/terrain-map/SKILL.md": "c5510ec0d25d8206",
     "tools/artgen/artgen-maps.js": "c55ca344310c684f"

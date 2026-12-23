@@ -113,11 +113,12 @@ room with a leader; `room set <rid> --label-at n|s|w|e|c` holds them. `render --
 `unplaced`, and `check` warns: move a symbol or give a `--label-at`. Look at the size it will be printed at (`--fit`): a crowded room is where labels move.
 The legend (`style --legend on`) names the symbols used, locked, secret and barred doors, and open and flooded rooms. A player copy with
 secret doors in it therefore says so in its legend too.
-A stair or a way out inside a room: `room set <rid> --exits '[{"kind":"stairs-down","side":"n","text":"Down to the crypt"}]'`.
+A stair or a way out inside a room: `room set <rid> --exits '[{"kind":"stairs-down","side":"n","text":"Down to the crypt"}]'` (kinds: `stairs-up stairs-down shaft-up shaft-down arrow`; a shaft is a ladder or a rope between levels).
 Solid ground instead of hatching: `style --rock solid --rock-color #bdbdbd`; heavier walls between rooms: `style --partition 2` (one wall: `connect … --weight`; every wall of one room: `room set <rid> --partition 0.4`).
 A look to start from: `style --preset dark` (solid dark rock, a one-cell grid, plain numerals, vanishing outer walls) or `--preset blueprint`; colours with `--ink-color --wall-color --floor-color --grid-color --rock-color` (#rrggbb).
 Edging along a room's walls: `room set <rid> --edge wavy [--edge-sides n,w]`. A line with no floor (a ring of dashes, an illusory wall): `ring <id> add circle --at 11.5,11.5 --r 4.4 [--line solid] [--dash 0.5,0.3]` (or `add poly --points …`; `rm <i>`).
 New symbols: `spiral-stair pit-filled pool-filled arch-stair curved-arrow`; `symbol <id> stairs --at 20,10 --scale-x 0.8 --scale-y 4` draws one stair run, `symbol <id> curved-arrow --at 5,5 --sweep -90` turns the other way.
+Rooms set at an angle (as `poly` rooms): `update --grids '[{"rooms":["g1","g2"],"angle":30}]'` turns the grid with them, on their floor and in the corridors between them; the rest of the map keeps its square grid. `"at":[x,y]` sets where two main lines cross (default: the first corner of the first room).
 The level's own outline and rock or shafts inside it: `update --bounds x,y,… --areas '[{"points":[…],"kind":"void","label":"Shaft"}]'`.
 
 ## 4. Render and hand over
