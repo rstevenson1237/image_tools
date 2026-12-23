@@ -30,6 +30,14 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - The `dungeon-map` and `dungeon-design` skills cover open-air and flooded rooms, ships, water, and where a crowded room's label goes.
 - All new fields are optional: the dungeon format is still 2.
 
+**Passages and shafts (issues #100 to #103, from setting_builder)**
+- A natural passage keeps a wall between it and a room it runs past (#100), and between it and another passage beside it (#101). It
+  could wander into either, so the floors ran together. A passage with nothing beside it is drawn as before.
+- The wall a room shares with a passage that turns off a diagonal beside it has no gap (#102). A corridor's floor in `facts` and
+  `check` now ends where it is drawn at such a bend; it reached a little past it.
+- `check` reports `corridor-along-wall` for a natural passage too, where `style.sharedWalls` is `"rooms"` or `false`.
+- New exit marks and symbols `shaft-up` and `shaft-down`, each with its own legend entry (#103).
+
 ## 0.15.0 — 2026-12-09
 
 mapgen 0.14.0 → 0.14.1

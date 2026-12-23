@@ -2944,6 +2944,8 @@ curtain    Curtain (along an edge or across a passage)
 dais       Dais (a raised floor, by its outline)
 gate       Gate (a break in a wall line)
 ladder     Ladder / shaft
+shaft-up   Shaft up (a ladder or rope to the level above)
+shaft-down Shaft down (a ladder or rope to the level below)
 pillar     Pillar
 statue     Statue
 altar      Altar
@@ -2983,6 +2985,8 @@ exit 0
     "dais",
     "gate",
     "ladder",
+    "shaft-up",
+    "shaft-down",
     "pillar",
     "statue",
     "altar",
@@ -5658,7 +5662,7 @@ exit 0
 }
 
 $ artgen dungeon symbol crypt dragon --at 1,1 --root <root>
-threw: unknown symbol dragon (have: stairs, stairs-up, stairs-down, curtain, dais, gate, ladder, pillar, statue, altar, chest, trap, pit, pool, fountain, rubble, throne, bed, table, coffin, barrel, crate, fire, web, bones, skull, door, arrow, spiral-stair, pit-filled, pool-filled, arch-stair, curved-arrow)
+threw: unknown symbol dragon (have: stairs, stairs-up, stairs-down, curtain, dais, gate, ladder, shaft-up, shaft-down, pillar, statue, altar, chest, trap, pit, pool, fountain, rubble, throne, bed, table, coffin, barrel, crate, fire, web, bones, skull, door, arrow, spiral-stair, pit-filled, pool-filled, arch-stair, curved-arrow)
 
 $ artgen dungeon overlay crypt rm symbol 1 --root <root>
 exit 0
@@ -8882,6 +8886,8 @@ stairs-down  Stairs down (fall toward its angle)
 curtain      Curtain (along an edge or across a passage)
 dais         Dais (a raised floor, by its outline)
 ladder       Ladder / shaft
+shaft-up     Shaft up (a ladder or rope to the level above)
+shaft-down   Shaft down (a ladder or rope to the level below)
 pillar       Pillar
 statue       Statue
 altar        Altar
@@ -8940,6 +8946,8 @@ exit 0
     "curtain",
     "dais",
     "ladder",
+    "shaft-up",
+    "shaft-down",
     "pillar",
     "statue",
     "altar",

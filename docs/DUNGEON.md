@@ -40,8 +40,9 @@ it, with a leader into the room. `labelAt` holds it by a wall (`"n"`), at the an
   "exits": [{ "kind": "stairs-down", "side": "n", "text": "Down to H.1" }] }
 ```
 
-`exits` are ways out of the map inside a room: the mark a cell in from the wall (at most a third of the room's depth),
-turned toward it, and its note on the room's side of it; or at `at`. The note is kept on the room's floor: centred on its mark,
+`exits` are ways out of the map inside a room: `stairs-up`, `stairs-down`, `shaft-up`, `shaft-down` (a ladder or a rope between
+levels; it stands upright by any wall) or `arrow`. The mark stands a cell in from the wall (at most a third of the room's depth),
+turned toward it, with its note on the room's side of it; or at `at`. The note is kept on the room's floor: centred on its mark,
 moved off the walls, and broken into lines where the room is narrower than it, and the mark and its note move together to stay
 inside the room's height. Exits on one wall share it: each gets its own stretch (a north or south wall's width divided between
 them; on an east or west wall each mark and note sit together in a stretch of the height), so two exits never fall on one point.
@@ -116,6 +117,9 @@ draws every door as a square with a jamb each side, in place of the thin bar.
 room, room and corridor, corridor and corridor), with no wall where one floor runs into another (a corridor into its room,
 two corridors sharing cells) or at a connection's opening. `"rooms"` draws them between rooms only (what format 1's `true`
 was); `false` draws none, so floors that touch run together. `style.partition` sets their weight apart from the outer walls.
+
+With `true`, a natural passage wanders only as far as leaves a wall as thick between it and a floor it does not run into: a room
+it passes, or another passage beside it. Without, it may wander over a room's wall, and `check` reports `corridor-along-wall`.
 
 One wall can differ from the rest: a connection's `weight` (0.2..4, a factor like `style.partition`) draws the whole wall its two
 rooms share thinner or heavier, and its `line` is `solid` (default), `dashed` (an illusory or invisible wall; the opening stays
@@ -403,7 +407,7 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `rooms[].exits[].kind` | the mark |
 | `rooms[].exits[].side` | a wall: n (top), e, s or w |
 | `rooms[].exits[].at` | the mark's point |
-| `rooms[].exits[].angle` | degrees, 0 east, clockwise (default: toward its wall) |
+| `rooms[].exits[].angle` | degrees, 0 east, clockwise (default: toward its wall; a shaft stands upright) |
 | `rooms[].exits[].text` | the note under it |
 | `corridors` | the corridors |
 | `corridors[].id` | a name other corridors can join |

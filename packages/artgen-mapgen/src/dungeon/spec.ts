@@ -119,7 +119,7 @@ export interface Room {
   cut?: number;
   /** A hexagon's lie: `flat` (flat north and south walls, points east and west; the default) or `pointy` (points north and south). */
   orient?: 'flat' | 'pointy';
-  /** Ways out of the map inside the room: a stair or an arrow by a wall (`side`) or at a point (`at`), with a note saying where it leads. */
+  /** Ways out of the map inside the room: a stair, a shaft or an arrow by a wall (`side`) or at a point (`at`), with a note saying where it leads. */
   exits?: RoomExit[];
   /** `wavy`: a wavy line along the room's walls (a curtain, drapery, a rubble margin), on the sides `edgeSides` names (default all). */
   edge?: 'wavy';
@@ -146,7 +146,7 @@ export interface Room {
 export type CorridorEnd = { room: string; side?: Side; offset?: number; port?: [number, number] } | { at: [number, number]; exit?: Exit } | { corridor: string; near?: [number, number] };
 
 /** The marks a room's exit can be. */
-export const ROOM_EXIT_KINDS = ['stairs-up', 'stairs-down', 'arrow'] as const;
+export const ROOM_EXIT_KINDS = ['stairs-up', 'stairs-down', 'shaft-up', 'shaft-down', 'arrow'] as const;
 /**
  * A way out of the map inside a room: its mark (`kind`) by the room's `side` wall (the middle of it, a cell in) or at `at`
  * (cells), turned toward that wall or by `angle` (degrees, 0 east, clockwise on the page), and a note under it (`text`).

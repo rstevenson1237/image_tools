@@ -1,16 +1,18 @@
 /**
- * The marks a file states outside its overlay: each room's `exits` (a stair or an arrow by a wall, and its note) and each
+ * The marks a file states outside its overlay: each room's `exits` (a stair, a shaft or an arrow by a wall, and its note) and each
  * area's label. They are drawn, placed and checked as overlay symbols and labels, after the file's own; `source` names the
  * entry each came from, so a finding points at it.
  */
 import { PAGE_PT, PAGE_SYMBOL_MM, pointsToPx, textBox } from 'artgen-primitives/lib/page.ts';
 import { polygonArea } from './geom.ts';
 import type { DungeonLayout } from './layout.ts';
-import type { DungeonLabel, DungeonSpec, DungeonSymbol, Side } from './spec.ts';
+import type { DungeonLabel, DungeonSpec, DungeonSymbol, RoomExit, Side } from './spec.ts';
 
 /** Cells between a room exit's mark and the wall it stands by (at most a third of the room's depth). */
 export const EXIT_INSET = 0.9;
 const TOWARD: Record<Side, number> = { n: -90, e: 0, s: 90, w: 180 };
+/** Marks that stand upright by any wall: their own arrow says up or down, so turning them toward a wall would change what they say. */
+const UPRIGHT = new Set<RoomExit['kind']>(['shaft-up', 'shaft-down']);
 
 export interface Marks { symbols: { mark: DungeonSymbol; source: string }[]; labels: { mark: DungeonLabel; source: string }[] }
 
@@ -138,7 +140,7 @@ function placeExits(g: DungeonLayout['rooms'][number], scale: MarkScale = DEFAUL
       });
       if (outside) { sy = markY; lines.splice(0, lines.length, { text: x.text, x: sx, y: sy }); }
     }
-    return { x: sx, y: sy, angle: x.angle ?? (x.side ? TOWARD[x.side] : -90), lines, outside };
+    return { x: sx, y: sy, angle: x.angle ?? (UPRIGHT.has(x.kind) ? 0 : x.side ? TOWARD[x.side] : -90), lines, outside };
   });
 }
 

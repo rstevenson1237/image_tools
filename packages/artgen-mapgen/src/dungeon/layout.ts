@@ -6,7 +6,7 @@ import { rng } from 'artgen-primitives/lib/rng.ts';
 import { chaikin } from 'artgen-primitives/lib/trace.ts';
 import { junctionPort, naturalOutline, portRoute, routeAround, sidePort, smoothLine, snap, tidy, type Port } from './corridors.ts';
 import { nearestOnLine, pointAlong, segmentDistance, sharedEdges, type P } from './geom.ts';
-import { corridorBoundaries, inBand } from './floor.ts';
+import { corridorBoundaries, inBand, wanderRoom } from './floor.ts';
 import { corridorOrder, corridorWallsOn, corridorWidth, isFloor, sharedWallsOn, type Corridor, type DoorKind, type DungeonSpec, type Room } from './spec.ts';
 import { layoutHulls } from './hulls.ts';
 import { layoutWalls } from './walls.ts';
@@ -201,7 +201,7 @@ const reversed = (p: number[]) => { const out: number[] = []; for (let i = p.len
 /** Where a path that ends at a point leaves it: the point, and the direction away along the path. */
 const pointEnd = (path: number[]): EndGeom => ({ x: path[0], y: path[1], angle: (Math.atan2(path[1] - path[3], path[0] - path[2]) * 180) / Math.PI, along: 0 });
 
-/** One corridor's geometry: its centre line from end to end, where it leaves each room, and a natural passage's floor. */
+/** One corridor's geometry: its centre line from end to end, and where it leaves each room. */
 function corridorGeom(c: Corridor, index: number, rooms: RoomGeom[], byId: Map<string, RoomGeom>, lineOf: Map<string, number[]>, spec: DungeonSpec, startA?: P, startB?: P): CorridorGeom {
   const width = corridorWidth(c, spec), how = c.route ?? 'auto';
   const simple = (e: Corridor['from']) => 'at' in e || ('room' in e && e.side === undefined && e.port === undefined);
@@ -252,8 +252,7 @@ function corridorGeom(c: Corridor, index: number, rooms: RoomGeom[], byId: Map<s
     // a port end starts on the wall: its door is there, set along the wall
     return e.port ? { x: path[0], y: path[1], angle: wallNormal(g, path[0], path[1]), along: 0 } : exitPoint(g, path);
   }) as [EndGeom | null, EndGeom | null];
-  const outline = c.style === 'natural' ? naturalOutline(pts, width, c.seed ?? idSeed(c.id ?? `corridor-${index}`)) : undefined;
-  return { index, pts, width, ends, ...(outline?.length && { outline }) };
+  return { index, pts, width, ends };
 }
 
 /**
@@ -337,6 +336,13 @@ export function layoutDungeon(spec: DungeonSpec): DungeonLayout {
       if (c.id) lineOf.set(c.id, geoms[index].pts);
     }
   }
+  // natural passages take their rough outlines once every line is laid out: a wall wanders only as far as leaves a wall between it and the floor beside it
+  const natural = (i: number) => spec.corridors[i].style === 'natural', wallBetween = 0.14 * (spec.style.partition ?? spec.style.wall);
+  geoms.forEach((g, i) => {
+    if (!natural(i)) return;
+    const c = spec.corridors[i], outline = naturalOutline(g.pts, g.width, c.seed ?? idSeed(c.id ?? `corridor-${i}`), corridorWallsOn(spec) ? wanderRoom(rooms, geoms, natural, i, wallBetween) : undefined);
+    if (outline.length) g.outline = outline;
+  });
   const corridors = geoms, doors: DoorGeom[] = [];
   corridors.forEach((g, index) => g.ends.forEach((p, i) => {
     const kind = spec.corridors[index].doors?.[i], end = i ? spec.corridors[index].to : spec.corridors[index].from;
