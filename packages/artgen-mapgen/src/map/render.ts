@@ -11,7 +11,7 @@ import { PAGE_PT, PAGE_SYMBOL_MM, pageUnit, placeLabels, pointsToPx, textBox, ty
 import { PATTERNS, THEME, type MapTheme, type ThemeName } from './theme.ts';
 import { clipped, compassSvg, esc, FONT, FONT_FAMILY, haloText, n1, windowRect } from 'artgen-primitives/lib/svgdraw.ts';
 import { frameOf, sizeAttrs, type Crop, type SizeUnit } from 'artgen-primitives/lib/view.ts';
-import { chaikin, isolines, lineLength, pathData, simplifyLine, type Line } from 'artgen-primitives/lib/trace.ts';
+import { chaikin, isolines, lineLength, pathData, simplifyLine, simplifyShared, type Line } from 'artgen-primitives/lib/trace.ts';
 
 export { FONT_FAMILY };
 
@@ -37,6 +37,8 @@ export interface RenderMapOptions {
    * follow `ppu`.
    */
   pageScale?: number;
+  /** The pixels a line one unit wide is drawn at (an underlay's: the sheet over it sets them). Unset: as `pageScale` or `ppu` say. */
+  lineUnit?: number;
 }
 
 /** Symbols the legend lists when the map uses them (the stock ones have always been read from the map's own labels). */
@@ -79,15 +81,25 @@ function toUnits(lines: Line[], res: number, pad: number, passes: number): Line[
   return lines.map(l => simplifyLine(chaikin({ pts: l.pts.map(v => (v + 0.5 - pad) / res), closed: l.closed }, passes), 0.04));
 }
 
-/** Each terrain's outline as closed rings in map units (holes are rings too: fill with evenodd). */
-export function terrainRegions(f: MapField): Map<Terrain, Line[]> {
-  const pw = f.w + 4, ph = f.h + 4, out = new Map<Terrain, Line[]>();
-  for (const t of terrainsUsed(f)) {
-    const k = TERRAINS.indexOf(t), m = new Float32Array(pw * ph);
+/** A terrain as it is painted: its ground and that of every terrain painted after it. */
+export interface TerrainLayer { terrain: Terrain; lines: Line[] }
+
+/**
+ * The ground as layers to paint in order, the last on top: land from the most common terrain, then water, then deep water. The first
+ * covers the whole map. Each other one is outlined together with all that is painted over it, as closed rings in map units (holes are
+ * rings too: fill with evenodd), so neighbours share one line and no other terrain shows between them.
+ */
+export function terrainLayers(f: MapField): TerrainLayer[] {
+  const used = terrainsUsed(f), order = [...used.filter(t => t !== 'deep' && t !== 'water'), ...(['water', 'deep'] as const).filter(t => used.includes(t))];
+  const pw = f.w + 4, ph = f.h + 4, rank = new Uint8Array(TERRAINS.length);
+  order.forEach((t, i) => { rank[TERRAINS.indexOf(t)] = i; });
+  const outlines = order.map((_, layer): Line[] => {
+    if (!layer) return [];
+    const m = new Float32Array(pw * ph);
     // two rings of padding: the first repeats the edge (shapes run off the map), the second closes every outline
     for (let j = 1; j < ph - 1; j++) for (let i = 1; i < pw - 1; i++) {
       const sx = Math.min(f.w - 1, Math.max(0, i - 2)), sy = Math.min(f.h - 1, Math.max(0, j - 2));
-      m[j * pw + i] = f.terrain[sy * f.w + sx] === k ? 1 : 0;
+      m[j * pw + i] = rank[f.terrain[sy * f.w + sx]] >= layer ? 1 : 0;
     }
     const sm = new Float32Array(m.length);
     for (let j = 1; j < ph - 1; j++) for (let i = 1; i < pw - 1; i++) {
@@ -95,9 +107,9 @@ export function terrainRegions(f: MapField): Map<Terrain, Line[]> {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) s += m[(j + dj) * pw + i + di] * (di && dj ? 1 : di || dj ? 2 : 4);
       sm[j * pw + i] = s / 16;
     }
-    out.set(t, toUnits(isolines(sm, pw, ph, 0.5), f.res, 2, 1).filter(l => l.closed && l.pts.length >= 6));
-  }
-  return out;
+    return isolines(sm, pw, ph, 0.5).map(l => chaikin({ pts: l.pts.map(v => (v + 0.5 - 2) / f.res), closed: l.closed }, 1)).filter(l => l.closed && l.pts.length >= 6);
+  });
+  return simplifyShared(outlines, 0.04).map((lines, i) => ({ terrain: order[i], lines }));
 }
 
 /** Contour lines per level (level 1 = one interval above the waterline); tiny loops are dropped. */
@@ -141,7 +153,7 @@ function scaleCells(width: number): number {
 }
 
 export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
-  const th = THEME[o.theme ?? 'color'], k = o.ppu ?? 40, W = spec.cols * k, H = spec.rows * k, u = o.pageScale ? pageUnit(o.pageScale) : k / 40, fr = frameOf(o.crop, spec.cols, spec.rows, k);
+  const th = THEME[o.theme ?? 'color'], k = o.ppu ?? 40, W = spec.cols * k, H = spec.rows * k, u = o.lineUnit ?? (o.pageScale ? pageUnit(o.pageScale) : k / 40), fr = frameOf(o.crop, spec.cols, spec.rows, k);
   const f = o.field ?? generateMap(spec), on = layersFor(spec, o.layers), tile = Math.max(9, Math.min(24, k * 0.4)) * (th.name === 'bw' ? 1.4 : 1);
   const parts: string[] = [];
   // a window's layers are not nested (see `clipped`): the masked groups stand outside the clip, and the mask's own box cuts them to the window
@@ -149,18 +161,16 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
   const part = fr.w < W || fr.h < H, cover = part ? windowRect(fr) : '', maskBox = part ? `x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"` : `x="0" y="0" width="${W}" height="${H}"`;
   const used = terrainsUsed(f);
 
-  const regions = on.terrain || (on.rivers && f.rivers.length) ? terrainRegions(f) : new Map<Terrain, Line[]>();
+  const ground = on.terrain || (on.rivers && f.rivers.length) ? terrainLayers(f) : [];
   if (on.terrain) {
-    const base = used.find(t => t !== 'deep' && t !== 'water') ?? used[0];
-    const order = [...used.filter(t => t !== 'deep' && t !== 'water'), ...used.filter(t => t === 'water' || t === 'deep').reverse()];
-    let g = `<rect width="${W}" height="${H}" fill="${th.terrain[base].fill}"/>`;
-    for (const t of order) {
-      const d = pathData(regions.get(t) ?? [], k), st = th.terrain[t], water = t === 'water' || t === 'deep';
-      if (!d) continue;
+    let g = '';
+    ground.forEach(({ terrain: t, lines }, i) => {
+      const st = th.terrain[t], water = t === 'water' || t === 'deep', d = i ? pathData(lines, k) : `M0 0H${n1(W)}V${n1(H)}H0Z`;
+      if (!d) return;
       const edge = water ? th.coast : th.edge === 'own' ? st.fill : th.edge, ew = water ? th.coastWidth : th.edgeWidth;
-      g += `<path d="${d}" fill="${st.fill}" fill-rule="evenodd" stroke="${edge}" stroke-width="${n1(ew * u)}" stroke-linejoin="round"/>`;
-      if (st.pattern) g += `<path d="${d}" fill="url(#pat-${t})" fill-rule="evenodd"/>`;
-    }
+      g += `<path d="${d}" fill="${st.fill}"${i ? ` fill-rule="evenodd" stroke="${edge}" stroke-width="${n1(ew * u)}" stroke-linejoin="round"` : ''}/>`;
+      if (st.pattern) g += `<path d="${d}" fill="url(#pat-${t})"${i ? ' fill-rule="evenodd"' : ''}/>`;
+    });
     parts.push(`<g id="terrain">${g}</g>`);
   } else parts.push(`<rect width="${W}" height="${H}" fill="${th.paper}"/>`);
 
@@ -173,7 +183,7 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
     // over open water so the banks stop at the coastline and run into it; then every outline filled with the
     // shallow-water fill, which covers the coast where a river crosses it, matches the lake or sea it opens into,
     // and merges rivers where a tributary joins
-    const d = riverD, water = pathData([...(regions.get('water') ?? []), ...(regions.get('deep') ?? [])], k);
+    const d = riverD, sea = ground.findIndex(g => g.terrain === 'water' || g.terrain === 'deep'), water = sea > 0 ? pathData(ground[sea].lines, k) : sea ? '' : `M0 0H${n1(W)}V${n1(H)}H0Z`;
     defs.push(`<mask id="river-land" maskUnits="userSpaceOnUse" ${maskBox}><rect width="${W}" height="${H}" fill="#fff"/>${water ? `<path d="${water}" fill="#000" fill-rule="evenodd"/>` : ''}</mask>`);
     const fill = `<path d="${d}" fill="${th.terrain.water.fill}"/>`;
     pushOwn(`<g id="rivers" stroke-linejoin="round"><g mask="url(#river-land)">${cover}<path d="${d}" fill="${th.riverBank}" stroke="${th.riverBank}" stroke-width="${n1(th.riverBankWidth * 2 * u)}"/></g>${part ? clipped(fill, fr) : fill}</g>`);

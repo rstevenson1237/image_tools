@@ -2127,8 +2127,8 @@ text: {
   "pageScale": null,
   "unplaced": []
 }
-image image/png: 336x240 sha256:b12dd67bfdee5b45
-image image/png: 336x240 sha256:380b3b05784dfdc1
+image image/png: 336x240 sha256:619e2b9521d0f524
+image image/png: 336x240 sha256:99341fb0d54bd350
 
 ### map_render {"id":"isle","ppu":6}
 text: {
@@ -2166,7 +2166,7 @@ text: {
   "pageScale": null,
   "unplaced": []
 }
-image image/png: 84x60 sha256:b5ba7a94278e63cd
+image image/png: 84x60 sha256:fe7f7b585bc76523
 
 ### map_render {"id":"bluff","theme":"bw","ppu":5}
 text: {
@@ -2202,7 +2202,7 @@ text: {
   "pageScale": null,
   "unplaced": []
 }
-image image/png: 60x50 sha256:ff756eda52aab660
+image image/png: 60x50 sha256:6ce092b0d6fc83c6
 
 ### map_list {}
 text: {

@@ -52,7 +52,7 @@ way they lie from one another, the gates), write them as a graph and lay it out,
   "ties": [{"a": "market", "b": "temple", "distance": 18}], "wall": {"kind": "palisade", "gap": 3}, "spacing": {"gap": 2, "setback": 1} }
 ```
 - A **building** is `w` cells along its front and `h` back from it; an area kind (`market`, `square`, `yard`, `garden`…)
-  is drawn as open ground. `at` fixes one in place (its top-left, in the graph's frame); `outside` leaves it out of the wall.
+  is drawn as open ground. `at` fixes one in place (its top-left, in the graph's frame); `outside` stands it beyond the wall, by at least the wall's `gap`.
 - A **street** runs past its buildings in order (`past`), each on a side (alternating, or `{id, side: left|right}`),
   facing it and turned with it; it starts and ends at a gate, on another street, or at a building. A building lines
   the first street that names it. `crosses: ["other"]` lets it cross that street at a junction (a grid of streets).
@@ -67,7 +67,8 @@ way they lie from one another, the gates), write them as a graph and lay it out,
 
 The report lists each building's place in the graph's frame (`places`, with `origin` on the sheet), the gaps, each tie
 against its target, each street, the energy by term and the **faults**: ties a quarter off or 45° off, buildings
-too close or across a street, streets that cross (not named in `crosses`) or turn past `bend`; each street with a
+too close or across a street, an `outside` building the wall reaches, whatever leaves the `footprint` (a side in cells or a
+polygon that buildings, streets and wall stay on), streets that cross (not named in `crosses`) or turn past `bend`; each street with a
 `fill` says how many it `filled`. With faults, try other seeds or more `--tries`,
 loosen what cannot all hold, or fix the rest by hand (everything it writes has origin `graph`).
 

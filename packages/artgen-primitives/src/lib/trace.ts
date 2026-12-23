@@ -97,6 +97,47 @@ export function simplifyLine(l: Line, eps: number): Line {
   return { pts: out, closed: l.closed };
 }
 
+/**
+ * Closed rings of several outlines thinned together: where two rings run along the same points, both keep the same ones, so
+ * outlines that met still meet (thinned one by one they part, and leave slivers). Rings left with no area are dropped.
+ */
+export function simplifyShared(outlines: Line[][], eps: number): Line[][] {
+  const key = (p: number[], i: number) => `${p[i * 2]},${p[i * 2 + 1]}`;
+  // a point where rings part, or join, has more than two neighbours over all of them: it stays, and the stretches between are thinned alone
+  const beside = new Map<string, Set<string>>();
+  for (const rings of outlines) for (const { pts } of rings) for (let n = pts.length / 2, i = 0; i < n; i++) {
+    const k = key(pts, i), near = beside.get(k) ?? new Set<string>();
+    near.add(key(pts, (i + 1) % n)); near.add(key(pts, (i + n - 1) % n));
+    beside.set(k, near);
+  }
+  const before = (p: number[], i: number, j: number) => p[i * 2] - p[j * 2] || p[i * 2 + 1] - p[j * 2 + 1];
+  /** A stretch between two kept points, thinned from the same end whichever way its ring runs. */
+  const thin = (p: number[]): number[] => {
+    const n = p.length / 2;
+    if (n < 3) return p;
+    const flip = (before(p, 0, n - 1) || before(p, 1, n - 2)) > 0, reversed = (q: number[]) => { const out: number[] = []; for (let i = q.length - 2; i >= 0; i -= 2) out.push(q[i], q[i + 1]); return out; };
+    const q = flip ? reversed(p) : p;
+    let far = 0, at = 0;
+    if (!before(q, 0, n - 1)) for (let i = 1; i < n - 1; i++) { const d = Math.hypot(q[i * 2] - q[0], q[i * 2 + 1] - q[1]); if (d > far) { far = d; at = i; } }
+    const short = (r: number[]) => simplifyLine({ pts: r, closed: false }, eps).pts;
+    // a loop back to its own start is thinned in two halves, from its start to the point furthest from it
+    const out = at ? [...short(q.slice(0, at * 2 + 2)), ...short(q.slice(at * 2)).slice(2)] : short(q);
+    return flip ? reversed(out) : out;
+  };
+  return outlines.map(rings => rings.flatMap(({ pts }) => {
+    const n = pts.length / 2, stops: number[] = [];
+    for (let i = 0; i < n; i++) if (beside.get(key(pts, i))!.size > 2) stops.push(i);
+    if (!stops.length) { let low = 0; for (let i = 1; i < n; i++) if (before(pts, i, low) < 0) low = i; stops.push(low); }
+    const out: number[] = [];
+    stops.forEach((from, s) => {
+      const to = stops[(s + 1) % stops.length], run: number[] = [pts[from * 2], pts[from * 2 + 1]];
+      for (let i = from; ;) { i = (i + 1) % n; run.push(pts[i * 2], pts[i * 2 + 1]); if (i === to) break; }
+      for (const v of thin(run).slice(0, -2)) out.push(v);
+    });
+    return out.length >= 6 ? [{ pts: out, closed: true }] : [];
+  }));
+}
+
 export const lineLength = (p: number[]): number => {
   let s = 0;
   for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);

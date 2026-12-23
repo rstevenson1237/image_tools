@@ -42,6 +42,16 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - New `grids: [{ "rooms": ["g1", "g2"], "angle": 30 }]`: the grid turns with a group of rooms set at an angle, on their floor only
   (`artgen dungeon update <id> --grids '<json>'`). Optional: a file without it is drawn as before.
 
+**Terrain maps and settlement layouts (issues #108, #109, #111, #112, from setting_builder)**
+- A map drawn under a settlement or a dungeon (`underlay`) has shorelines, rivers, roads and contours as wide as the sheet's own lines.
+  They were drawn at the map's scale, so a shoreline under a village could be a hundred pixels wide (#108).
+- Terrains on a map meet along one shared line, with no strip of a third terrain between them (#109). Every map render changes a
+  little along its terrain edges.
+- `settlement layout` keeps an `outside` building beyond the wall by the wall's `gap`, and lists it under `faults` where it cannot
+  (#111). `settlement check` warns of a building a wall runs through.
+- `settlement layout` weighs streets and wall against the `footprint` as well as buildings, and `faults` names each one that leaves it
+  and by how much (#112). A graph with an `outside` building or a `footprint` lays out differently from the same seed.
+
 ## 0.15.0 — 2026-12-09
 
 mapgen 0.14.0 → 0.14.1

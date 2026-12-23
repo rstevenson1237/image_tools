@@ -9,7 +9,8 @@
  * from its edge, turned with it. Buildings on no street stand free. The annealer moves street points, free buildings and
  * gates; its energy weighs buildings closer than the least gap, buildings across a street, the gap to each building's
  * nearest neighbour against the target, the distance and bearing given between two buildings, how sharply a street
- * turns, streets that cross, a street's end on the street it joins, and each gate standing out at its bearing. The wall
+ * turns, streets that cross, a street's end on the street it joins, and each gate standing out at its bearing,
+ * buildings `outside` the wall that come too near it, and buildings, streets and wall that leave the footprint. The wall
  * is drawn last, round what stands inside it, and each gate set where its street meets the wall; a road leaves each gate
  * to the sheet's edge.
  *
@@ -46,7 +47,7 @@ export interface GraphBuilding {
   at?: { x: number; y: number };
   /** With `at`: degrees clockwise. */
   angle?: number;
-  /** Stands outside the wall (the wall is drawn round the rest). */
+  /** Stands outside the wall, beyond it by at least the wall's gap (the wall is drawn round the rest). */
   outside?: boolean;
   /** Its own target gap to its nearest neighbour (cells), in place of the graph's `spacing.gap`. */
   gap?: number;
@@ -116,7 +117,7 @@ export interface SettlementGraph {
   spacing?: { gap?: number; least?: number; setback?: number };
   /** The most degrees a street turns at one building (default 25). */
   bend?: number;
-  /** A square's side in cells, or a polygon (x,y cells, the graph's frame) everything stays on. */
+  /** A square's side in cells, or a polygon (x,y cells, the graph's frame) the buildings, streets and wall stay on (a road out of a gate runs on to the sheet's edge). */
   footprint?: number | number[];
   /** Cells of sheet round what is drawn (default 6). */
   margin?: number;
@@ -130,7 +131,7 @@ export interface SettlementGraph {
 /** What the layout did: each building's place, the gaps, each tie against its target, each street, and what is left wrong. */
 export interface SettlementGraphReport {
   seed: number; tries: number; energy: number;
-  /** The energy by term (clear, spacing, street, bend, pass, ends, join, cross, ties, gates, footprint, pull): what the layout still pays for. */
+  /** The energy by term (clear, spacing, street, bend, pass, ends, join, cross, ties, gates, footprint, outside, pull): what the layout still pays for. */
   terms: Record<string, number>;
   /** Where the graph frame's 0,0 lies on the sheet (cells). */
   origin: [number, number];
@@ -139,7 +140,7 @@ export interface SettlementGraphReport {
   spacing: { median: number; least: number; target: number };
   ties: { a: string; b: string; distance?: number; want?: number; bearing?: number; wantBearing?: number; off: number }[];
   streets: { id: string; length: number; buildings: number; turn: number; /** Buildings its `fill` lined it with. */ filled?: number }[];
-  /** Ties more than a quarter off their distance or 45° off their bearing; buildings closer than the least gap; buildings across a street. */
+  /** Ties more than a quarter off their distance or 45° off their bearing; buildings closer than the least gap; buildings across a street; an `outside` building across the wall, inside it or closer than its gap; what leaves the footprint. */
   faults: string[];
 }
 
@@ -300,6 +301,37 @@ function hull(pts: P[]): P[] {
   return lo.slice(0, -1).concat(up.slice(0, -1));
 }
 
+/** How far a box stands from a convex polygon, along the axis that separates them most (negative: they overlap by that much). */
+function hullGap(poly: P[], b: Box): number {
+  const cs = corners(b);
+  let best = -Infinity;
+  const axis = (ux: number, uy: number) => {
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const [x, y] of poly) { const d = x * ux + y * uy; if (d < a0) a0 = d; if (d > a1) a1 = d; }
+    for (const [x, y] of cs) { const d = x * ux + y * uy; if (d < b0) b0 = d; if (d > b1) b1 = d; }
+    best = Math.max(best, b0 - a1, a0 - b1);
+  };
+  axis(b.c, b.s); axis(-b.s, b.c);
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length], L = Math.hypot(bx - ax, by - ay);
+    if (L > 1e-9) axis((by - ay) / L, -(bx - ax) / L);
+  }
+  return best;
+}
+
+/** Points along a line of points, no further than `step` apart, both its sides `half` out when it has a width. */
+function* along(pts: P[], step: number, half = 0): Generator<P> {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], L = Math.hypot(bx - ax, by - ay);
+    if (L < 1e-9) continue;
+    const n = Math.max(1, Math.ceil(L / step)), nx = -(by - ay) / L * half, ny = (bx - ax) / L * half;
+    for (let k = i ? 1 : 0; k <= n; k++) {
+      const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n;
+      if (half) { yield [x + nx, y + ny]; yield [x - nx, y - ny]; } else yield [x, y];
+    }
+  }
+}
+
 /** Bearing (degrees clockwise from north) as a unit vector, y down. */
 const dirOf = (bearing: number): P => [Math.sin(bearing * DEG), -Math.cos(bearing * DEG)];
 const bearingOf = (dx: number, dy: number) => ((Math.atan2(dx, -dy) / DEG) + 360) % 360;
@@ -341,8 +373,11 @@ interface MStreet {
 interface MGate { g: GraphGate; i: number; x: number; y: number; street?: number }
 
 interface Model {
+  perCell: number;
   bs: MBuilding[]; ss: MStreet[]; gates: MGate[]; ties: { a: number; b: number; t: GraphTie }[];
   least: number; setback: number; bend: number; wallGap: number; walled: boolean;
+  /** The wall's thickness (cells), and whether it is a box round the buildings, not their hull. */
+  thick: number; boxWall: boolean;
   footprint?: number[];
   order: number[];
 }
@@ -368,7 +403,43 @@ function placeOf(m: Model, b: MBuilding): Box {
 
 // ---- energy --------------------------------------------------------------------------------------------------------------
 
-const W = { CLEAR: 60, STREET: 60, NEAR_IN: 4, NEAR_OUT: 1.5, TIE: 30, BEAR: 6, HOLD: 10, BEND: 0.03, SMOOTH: 0.0006, CROSS: 40, JOIN: 30, PASS: 20, GATE: 8, GATE_SIDE: 0.4, END: 0.3, FOOT: 60, PULL: 2e-5 };
+const W = { CLEAR: 60, STREET: 60, NEAR_IN: 4, NEAR_OUT: 1.5, TIE: 30, BEAR: 6, HOLD: 10, BEND: 0.03, SMOOTH: 0.0006, CROSS: 40, JOIN: 30, PASS: 20, GATE: 8, GATE_SIDE: 0.4, END: 0.3, FOOT: 60, FOOT_LINE: 4, OUTSIDE: 20, PULL: 2e-5 };
+
+/** Cells of clear ground an `outside` building keeps from the buildings the wall goes round: the wall's gap on both its sides, and the wall. */
+const outsideGap = (m: Model) => 2 * m.wallGap + m.thick;
+
+/** What the wall goes round, as a convex polygon: the buildings that stand inside and the lots a `fill` may line a street with. */
+function walledGround(m: Model, boxes: Box[]): P[] {
+  const pts: P[] = [];
+  m.bs.forEach((b, i) => { if (!b.g.outside) pts.push(...corners(boxes[i])); });
+  for (const st of m.ss) {
+    if (!st.s.fill) continue;
+    const off = st.width / 2 + m.setback + fillSize(st.s.fill, m.perCell)[1], side = st.s.fill.side ?? 'both';
+    for (let k = 0; k + 1 < st.pts.length; k++) {
+      const [ax, ay] = st.pts[k], [bx, by] = st.pts[k + 1], L = Math.hypot(bx - ax, by - ay);
+      if (L < 1e-9) continue;
+      const nx = -(by - ay) / L * off, ny = (bx - ax) / L * off;
+      if (side !== 'left') pts.push([ax + nx, ay + ny], [bx + nx, by + ny]);
+      if (side !== 'right') pts.push([ax - nx, ay - ny], [bx - nx, by - ny]);
+    }
+  }
+  if (!m.boxWall) return hull(pts);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+}
+
+/** Each side of a convex polygon (clockwise on the sheet) moved out by `by`, end to end. */
+function movedOut(poly: P[], by: number): P[] {
+  const out: P[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [bx, by2] = poly[(i + 1) % poly.length], L = Math.hypot(bx - ax, by2 - ay);
+    if (L < 1e-9) continue;
+    const nx = (by2 - ay) / L * by, ny = -(bx - ax) / L * by;
+    out.push([ax + nx, ay + ny], [bx + nx, by2 + ny]);
+  }
+  if (out.length) out.push(out[0]);
+  return out;
+}
 
 interface Eval { total: number; boxes: Box[]; nearest: number[] }
 
@@ -397,7 +468,8 @@ function energy(m: Model, terms?: Record<string, number>): Eval {
   for (let i = 0; i < n; i++) {
     const b = m.bs[i];
     if (b.fixed || nearest[i] === Infinity) continue;
-    const gap = b.gap, g = nearest[i], s = Math.max(gap, 1);
+    // one outside a wall has the wall between it and its neighbours
+    const gap = b.g.outside && m.walled ? Math.max(b.gap, outsideGap(m)) : b.gap, g = nearest[i], s = Math.max(gap, 1);
     if (g < gap && g >= m.least) E += add('spacing', W.NEAR_IN * ((gap - g) / s) ** 2);
     // a building held by a distance is placed by it; the others keep near their neighbours
     else if (g > gap && !m.ties.some(t => (t.a === i || t.b === i) && t.t.distance !== undefined)) { const v = (g - gap) / s; E += add('spacing', W.NEAR_OUT * (v < 3 ? v * v : 6 * v - 9)); }
@@ -466,7 +538,21 @@ function energy(m: Model, terms?: Record<string, number>): Eval {
     }
   }
   // the footprint
-  if (m.footprint) for (const bx of boxes) for (const [x, y] of corners(bx)) if (!inPoly(m.footprint, x, y)) { const v = 1 + nearestOn(polyPts(m.footprint, true), x, y).d; E += add('footprint', W.FOOT * v * v); }
+  const ground = m.walled && (m.footprint || m.bs.some(b => b.g.outside)) ? walledGround(m, boxes) : null;
+  if (m.footprint) {
+    const f = m.footprint, edge = polyPts(f, true);
+    const keep = (x: number, y: number, w: number, least: number) => { if (!inPoly(f, x, y)) { const v = least + nearestOn(edge, x, y).d; E += add('footprint', w * v * v); } };
+    for (const bx of boxes) for (const [x, y] of corners(bx)) keep(x, y, W.FOOT, 1);
+    // the streets at their width, and the wall's outer face
+    for (const st of m.ss) for (const [x, y] of along(st.pts, 2, st.width / 2)) keep(x, y, W.FOOT_LINE, 0.5);
+    if (ground) for (const [x, y] of along(movedOut(ground, m.wallGap + m.thick), 2)) keep(x, y, W.FOOT_LINE, 0.5);
+  }
+  // buildings outside the wall: beyond it, by its gap
+  if (ground) m.bs.forEach((b, i) => {
+    if (!b.g.outside) return;
+    const short = outsideGap(m) - hullGap(ground, boxes[i]);
+    if (short > 0) E += add('outside', W.OUTSIDE * short * short);
+  });
   // a faint pull to the middle, so nothing drifts
   for (const bx of boxes) E += add('pull', W.PULL * (bx.cx * bx.cx + bx.cy * bx.cy));
   return { total: E, boxes, nearest };
@@ -534,7 +620,7 @@ function buildModel(g: SettlementGraph, rand: () => number): Model {
     order.push(i);
   };
   ss.forEach((_, i) => visit(i));
-  const m: Model = { bs, ss, gates, ties, least: sp.least ?? DEFAULT_LEAST, setback: sp.setback ?? DEFAULT_SETBACK, bend: g.bend ?? DEFAULT_BEND, wallGap: (g.wall ? g.wall.gap : undefined) ?? DEFAULT_WALL_GAP, walled, footprint, order };
+  const m: Model = { perCell: g.scale?.perCell ?? 5, bs, ss, gates, ties, least: sp.least ?? DEFAULT_LEAST, setback: sp.setback ?? DEFAULT_SETBACK, bend: g.bend ?? DEFAULT_BEND, wallGap: (g.wall ? g.wall.gap : undefined) ?? DEFAULT_WALL_GAP, walled, thick: WALL_THICK_FT[(g.wall && g.wall.kind) || 'stone'] / (g.scale?.perCell ?? 5), boxWall: !!g.wall && g.wall.shape === 'box', footprint, order };
   seedPlaces(m, gap, rand);
   return m;
 }
@@ -571,7 +657,7 @@ function seedPlaces(m: Model, gap: number, rand: () => number): void {
     placed.add(b.i);
     return true;
   };
-  const scatter = (b: MBuilding) => { const a = rand() * 2 * Math.PI, r = R * Math.sqrt(rand()) * 0.8; b.x = mx + Math.cos(a) * r; b.y = my + Math.sin(a) * r; if (b.g.turns && rand() < 0.5) b.turned = true; placed.add(b.i); };
+  const scatter = (b: MBuilding) => { const a = rand() * 2 * Math.PI, r = b.g.outside && m.walled ? R + outsideGap(m) : R * Math.sqrt(rand()) * 0.8; b.x = mx + Math.cos(a) * r; b.y = my + Math.sin(a) * r; if (b.g.turns && rand() < 0.5) b.turned = true; placed.add(b.i); };
   for (let pass = 0; pass < free.length; pass++) if (!free.some(b => !placed.has(b.i) && placeFree(b, false))) break;
   for (const b of free) if (!placed.has(b.i) && !m.ties.some(t => (t.a === b.i && onStreet(t.b)) || (t.b === b.i && onStreet(t.a)))) scatter(b);
   // gates: out at their bearing
@@ -756,18 +842,24 @@ function wallOutline(boxes: Box[], gap: number, shape: 'hull' | 'box'): P[] {
   return out.length >= 3 ? out : h;
 }
 
+/** A lot of a `fill`: its front and its depth, in cells. */
+function fillSize(f: StreetFill, perCell: number): [number, number] {
+  const ft = SIZE_FT[f.kind ?? 'house'];
+  return [f.w ?? (ft[0] + ft[1]) / 2 / perCell, f.h ?? (ft[2] + ft[3]) / 2 / perCell];
+}
+
 /**
  * The lots of each street with a `fill`: along each side it asks for, one every `w / share` cells of its length, centred on
  * that point, facing the street at the setback and turned with its run. A lot closer than the least gap to a building (keyed
- * or a lot already laid) or that a street runs across is left empty.
+ * or a lot already laid) or that a street runs across is left empty, and so is one off the footprint.
  */
-function fillStreets(m: Model, boxes: Box[], perCell: number): { id: string; kind: BuildingKind; box: Box; street: number }[] {
+function fillStreets(m: Model, boxes: Box[]): { id: string; kind: BuildingKind; box: Box; street: number }[] {
   const out: { id: string; kind: BuildingKind; box: Box; street: number }[] = [];
   const taken = boxes; // keyed buildings and open areas alike
   for (const st of m.ss) {
     const f = st.s.fill;
     if (!f) continue;
-    const kind = f.kind ?? 'house', ft = SIZE_FT[kind], w = f.w ?? (ft[0] + ft[1]) / 2 / perCell, h = f.h ?? (ft[2] + ft[3]) / 2 / perCell;
+    const kind = f.kind ?? 'house', [w, h] = fillSize(f, m.perCell);
     const pitch = w / f.share, sides = f.side === 'left' ? [-1] : f.side === 'right' ? [1] : [-1, 1];
     // the street by length: each run's start, length and direction
     const runs: { a: P; len: number; ux: number; uy: number; at: number }[] = [];
@@ -788,6 +880,7 @@ function fillStreets(m: Model, boxes: Box[], perCell: number): { id: string; kin
       if (along - w / 2 < -1e-6 || along + w / 2 > r.len + 1e-6) continue;
       if ([...taken, ...out.map(o => o.box)].some(b => boxGap(box, b) < m.least - 1e-6)) continue;
       if (m.ss.some(o => o.pts.some((p, k) => k + 1 < o.pts.length && segBoxDist(box, p, o.pts[k + 1]) < o.width / 2 - 1e-6))) continue;
+      if (m.footprint && corners(box).some(([x, y]) => !inPoly(m.footprint!, x, y))) continue;
       out.push({ id: `${st.id.replace(/[^\w-]+/g, '-')}-f${++n}`, kind, box, street: st.i });
     }
   }
@@ -805,12 +898,12 @@ function writeFile(m: Model, g: SettlementGraph, energyTotal: number, seed: numb
     }
   }
   // streets lined with unkeyed buildings (fill), round what is placed: before the wall, which goes round them too
-  const filled = fillStreets(m, boxes, perCell);
+  const filled = fillStreets(m, boxes);
   // the wall, and each gate where its street meets it
   const inside = [...m.bs.filter(b => !b.g.outside).map(b => boxes[b.i]), ...filled.map(f => f.box)];
   const wallKind: WallKind = (g.wall && g.wall.kind) || 'stone';
-  const thick = WALL_THICK_FT[wallKind] / perCell;
-  const outline = m.walled && inside.length ? wallOutline(inside, m.wallGap + thick / 2, (g.wall && g.wall.shape) || 'hull') : null;
+  const thick = m.thick;
+  const outline = m.walled && inside.length ? wallOutline(inside, m.wallGap + thick / 2, m.boxWall ? 'box' : 'hull') : null;
   const gatePts: P[] = m.gates.map(gt => {
     if (!outline) return [gt.x, gt.y];
     const st = gt.street !== undefined ? m.ss[gt.street] : undefined;
@@ -909,6 +1002,24 @@ function writeFile(m: Model, g: SettlementGraph, energyTotal: number, seed: numb
   for (const st of m.ss) for (let i = 0; i < boxes.length; i++) {
     if (m.bs[i].area) continue;
     for (let k = 0; k + 1 < st.pts.length; k++) if (!((k === 0 && st.endB[0] === i) || (k === st.pts.length - 2 && st.endB[1] === i)) && segBoxDist(boxes[i], st.pts[k], st.pts[k + 1]) < st.width / 2 - 0.05) { faults.push(`${m.bs[i].g.id} stands across street ${st.id}`); break; }
+  }
+  // a building outside the wall: beyond it, by its gap
+  if (outline) m.bs.forEach((b, i) => {
+    if (!b.g.outside) return;
+    const ring = [...outline, outline[0]], ringFlat = outline.flat(), id = b.g.id;
+    const d = Math.min(...outline.map((p, k) => segBoxDist(boxes[i], p, ring[k + 1]))) - thick / 2;
+    if (d <= 0) faults.push(`${id} stands across the wall`);
+    else if (inPoly(ringFlat, boxes[i].cx, boxes[i].cy)) faults.push(`${id} stands inside the wall, though it is \`outside\``);
+    else if (d < m.wallGap - 0.1) faults.push(`${id} is ${r1(d)} cells from the wall, against its gap of ${m.wallGap}`);
+  });
+  // what leaves the footprint
+  if (m.footprint) {
+    const f = m.footprint, edge = polyPts(f, true);
+    const beyond = (pts: Iterable<P>) => { let d = 0; for (const [x, y] of pts) if (!inPoly(f, x, y)) d = Math.max(d, nearestOn(edge, x, y).d); return d; };
+    const leaves = (what: string, pts: Iterable<P>) => { const d = beyond(pts); if (d > 0.05) faults.push(`${what} leaves the footprint by ${r1(Math.max(d, 0.1))} cells`); };
+    m.bs.forEach((b, i) => { const c = corners(boxes[i]); leaves(b.g.id, along([...c, c[0]], 0.5)); });
+    for (const st of m.ss) leaves(`street ${st.id}`, along(st.pts, 0.5, st.width / 2));
+    if (outline) leaves('the wall', along([...outline, outline[0]], 0.5, thick / 2));
   }
   const crossed = new Map<string, number>();
   for (const [a, b] of streetCrossings(m)) { const k = `${m.ss[a].id} and ${m.ss[b].id}`; crossed.set(k, (crossed.get(k) ?? 0) + 1); }

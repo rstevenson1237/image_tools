@@ -1,6 +1,6 @@
 /**
  * Drawing checks (`artgen settlement check`): what a valid file can still get wrong once it is drawn. Buildings laid
- * over each other, standing in water or across a road; a gate far from its wall; a building off the sheet; on a floor,
+ * over each other, standing in water or across a road or a wall; a gate far from its wall; a building off the sheet; on a floor,
  * a room outside the footprint, a fixture outside the floor or on top of another, and stairs with nothing to meet them
  * on the next floor. Each finding has the JSON path of the entry it is about and a severity: an `error` draws wrongly,
  * a `warning` is most likely a mistake.
@@ -29,6 +29,17 @@ function share(poly: number[], test: (x: number, y: number) => boolean): number 
   return n ? hit / n : 0;
 }
 
+/** How much of a line's length (cells) lies inside a polygon. */
+function lengthInside(pts: number[], closed: boolean, poly: number[]): number {
+  const n = pts.length / 2, step = 0.25;
+  let len = 0;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const j = (i + 1) % n, ax = pts[i * 2], ay = pts[i * 2 + 1], dx = pts[j * 2] - ax, dy = pts[j * 2 + 1] - ay, L = Math.hypot(dx, dy), k = Math.ceil(L / step);
+    for (let s = 0; s < k; s++) if (inPolygon(poly, ax + dx * (s + 0.5) / k, ay + dy * (s + 0.5) / k)) len += L / k;
+  }
+  return len;
+}
+
 /** Any of these near the same spot on the next floor meets a flight of stairs (one stairwell can be drawn either way). */
 const STAIRS = ['stairs', 'stairs-up', 'stairs-down', 'spiral-stairs', 'ladder', 'trapdoor'];
 
@@ -45,6 +56,11 @@ export function lintSettlement(spec: SettlementSpec, l: SettlementLayout = layou
     if (wet > 0.2) add('warning', at, `${b.id} stands in water (${Math.round(wet * 100)}% of it)`);
     const onRoad = l.roads.findIndex(r => r.kind !== 'path' && share(g.outline, (x, y) => nearestOnLine(r.pts, x, y).d < r.width / 2) > 0.2);
     if (onRoad >= 0) add('warning', at, `${b.id} stands across roads[${onRoad}] (a ${l.roads[onRoad].kind})`);
+    // a wall that runs through it, but for the kinds that are built into one
+    if (!['gatehouse', 'tower', 'keep'].includes(b.kind)) {
+      const wi = l.walls.findIndex(w => lengthInside(w.pts, w.closed, g.outline) > 1);
+      if (wi >= 0) add('warning', at, `${b.id} stands across walls[${wi}]`);
+    }
     for (let j = 0; j < i; j++) {
       const o = l.buildings[j], ob = o.building;
       if (Math.abs(o.cx - g.cx) > (b.w + b.h + ob.w + ob.h) / 2 || Math.abs(o.cy - g.cy) > (b.w + b.h + ob.w + ob.h) / 2) continue;
