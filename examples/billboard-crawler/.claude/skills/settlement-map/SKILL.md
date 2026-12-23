@@ -35,7 +35,8 @@ node tools/artgen/artgen-maps.js settlement new <id> --empty --size 60x40       
 node tools/artgen/artgen-maps.js settlement render <id>                                                     # SVG + PNG; open the PNG and look at it
 ```
 Over a terrain map the map's rivers, lakes and sea become the settlement's water, its forest becomes woods, and roads
-keep to gentle slopes; the map is drawn under the sheet.
+keep to gentle slopes; the map is drawn under the sheet. `layers` on the file's `underlay` leaves parts of it out:
+`settlement update <id> --underlay '{"map": "../../maps/vale/map.json", "origin": [12,20], "scale": 0.01, "layers": {"rivers": false, "roads": false, "contours": false}}'`.
 
 ### From a list of places: `settlement layout`
 When the places are already decided (a table of buildings with sizes, which street each stands on, how far and which
@@ -62,13 +63,20 @@ node tools/artgen/artgen-maps.js settlement layout <id> --graph town.json [--see
 - **Ties** hold two buildings' centres `distance` cells apart, b on `bearing` (degrees from north) from a: places a
   table gives by bearing and distance. **Spacing** is a target: `gap` to each building's nearest neighbour, `least`
   closer than which is a fault, `setback` from a street's edge.
+- **Water** is written as the settlement file's own, in the graph's frame: `"water": [{"kind": "river", "points": [-90,0, 100,8], "width": 8}]`.
+  Buildings and walls keep out of it, and a street that crosses it gets a bridge.
+- **Sights**: `"sees": [{"from": "watch-house", "to": "landing"}]` keeps buildings off the line between two places (buildings,
+  open areas or gates). A wall is not counted.
+- **Several settlements** on one sheet: `"settlements": [{"id": "west", "at": {"x": -45, "y": 0}, "buildings": […], "streets": […],
+  "gates": […], "wall": {…}}, …]`, with ids unique over the sheet. `at` is about where its middle lies. The graph's own `buildings`
+  and `streets` are then what lies between them: `{"kind": "lane", "from": {"gate": "west-gate"}, "to": {"gate": "east-gate"}, "past": []}`.
 - The **wall** is drawn round what stands inside it, each **gate** at its bearing where its street meets the wall, and
   a road out of each gate to the sheet's edge.
 
 The report lists each building's place in the graph's frame (`places`, with `origin` on the sheet), the gaps, each tie
 against its target, each street, the energy by term and the **faults**: ties a quarter off or 45° off, buildings
 too close or across a street, an `outside` building the wall reaches, whatever leaves the `footprint` (a side in cells or a
-polygon that buildings, streets and wall stay on), streets that cross (not named in `crosses`) or turn past `bend`; each street with a
+polygon that buildings, streets and wall stay on), what stands in water or in the way of a sight, streets that cross (not named in `crosses`) or turn past `bend`; each street with a
 `fill` says how many it `filled`. With faults, try other seeds or more `--tries`,
 loosen what cannot all hold, or fix the rest by hand (everything it writes has origin `graph`).
 
@@ -85,7 +93,7 @@ node tools/artgen/artgen-maps.js settlement road <id> add street --points 0,20,3
 node tools/artgen/artgen-maps.js settlement water <id> add river --points 40,0,38,30,44,60 --width 6             # lines: river stream canal moat; areas: pond lake sea
 node tools/artgen/artgen-maps.js settlement wall <id> add stone --points 5,5,55,5,55,45,5,45 --closed --towers round --tower-every 12
 node tools/artgen/artgen-maps.js settlement wall <id> gate 0 --at 5,25 --kind gatehouse --drawbridge              # gatehouse | gate | postern | opening
-node tools/artgen/artgen-maps.js settlement area <id> add field --points 60,30,78,30,78,44,60,44 --label Barley      # field garden orchard wood scrub marsh graveyard market square yard paddock rubble
+node tools/artgen/artgen-maps.js settlement area <id> add field --points 60,30,78,30,78,44,60,44 --label Barley      # field garden orchard wood scrub marsh graveyard market square yard paddock rubble beach
 node tools/artgen/artgen-maps.js settlement tree <id> scatter tree --area 0,0,20,0,20,12,0,12 --count 25 | tree <id> add boulder --at 12,30
 node tools/artgen/artgen-maps.js settlement prop <id> add well --at 28,22 | prop <id> add cart --at 24,20 --angle 90
 node tools/artgen/artgen-maps.js settlement road|water|wall|area|tree|prop <id> rm <index>                        # indices from settlement show

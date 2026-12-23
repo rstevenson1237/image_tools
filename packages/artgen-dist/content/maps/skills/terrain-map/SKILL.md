@@ -59,7 +59,8 @@ it. The generator shapes the ground to each requirement (it does not paint over 
   {"id": "B-road",   "kind": "path", "path": "road",   "points": [52,140, 54,98]},
   {"id": "B-clear",  "kind": "clear", "area": {"stroke": [52,140, 54,98], "width": 10}}
 ]
-{{ARTGEN}} map check <id> [--json]     # C-ground terrain forest 0.10 < 0.80 unmet: it came out as sand 77%; E-hills asks for 0 to 80 ft here, and forest is found at 88 to 1600 ft   (exit 1 when any is unmet)
+{{ARTGEN}} map check <id> [--json]     # C-ground terrain forest 0.10 < 0.80 unmet   (exit 1 when any is unmet)
+                                       #   it came out as sand 77%; C-low asks for 0 to 80 ft here, and forest is found at 88 to 1600 ft
 ```
 An unmet requirement is named with the reason where one is known, never fixed behind your back: change the requirement, the area or the seed (`map gen --seed`),
 knowing which one failed. `gen.rivers` is a count: set it to 0 for no rivers but the streams you require. Areas are shapes as

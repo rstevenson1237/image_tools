@@ -53,11 +53,15 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   and by how much (#112). A graph with an `outside` building or a `footprint` lays out differently from the same seed.
 - `underlay.layers` leaves the map's rivers, roads, contours or terrain out: `{"rivers": false}` (#110).
 - `settlement check` warns of a building standing in the water of the map under it (#110).
-- `map check` says why a requirement is unmet, where the ground shows it (`why` in the JSON, after the line in the text): the height
+- `map check` says why a requirement is unmet, where the ground shows it (`why` in the JSON, on the next line in the text): the height
   a terrain is found at, a later requirement, a paint edit, an area too small (#110).
 - A `rock` requirement with a `height` over the same area stands at that height, down to the waterline (a reef); it came out as sand
   or marsh. `deep` can be required on a map with little or no sea (#110).
 - `map facts --at` and `--area` report the position that was read, not one rounded to 0.1 (#110).
+- `settlement layout` takes `water` (buildings and walls keep out, streets cross by a bridge), `sees` (no building between two
+  places) and `settlements` (several on one sheet, each in its own wall, with streets from gate to gate) (#113).
+- A building outside the wall also keeps off the road out of a gate (#113).
+- New area kind `beach` (#113).
 
 ## 0.15.0 — 2026-12-09
 

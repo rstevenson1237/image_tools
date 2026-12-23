@@ -2946,7 +2946,8 @@ text: {
     "square",
     "yard",
     "paddock",
-    "rubble"
+    "rubble",
+    "beach"
   ],
   "trees": [
     "tree",
@@ -3964,7 +3965,8 @@ text: {
     "square",
     "yard",
     "paddock",
-    "rubble"
+    "rubble",
+    "beach"
   ],
   "trees": [
     "tree",

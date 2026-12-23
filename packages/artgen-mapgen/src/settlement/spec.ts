@@ -61,7 +61,7 @@ export type BuildingShape = (typeof BUILDING_SHAPES)[number];
 export const ROOFS = ['gable', 'hip', 'flat', 'battlement', 'cone', 'thatch', 'none'] as const;
 export type Roof = (typeof ROOFS)[number];
 
-export const AREA_KINDS = ['field', 'garden', 'orchard', 'wood', 'scrub', 'marsh', 'graveyard', 'market', 'square', 'yard', 'paddock', 'rubble'] as const;
+export const AREA_KINDS = ['field', 'garden', 'orchard', 'wood', 'scrub', 'marsh', 'graveyard', 'market', 'square', 'yard', 'paddock', 'rubble', 'beach'] as const;
 export type AreaKind = (typeof AREA_KINDS)[number];
 
 export const TREE_KINDS = ['tree', 'conifer', 'bush', 'rock', 'boulder', 'stump', 'reeds'] as const;

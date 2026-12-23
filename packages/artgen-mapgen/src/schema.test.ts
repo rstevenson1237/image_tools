@@ -66,9 +66,13 @@ describe('schemas', () => {
       gates: [{ id: 'n', kind: 'gate', bearing: 0, label: 'N', road: { kind: 'path', label: 'to X' } }, { id: 'e', bearing: 90, road: false }],
       ties: [{ a: 'a', b: 'b', distance: 10, bearing: 90, hold: true }],
       wall: { kind: 'stone', gap: 2, towers: { shape: 'round' }, shape: 'hull' }, spacing: { gap: 2, least: 1, setback: 1 },
+      sees: [{ from: 'a', to: 'n' }], water: [{ id: 'w', kind: 'river', points: [-50, 60, 50, 60], width: 4 }],
     };
     expect(undeclared('settlement-graph', readPaths(g, v => S.validateSettlementGraph(v as never)))).toEqual([]);
     expect(undeclared('settlement-graph', readPaths(g, v => S.layoutSettlementGraph(v as never)))).toEqual([]);
+    const { buildings, streets, gates, ties, wall, ...rest } = g, many = { ...rest, sees: [], settlements: [{ id: 'one', at: { x: 0, y: 0 }, buildings, streets, gates, ties, wall }] };
+    expect(undeclared('settlement-graph', readPaths(many, v => S.validateSettlementGraph(v as never)))).toEqual([]);
+    expect(undeclared('settlement-graph', readPaths(many, v => S.layoutSettlementGraph(v as never)))).toEqual([]);
   });
 
   test('layout and design: every key the validator and the expansion read is declared', () => {

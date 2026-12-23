@@ -59,12 +59,14 @@ it. The generator shapes the ground to each requirement (it does not paint over 
   {"id": "B-road",   "kind": "path", "path": "road",   "points": [52,140, 54,98]},
   {"id": "B-clear",  "kind": "clear", "area": {"stroke": [52,140, 54,98], "width": 10}}
 ]
-node tools/artgen/artgen-maps.js map check <id> [--json]     # C-ground terrain forest 0.71 < 0.80 unmet   (exit 1 when any is unmet)
+node tools/artgen/artgen-maps.js map check <id> [--json]     # C-ground terrain forest 0.10 < 0.80 unmet   (exit 1 when any is unmet)
+                                       #   it came out as sand 77%; C-low asks for 0 to 80 ft here, and forest is found at 88 to 1600 ft
 ```
-An unmet requirement is named, never fixed behind your back: change the requirement, the area or the seed (`map gen --seed`),
+An unmet requirement is named with the reason where one is known, never fixed behind your back: change the requirement, the area or the seed (`map gen --seed`),
 knowing which one failed. `gen.rivers` is a count: set it to 0 for no rivers but the streams you require. Areas are shapes as
 edits take them (`circle`, `poly`, `stroke`); each fades out over `blend` (default `gen.feature`) beyond its area. A `height`'s `high`
-may not exceed `topo.maxElevation` (`map gen <id> --max-elevation 450`).
+may not exceed `topo.maxElevation` (`map gen <id> --max-elevation 450`). Most terrains keep to their heights (rock to high ground);
+`rock` with a `height` over the same area stands at that height, so 0 to 50 ft in the sea is a reef.
 
 ## 3. Grid, labels and symbols (the follow-up layers)
 ```
