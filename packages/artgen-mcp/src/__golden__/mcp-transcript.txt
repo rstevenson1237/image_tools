@@ -2300,6 +2300,8 @@ text: {
     "dais",
     "gate",
     "ladder",
+    "shaft-up",
+    "shaft-down",
     "pillar",
     "statue",
     "altar",
@@ -2515,7 +2517,7 @@ text: {
 }
 
 ### dungeon_overlay {"id":"crypt","add_symbols":[{"kind":"dragon","x":1,"y":1}]} (isError)
-text: unknown symbol dragon (have: stairs, stairs-up, stairs-down, curtain, dais, gate, ladder, pillar, statue, altar, chest, trap, pit, pool, fountain, rubble, throne, bed, table, coffin, barrel, crate, fire, web, bones, skull, door, arrow, spiral-stair, pit-filled, pool-filled, arch-stair, curved-arrow)
+text: unknown symbol dragon (have: stairs, stairs-up, stairs-down, curtain, dais, gate, ladder, shaft-up, shaft-down, pillar, statue, altar, chest, trap, pit, pool, fountain, rubble, throne, bed, table, coffin, barrel, crate, fire, web, bones, skull, door, arrow, spiral-stair, pit-filled, pool-filled, arch-stair, curved-arrow)
 
 ### dungeon_overlay {"id":"crypt","clear":"labels"}
 text: {
@@ -2807,6 +2809,8 @@ text: {
     "dais",
     "gate",
     "ladder",
+    "shaft-up",
+    "shaft-down",
     "pillar",
     "statue",
     "altar",
@@ -3040,6 +3044,8 @@ text: {
     "curtain",
     "dais",
     "ladder",
+    "shaft-up",
+    "shaft-down",
     "pillar",
     "statue",
     "altar",
@@ -4056,6 +4062,8 @@ text: {
     "curtain",
     "dais",
     "ladder",
+    "shaft-up",
+    "shaft-down",
     "pillar",
     "statue",
     "altar",

@@ -375,7 +375,7 @@ describe('smaller drawing options (R9 D7)', () => {
     const svg = D.renderDungeonSvg(s);
     expect(svg).toContain('Up to F.2');
     expect(svg.match(/<g id="symbols">/g)).toHaveLength(1);
-    expect(D.validateDungeon({ ...s, rooms: [room({ exits: [{ kind: 'ladder' as 'arrow' }] })] })).toEqual(['rooms[0].exits[0].kind: stairs-up, stairs-down, arrow', 'rooms[0].exits[0]: a side or a point (at)']);
+    expect(D.validateDungeon({ ...s, rooms: [room({ exits: [{ kind: 'ladder' as 'arrow' }] })] })).toEqual(['rooms[0].exits[0].kind: stairs-up, stairs-down, shaft-up, shaft-down, arrow', 'rooms[0].exits[0]: a side or a point (at)']);
     expect(D.lintDungeon({ ...s, rooms: [room({ exits: [{ kind: 'arrow', at: [40, 5] }] })] }).map(f => `${f.id} ${f.path}`)).toContain('off-sheet rooms[0].exits[0]');
   });
 

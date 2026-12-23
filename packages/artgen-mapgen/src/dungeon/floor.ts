@@ -7,19 +7,68 @@
  * renderer draws it); a natural passage's floor is its outline; a room's floor is its outline.
  */
 import { sharedEdges, type P } from './geom.ts';
-import { inPolygon, type CorridorGeom, type DoorGeom, type DungeonLayout } from './layout.ts';
+import { inPolygon, type CorridorGeom, type DoorGeom, type DungeonLayout, type RoomGeom } from './layout.ts';
 import { isFloor, type DungeonSpec } from './spec.ts';
 
-/** Whether (x, y) is on a built corridor's floor: within half its width of a run, each run reaching half a width past its ends. */
-export function inBand(pts: number[], width: number, x: number, y: number): boolean {
-  const h = width / 2 + 1e-9;
+/** The longest a mitred bend's point reaches past its corner, in half widths, before the bend is cut square (SVG's default). */
+const MITRE_LIMIT = 4;
+
+/**
+ * A built corridor's floor as convex polygons, exactly as its stroke is drawn: a rectangle for each run, square ends reaching
+ * half a width past the line's two ends, and a mitred piece on the outer side of each bend.
+ */
+export function bandPieces(pts: number[], width: number): number[][] {
+  const h = width / 2, runs: { ax: number; ay: number; bx: number; by: number; ux: number; uy: number }[] = [];
   for (let i = 0; i + 3 < pts.length; i += 2) {
-    const ax = pts[i], ay = pts[i + 1], dx = pts[i + 2] - ax, dy = pts[i + 3] - ay, L = Math.hypot(dx, dy);
-    if (L < 1e-9) { if (Math.abs(x - ax) <= h && Math.abs(y - ay) <= h) return true; continue; }
-    const ux = dx / L, uy = dy / L, t = (x - ax) * ux + (y - ay) * uy, d = Math.abs((x - ax) * uy - (y - ay) * ux);
-    if (t >= -h && t <= L + h && d <= h) return true;
+    const [ax, ay, bx, by] = pts.slice(i, i + 4), L = Math.hypot(bx - ax, by - ay);
+    if (L >= 1e-9) runs.push({ ax, ay, bx, by, ux: (bx - ax) / L, uy: (by - ay) / L });
   }
-  return false;
+  const out: number[][] = [];
+  runs.forEach(({ ax, ay, bx, by, ux, uy }, i) => {
+    const nx = -uy * h, ny = ux * h, back = i === 0 ? h : 0, on = i === runs.length - 1 ? h : 0;
+    const x0 = ax - ux * back, y0 = ay - uy * back, x1 = bx + ux * on, y1 = by + uy * on;
+    out.push([x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny]);
+    const next = runs[i + 1];
+    if (!next) return;
+    const turn = ux * next.uy - uy * next.ux, along = ux * next.ux + uy * next.uy;
+    if (Math.abs(turn) < 1e-9) return;
+    // the outer side of the bend, where the two runs' corners stand apart
+    const side = turn > 0 ? -1 : 1, p: P = [bx + side * nx, by + side * ny], q: P = [bx - side * next.uy * h, by + side * next.ux * h];
+    // the mitre's point lies on the bisector, h / cos(half the turn) from the corner
+    const cosHalf = Math.sqrt((1 + along) / 2), reach = 1 / (1 + along);
+    const tip = cosHalf * MITRE_LIMIT >= 1 ? [bx + (p[0] - bx + q[0] - bx) * reach, by + (p[1] - by + q[1] - by) * reach] : [];
+    out.push([bx, by, ...p, ...tip, ...q]);
+  });
+  return out;
+}
+
+/** Whether (x, y) is in a convex polygon, or on its edge. */
+function inConvex(p: number[], x: number, y: number): boolean {
+  let side = 0;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const dx = p[i] - p[j], dy = p[i + 1] - p[j + 1], off = (dx * (y - p[j + 1]) - dy * (x - p[j])) / (Math.hypot(dx, dy) || 1);
+    if (Math.abs(off) <= 1e-9) continue;
+    if (side && Math.sign(off) !== side) return false;
+    side = Math.sign(off);
+  }
+  return true;
+}
+
+const PIECES = new WeakMap<number[], { width: number; pieces: number[][] }>();
+/** `bandPieces`, kept for each centre line: a floor is asked about point by point. */
+function piecesOf(pts: number[], width: number): number[][] {
+  const had = PIECES.get(pts);
+  if (had?.width === width) return had.pieces;
+  const pieces = bandPieces(pts, width);
+  PIECES.set(pts, { width, pieces });
+  return pieces;
+}
+
+/** Whether (x, y) is on a built corridor's floor (see `bandPieces`). A line with no length has a square floor, its width across. */
+export function inBand(pts: number[], width: number, x: number, y: number): boolean {
+  const pieces = piecesOf(pts, width), h = width / 2 + 1e-9;
+  if (!pieces.length) return pts.length >= 4 && Math.abs(x - pts[0]) <= h && Math.abs(y - pts[1]) <= h;
+  return pieces.some(p => inConvex(p, x, y));
 }
 
 /** Whether (x, y) is on a corridor's floor. */
@@ -121,17 +170,47 @@ export function doorStand(spec: DungeonSpec, l: DungeonLayout, d: DoorGeom): Doo
   return { on: leaves && enters && !through ? 'wall' : 'open', behind, ahead };
 }
 
-/** A built corridor's floor as polygons: each run a rectangle its width wide, reaching half a width past its ends (the square ends and mitred bends). */
-export function corridorPieces(c: CorridorGeom): number[][] {
-  if (c.outline) return [c.outline];
-  const h = c.width / 2, out: number[][] = [];
-  for (let i = 0; i + 3 < c.pts.length; i += 2) {
-    const ax = c.pts[i], ay = c.pts[i + 1], dx = c.pts[i + 2] - ax, dy = c.pts[i + 3] - ay, L = Math.hypot(dx, dy);
-    if (L < 1e-9) continue;
-    const ux = dx / L, uy = dy / L, nx = -uy * h, ny = ux * h, x0 = ax - ux * h, y0 = ay - uy * h, x1 = ax + dx + ux * h, y1 = ay + dy + uy * h;
-    out.push([x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny]);
+/** A corridor's floor as polygons: a natural passage's outline, or a built corridor's pieces (see `bandPieces`). */
+export const corridorPieces = (c: CorridorGeom): number[][] => (c.outline ? [c.outline] : piecesOf(c.pts, c.width));
+
+/** How far a ray from (x, y) along the unit direction (dx, dy) runs before it is on one of `polys`: 0 when it starts on one, Infinity when it meets none. */
+function rayTo(polys: number[][], x: number, y: number, dx: number, dy: number): number {
+  let best = Infinity;
+  for (const p of polys) {
+    if (inPolygon(p, x, y)) return 0;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+      const ex = p[i] - p[j], ey = p[i + 1] - p[j + 1], det = dx * ey - dy * ex;
+      if (Math.abs(det) < 1e-12) continue;
+      const qx = p[j] - x, qy = p[j + 1] - y, t = (qx * ey - qy * ex) / det, u = (qx * dy - qy * dx) / det;
+      if (t >= 0 && u >= 0 && u <= 1) best = Math.min(best, t);
+    }
   }
-  return out;
+  return best;
+}
+
+/**
+ * How far natural passage `index` may wander from its centre line, from (x, y) along the unit direction (dx, dy), and leave a wall
+ * `wall` thick between its floor and every other. Where the passage at its plain width would run into a floor (the room it
+ * leaves, a passage it joins or crosses), they are meant to meet and nothing holds it back. Passages are outlined in file
+ * order: one that comes later is still at its plain width here, so the rock between the two is shared evenly.
+ */
+export function wanderRoom(rooms: RoomGeom[], corridors: CorridorGeom[], natural: (index: number) => boolean, index: number, wall: number): (x: number, y: number, dx: number, dy: number) => number {
+  const own = corridors[index], h = own.width / 2;
+  const floors = rooms.filter(g => isFloor(g.room)).map(g => ({ plain: [g.outline], drawn: [g.outline], later: false }));
+  corridors.forEach((c, i) => { if (i !== index) floors.push({ plain: piecesOf(c.pts, c.width), drawn: corridorPieces(c), later: natural(i) && !c.outline }); });
+  // only floors near the passage can meet it: it never wanders further than its own width
+  const box = (polys: number[][]) => { const p = polys.flat(), xs = p.filter((_, i) => i % 2 === 0), ys = p.filter((_, i) => i % 2); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  const [x0, y0, x1, y1] = box([own.pts]), pad = 2 * own.width + wall;
+  const near = floors.filter(f => { const [a, b, c, d] = box([...f.plain, ...f.drawn]); return a <= x1 + pad && c >= x0 - pad && b <= y1 + pad && d >= y0 - pad; });
+  return (x, y, dx, dy) => {
+    let most = Infinity;
+    for (const f of near) {
+      const plain = rayTo(f.plain, x, y, dx, dy);
+      if (plain < h - 1e-6) continue;
+      most = Math.min(most, f.later ? h + (plain - h) / 2 - wall / 2 : (f.drawn === f.plain ? plain : rayTo(f.drawn, x, y, dx, dy)) - wall);
+    }
+    return Math.max(most, 0.6 * h);
+  };
 }
 
 /** Where two different units' floors meet along a line: `a`'s floor on one side, `b`'s on the other, and nothing else on either. */

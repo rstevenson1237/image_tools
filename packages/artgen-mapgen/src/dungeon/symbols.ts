@@ -4,6 +4,9 @@
  */
 import { SYMBOLS as MAP_SYMBOLS } from '../map/symbols.ts';
 
+/** What the two shaft marks share: a round opening with a ladder down its left half; an arrow beside it says which way. */
+const SHAFT = '<circle r="8.8" fill="{fill}" stroke="{ink}" stroke-width="1.5"/><path d="M-5.2 -6.2V6.2M-1.4 -7.6V7.6M-5.2 -3.6H-1.4M-5.2 0H-1.4M-5.2 3.6H-1.4" stroke="{ink}" stroke-width="1.2" stroke-linecap="round"/>';
+
 export const SYMBOLS: Record<string, { name: string; svg: string }> = {
   stairs: { name: 'Stairs (rise to the right)', svg: '<rect x="-9" y="-9" width="18" height="18" fill="{fill}" stroke="{ink}" stroke-width="1.4"/><path d="M-5.5 -9V9M-2 -9V9M1.5 -9V9M5 -9V9" stroke="{ink}" stroke-width="1.2"/>' },
   'stairs-up': { name: 'Stairs up (climb toward its angle)', svg: '<path d="M-9 -4L9 -9V9L-9 4Z" fill="{fill}" stroke="{ink}" stroke-width="1.4" stroke-linejoin="round"/><path d="M-5.5 -4.6V4.6M-2 -5.8V5.8M1.5 -7V7M5 -8.2V8.2" stroke="{ink}" stroke-width="1.2"/><path d="M-7.5 0H5.5M2.2 -3.2L5.8 0L2.2 3.2Z" fill="{ink}" stroke="{ink}" stroke-width="1.2" stroke-linejoin="round"/>' },
@@ -12,6 +15,8 @@ export const SYMBOLS: Record<string, { name: string; svg: string }> = {
   dais: { name: 'Dais (a raised floor, by its outline)', svg: '<rect x="-9" y="-9" width="18" height="18" fill="{fill}" stroke="{ink}" stroke-width="1.6"/><rect x="-6" y="-6" width="12" height="12" fill="none" stroke="{ink}" stroke-width="0.9"/><path d="M-9 -9L-6 -6M9 -9L6 -6M-9 9L-6 6M9 9L6 6" stroke="{ink}" stroke-width="0.9"/>' },
   gate: { name: 'Gate (a break in a wall line)', svg: MAP_SYMBOLS.gate.svg },
   ladder: { name: 'Ladder / shaft', svg: '<circle r="8" fill="{fill}" stroke="{ink}" stroke-width="1.4"/><path d="M-3 -7V7M3 -7V7M-3 -3.5H3M-3 0H3M-3 3.5H3" stroke="{ink}" stroke-width="1.2"/>' },
+  'shaft-up': { name: 'Shaft up (a ladder or rope to the level above)', svg: `${SHAFT}<path d="M3.6 5.2V-1.5" stroke="{ink}" stroke-width="1.7" stroke-linecap="round"/><path d="M0.9 -0.6L3.6 -5.4L6.3 -0.6Z" fill="{ink}" stroke="{ink}" stroke-width="0.8" stroke-linejoin="round"/>` },
+  'shaft-down': { name: 'Shaft down (a ladder or rope to the level below)', svg: `${SHAFT}<path d="M3.6 -5.2V1.5" stroke="{ink}" stroke-width="1.7" stroke-linecap="round"/><path d="M0.9 0.6L3.6 5.4L6.3 0.6Z" fill="{ink}" stroke="{ink}" stroke-width="0.8" stroke-linejoin="round"/>` },
   pillar: { name: 'Pillar', svg: '<circle r="5.5" fill="{ink}"/>' },
   statue: { name: 'Statue', svg: '<circle r="7" fill="{fill}" stroke="{ink}" stroke-width="1.4"/><path d="M0 -4.5L1.3 -1.3L4.5 -1L2 1.2L2.8 4.5L0 2.8L-2.8 4.5L-2 1.2L-4.5 -1L-1.3 -1.3Z" fill="{ink}"/>' },
   altar: { name: 'Altar', svg: '<rect x="-8" y="-4.5" width="16" height="9" fill="{fill}" stroke="{ink}" stroke-width="1.5"/><path d="M0 -2.5V2.5M-2.5 0H2.5" stroke="{ink}" stroke-width="1.3"/>' },

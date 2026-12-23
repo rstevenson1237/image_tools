@@ -259,6 +259,16 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
     const k = `${b.b.corridor},${b.a.room}`;
     along.set(k, (along.get(k) ?? 0) + Math.hypot(b.seg[1][0] - b.seg[0][0], b.seg[1][1] - b.seg[0][1]));
   }
+  // a natural passage wanders over the wall itself, where at its plain width it would have passed the room by
+  if (!corridorWallsOn(spec)) l.corridors.forEach((c, i) => {
+    if (!c.outline) return;
+    const step = 0.25, plain = samples(c.pts, step), h = c.width / 2;
+    for (const g of l.rooms) {
+      if (!isFloor(g.room) || roomsOf(i).has(g.room.id) || plain.some(([x, y]) => inPolygon(g.outline, x, y) || edgeDistance(g.outline, x, y) < h - 1e-6)) continue;
+      const n = samples([...c.outline, c.outline[0], c.outline[1]], step).filter(([x, y]) => inPolygon(g.outline, x, y)).length * step;
+      if (n) along.set(`${i},${g.index}`, n);
+    }
+  });
   for (const [k, n] of along) {
     const [ci, ri] = k.split(',').map(Number);
     add('corridor-along-wall', 'warning', `corridors[${ci}]`, `runs along ${l.rooms[ri].room.id}'s wall for ${n.toFixed(1)} cells with no wall drawn between them, so the floors run together; style.sharedWalls: true draws one`);

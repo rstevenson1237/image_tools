@@ -86,7 +86,7 @@ export const DUNGEON_SCHEMA: Schema = {
       edge: oneOf('wavy: a wavy line along its walls (a curtain, drapery, a rubble margin)', ['wavy']),
       edgeSides: arr('the walls edge runs along, by the side each faces (default: all)', side),
       partition: num('the weight of the walls it shares with other rooms, like style.partition (a connection\'s weight wins; the thinner of two rooms), 0.2..4'),
-      exits: arr('ways out of the map inside the room', obj('a stair or an arrow by a wall or at a point, and its note', { kind: oneOf('the mark', ROOM_EXIT_KINDS), side, at: point('the mark\'s point'), angle: num('degrees, 0 east, clockwise (default: toward its wall)'), text: str('the note under it') }, ['kind'])),
+      exits: arr('ways out of the map inside the room', obj('a stair, a shaft or an arrow by a wall or at a point, and its note', { kind: oneOf('the mark', ROOM_EXIT_KINDS), side, at: point('the mark\'s point'), angle: num('degrees, 0 east, clockwise (default: toward its wall; a shaft stands upright)'), text: str('the note under it') }, ['kind'])),
     }, ['id', 'shape', 'x', 'y', 'w', 'h'])),
     corridors: arr('the corridors', obj('a corridor', {
       id: str('a name other corridors can join'), from: corridorEnd, to: corridorEnd, width: num(`width in cells, ${MIN_WIDTH}..6 (default 1; a maze corridor needs 0.5)`), span: num('width in the scale unit, in place of width (10 for a 10 ft passage)'),

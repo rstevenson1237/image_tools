@@ -154,9 +154,10 @@ export function smoothLine(pts: number[], perCell = 3): number[] {
 
 /**
  * The floor of a natural passage: a band round the centre line whose two walls wander in and out on their own (seeded),
- * between about 0.6 and 1.4 times the width, rounded off.
+ * between about 0.6 and 1.4 times the width, rounded off. `room` says how far a wall may stand from the line, from a point
+ * along a direction, so a passage does not wander into the floor beside it.
  */
-export function naturalOutline(pts: number[], width: number, seed: number): number[] {
+export function naturalOutline(pts: number[], width: number, seed: number, room: (x: number, y: number, dx: number, dy: number) => number = () => Infinity): number[] {
   const rand = rng(seed), ph = Array.from({ length: 6 }, () => rand() * Math.PI * 2);
   // even samples along the line, every half cell
   const s: { x: number; y: number; at: number }[] = [];
@@ -168,11 +169,26 @@ export function naturalOutline(pts: number[], width: number, seed: number): numb
   }
   if (s.length < 2) return [];
   const wall = (a: number, p: number, q: number, r: number) => Math.max(0.3, 0.5 + 0.16 * Math.sin(a * 0.9 + p) + 0.11 * Math.sin(a * 2.1 + q) + 0.06 * Math.sin(a * 4.3 + r));
+  // the room each wall has beside sample i: the least along the two stretches either side, so what stands between samples counts
+  // and the rounding, which draws on the samples beside it, keeps to it too
+  const RAYS = 4;
+  const least = (i: number, side: 1 | -1, nx: number, ny: number): number => {
+    let most = i > 0 && i < s.length - 1 ? room(s[i].x, s[i].y, side * nx, side * ny) : Infinity;
+    for (const j of [i - 2, i - 1, i, i + 1]) {
+      const a = s[j], b = s[j + 1];
+      if (!a || !b) continue;
+      const tx = b.x - a.x, ty = b.y - a.y, L = Math.hypot(tx, ty);
+      if (L < 1e-9) continue;
+      for (let k = 0; k < RAYS; k++) { const t = (k + 0.5) / RAYS; most = Math.min(most, room(a.x + tx * t, a.y + ty * t, (-ty / L) * side, (tx / L) * side)); }
+    }
+    return most;
+  };
   const left: number[] = [], right: number[] = [];
   s.forEach((c, i) => {
     const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, L = Math.hypot(tx, ty) || 1, nx = -ty / L, ny = tx / L;
     // the walls stay true at the two ends, where the passage meets a room or a door
-    const ease = Math.min(1, c.at / 1.5, (at - c.at) / 1.5), l = width * (0.5 + (wall(c.at, ph[0], ph[1], ph[2]) - 0.5) * ease), r = width * (0.5 + (wall(c.at, ph[3], ph[4], ph[5]) - 0.5) * ease);
+    const ease = Math.min(1, c.at / 1.5, (at - c.at) / 1.5);
+    const l = Math.min(width * (0.5 + (wall(c.at, ph[0], ph[1], ph[2]) - 0.5) * ease), least(i, 1, nx, ny)), r = Math.min(width * (0.5 + (wall(c.at, ph[3], ph[4], ph[5]) - 0.5) * ease), least(i, -1, nx, ny));
     left.push(c.x + nx * l, c.y + ny * l);
     right.unshift(c.x - nx * r, c.y - ny * r);
   });
