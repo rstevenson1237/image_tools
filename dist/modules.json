@@ -1,6 +1,6 @@
 {
   "release": "0.15.0",
-  "build": "8fbb64e",
+  "build": "6cade23",
   "modules": {
     "core": {
       "version": "0.15.0",
@@ -44,6 +44,7 @@
         "claude/skills/artgen/references/review.md",
         "claude/skills/artgen/references/t2.md",
         "claude/skills/asset-production/SKILL.md",
+        "claude/skills/sound-and-music/SKILL.md",
         "tools/artgen/artgen-mcp.js",
         "tools/artgen/artgen.js",
         "tools/artgen/runtime/adapters/canvas2d.ts",
@@ -229,6 +230,7 @@
     "claude/skills/artgen/references/review.md": "packages/artgen-dist/content/art/skills/artgen/references/review.md",
     "claude/skills/artgen/references/t2.md": "packages/artgen-dist/content/art/skills/artgen/references/t2.md",
     "claude/skills/asset-production/SKILL.md": "packages/artgen-dist/content/art/skills/asset-production/SKILL.md",
+    "claude/skills/sound-and-music/SKILL.md": "packages/artgen-dist/content/art/skills/sound-and-music/SKILL.md",
     "tools/artgen/runtime/adapters/canvas2d.ts": "packages/artgen-runtime/src/adapters/canvas2d.ts",
     "tools/artgen/runtime/adapters/pixi.ts": "packages/artgen-runtime/src/adapters/pixi.ts",
     "tools/artgen/runtime/adapters/three.ts": "packages/artgen-runtime/src/adapters/three.ts",

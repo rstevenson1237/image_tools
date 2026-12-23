@@ -38837,7 +38837,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.15.0" : "dev";
-    BUILD_SHA = true ? "8fbb64e" : void 0;
+    BUILD_SHA = true ? "6cade23" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -44036,7 +44036,7 @@ ${next(i, m.id)}`,
         });
       },
       cli: {
-        usage: '       artgen dungeon style <id> [--hatch band|full|none] [--band n] [--wall f] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--legend on|off] [--title "..."] [--per-cell n] [--unit ft] [--furniture over|outside|auto] [--furniture-side bottom|right] [--shared-walls on|rooms|off|auto] [--rock hatch|solid|none] [--rock-color #rrggbb] [--partition f] [--preset dark|blueprint|none] [--number-style badge|plain] [--door-glyph bar|square] [--ink-color #rrggbb] [--wall-color #rrggbb] [--floor-color #rrggbb] [--grid-color #rrggbb]',
+        usage: '       artgen dungeon style <id> [--hatch band|full|none] [--band n] [--wall f] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--legend on|off] [--title "..."] [--per-cell n] [--unit ft] [--furniture over|outside|auto] [--furniture-side bottom|right] [--shared-walls on|rooms|off|auto] [--rock hatch|solid|none|water] [--rock-color #rrggbb] [--partition f] [--preset dark|blueprint|none] [--number-style badge|plain] [--door-glyph bar|square] [--ink-color #rrggbb] [--wall-color #rrggbb] [--floor-color #rrggbb] [--grid-color #rrggbb]',
         text: (m, i) => `${describeDungeon(m)}
 ${next(i, m.id)}`,
         json: (m) => V(m)

@@ -1,6 +1,6 @@
 ---
 name: artgen
-description: Pixel and voxel game art with the artgen pipeline in this repo (art/ folder). Use for any work on game sprites, props, tiles, effects, animations, textures or first-person assets — writing or revising asset sources (base.vN.js, finish.vM.js), rendering, reviewing, scoring, and the conformance gate. For producing a batch of assets from briefs, the user's approvals, export and restyle, use the asset-production skill; for setting or changing the art direction itself, the art-direction skill.
+description: Pixel and voxel game art with the artgen pipeline in this repo (art/ folder). Use for any work on game sprites, props, tiles, effects, animations, textures or first-person assets — writing or revising asset sources (base.vN.js, finish.vM.js), rendering, reviewing, scoring, and the conformance gate. For producing a batch of assets from briefs, the user's approvals, export and restyle, use the asset-production skill; for setting or changing the art direction itself, the art-direction skill; for sound effects and music, the sound-and-music skill.
 ---
 
 # artgen — the asset pipeline

@@ -35,7 +35,8 @@ that. Start with `/artgen-direction` (or ask Claude to set the art direction).
 - Skills: `artgen` (authoring and the pass pipeline), `art-direction` (setting the look), `asset-production` (briefs, the
   autonomous run, parallel rounds, gallery, approve/feedback, export, restyle), `terrain-map` (tabletop RPG maps: contours,
   terrain, hex/square grid, labels and symbols, colour and B/W), `dungeon-map` (dungeon and lair maps: rooms, corridors,
-  doors, hatched rock, 10/5 ft grid, numbers, labels and symbols, black and white). Agents: `art-reviewer`, `art-maker`. Commands:
+  doors, hatched rock, ships and water, 10/5 ft grid, numbers, labels and symbols, black and white), `dungeon-design` (a level from a
+  concept), `settlement-map` (villages, towns, castles and floor plans), `sound-and-music` (sound effects and tunes with `soundgen`). Agents: `art-reviewer`, `art-maker`. Commands:
   `/artgen-init`, `/artgen-direction`, `/artgen-brief`, `/artgen-make`, `/artgen-review`, `/artgen-feedback`,
   `/artgen-approve`, `/artgen-export`, `/artgen-restyle`, `/artgen-map`, `/artgen-dungeon`.
 - CLI: `node tools/artgen/artgen.js --help` (Node 20+). MCP server: `artgen` (`node tools/artgen/artgen-mcp.js`), the
@@ -49,7 +50,7 @@ that. Start with `/artgen-direction` (or ask Claude to set the art direction).
   Only this machine can reach it and the file API needs the token in the link. A cloud session's container can't be reached
   from your browser: review on the pull request there.
 - **Library packages** (code that imports the engine): the release attaches `artgen-runtime`, `artgen-primitives`,
-  `artgen-scene`, `artgen-workflow` and `artgen-mapgen` as `.tgz` files, installed by URL
+  `artgen-scene`, `artgen-workflow`, `artgen-mapgen` and `soundgen` (sound effects and music, its own version line) as `.tgz` files, installed by URL
   (`npm install https://github.com/rstevenson1237/image_tools/releases/download/artgen-v0.15.0/artgen-mapgen-0.14.1.tgz`).
   `update` moves such URLs in the repo's `package.json` to the new release.
 
@@ -66,7 +67,7 @@ corridors, exits, overlaps and unreached rooms) for a writer that never sees a r
 must be (`require` in `map.json`: terrain, height bands, streams, roads, areas kept clear of rivers); the generator shapes the ground
 to it and `map check --file … --json` names each requirement it did not meet (exit 1), so the remedy goes to the brief, not to a reseed.
 Entries carry an optional `origin`, and `map sync` and `dungeon sync --file target.json --from new.json --origin tables` replace one origin's entries and keep the hand ones, reporting every conflict.
-A dungeon may state an `underlay` (a map under the rooms), `walls` (with towers and gates) and a room `fill` (`building`, `yard`, `cellar`); `--fit` and `--page-scale` set labels, symbols and strokes in points and millimetres on the page and keep labels off one another.
+A dungeon may state an `underlay` (a map under the rooms), `walls` (with towers and gates) and a room `fill` (`open`, `building`, `yard`, `cellar`), `flooded` rooms and ship `hulls`; `--fit` and `--page-scale` set labels, symbols and strokes in points and millimetres on the page and keep labels off one another.
 
 ## Plugin layout (local sessions only)
 

@@ -20,6 +20,8 @@
   stand-in in the game from day one. `artgen stages <id>` shows what the user has approved.
 - Spend: run parallel rounds with `--per-agent 3` (one subagent takes three assets), give briefs a `reads` line so makers and blind reviewers get
   the reference sheet `make` builds, and check spend with `artgen tokens`. Layered briefs (`--layered`) take feedback on one layer (`--layer gear`).
+- Sound effects and music are plain data too: the **sound-and-music** skill writes the specs, `node tools/artgen/artgen.js soundgen <spec.json> --out <dir>` renders
+  WAV files, pictures and checks, and the game makes the same samples with the `soundgen` library. You can't hear them: the user judges by listening.
 - Never hard-code palette colours, the outline colour, light or sizes in asset code: read them from `ctx.dir` (R11).
 - Never edit a version that has a score; write the next `base.vN.js` / `finish.vM.js` (R10).
 - CLI: `node tools/artgen/artgen.js <command>` (no npm install needed); the `artgen` MCP server exposes the same tools (images come back

@@ -8,6 +8,7 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   no imports. The same request gives the same samples in Node and in Chromium (docs/SOUNDGEN.md).
 - `artgen soundgen <spec.json> --out <dir>` renders a file of sounds and tunes to WAV files, with a frequency picture and checks of each.
 - `update` also moves a `soundgen` release URL in your `package.json`.
+- New skill `sound-and-music` (art module): writing sound and tune specs, rendering and checking them, and using the library in a game.
 - artgen's output did not change, but for the map renders and level maps below.
 - Settlements and dungeons over a terrain map (`underlay`): the PNG shows the map. It failed with `unreachable`, or left the map out without
   a word, when the map was much larger than the sheet; `map render --crop` to PNG failed the same way when no river was in the window. The ground
@@ -26,6 +27,7 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   entries, and at `--fit` its map may come out a little smaller (#92).
 - `dungeon fit` also moves corridor ports, room anchors, exits and doors placed by a point, `bounds` and `areas`; they stayed behind.
 - The scale bar's box is wide enough for its note on a narrow map.
+- The `dungeon-map` and `dungeon-design` skills cover open-air and flooded rooms, ships, water, and where a crowded room's label goes.
 - All new fields are optional: the dungeon format is still 2.
 
 ## 0.15.0 — 2026-12-09

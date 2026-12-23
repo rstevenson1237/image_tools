@@ -71,5 +71,6 @@ routes most and what it could not join.
 ## 5. Key, dress and approve
 
 Take the chosen file to the **dungeon-map** skill: number the rooms in the order a party meets them (`a` sub-rooms for
-suites), dress the focal rooms (pillars in a hall, a stair in the vestibule, secret doors on the bypass), `dungeon check`,
-version and review. Only the user approves.
+suites), dress the focal rooms (pillars in a hall, a stair in the vestibule, secret doors on the bypass), mark the rooms under the
+sky (`room set --fill open`) and under water (`--flooded on`), and put a ship's rooms in a hull (`update --hulls`, `style --rock water`,
+then `fit`). Then `dungeon check`, version and review. Only the user approves.
