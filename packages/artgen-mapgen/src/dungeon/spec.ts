@@ -253,9 +253,29 @@ export interface Ring {
  * The ground under the rooms: a map file's terrain, contours and roads, cropped to the dungeon's extent. `map` is the
  * map file's path (from this file's folder), `origin` the map unit at the dungeon's top-left corner, and `scale` the
  * map units in one dungeon cell (a 5 ft cell on a 10 ft sheet: 0.5). The map's own legend, title, compass and scale bar
- * are not drawn.
+ * are not drawn; `layers` leaves out more of it (`{"rivers": false}`).
  */
-export interface Underlay { map: string; origin: [number, number]; scale: number; theme?: 'color' | 'bw' }
+export interface Underlay { map: string; origin: [number, number]; scale: number; theme?: 'color' | 'bw'; layers?: Partial<Record<UnderlayLayer, boolean>> }
+/** What an underlay draws of its map: all of it, but for the layers set false. */
+export const UNDERLAY_LAYERS = ['terrain', 'rivers', 'roads', 'contours'] as const;
+export type UnderlayLayer = (typeof UNDERLAY_LAYERS)[number];
+/** What is wrong with a file's `underlay`, each with its path. */
+export function underlayErrors(u: Underlay | undefined): string[] {
+  if (u === undefined) return [];
+  if (!u || typeof u !== 'object' || typeof u.map !== 'string' || !u.map) return ['underlay.map: the map file\'s path'];
+  const e: string[] = [];
+  if (!isPoint(u.origin)) e.push('underlay.origin: [x, y] in map units');
+  if (!isNum(u.scale) || u.scale <= 0) e.push('underlay.scale: map units in one cell, above 0');
+  if (u.theme !== undefined && u.theme !== 'color' && u.theme !== 'bw') e.push('underlay.theme: color or bw');
+  if (u.layers !== undefined) {
+    if (!u.layers || typeof u.layers !== 'object' || Array.isArray(u.layers)) e.push(`underlay.layers: {${UNDERLAY_LAYERS.map(l => `${l}?`).join(', ')}}, each true or false`);
+    else for (const [k, v] of Object.entries(u.layers)) {
+      if (!(UNDERLAY_LAYERS as readonly string[]).includes(k)) e.push(`underlay.layers.${k}: not a layer (${UNDERLAY_LAYERS.join(', ')})`);
+      else if (typeof v !== 'boolean') e.push(`underlay.layers.${k}: true or false`);
+    }
+  }
+  return e;
+}
 
 /** Towers on a wall: `round` or `square`, `size` cells across (default 3), at the hull's corners or at the listed vertex indices. */
 export interface WallTowers { shape: (typeof WALL_TOWER_SHAPES)[number]; size?: number; at?: 'corners' | number[] }
@@ -493,15 +513,7 @@ function enclosureErrors(m: Partial<DungeonSpec>, ids: Set<string>): string[] {
   const f = m.furniture;
   if (f !== undefined && (!f || typeof f !== 'object' || !['over', 'outside', 'auto'].includes(f.place) || (f.side !== undefined && !['bottom', 'right'].includes(f.side))))
     e.push('furniture: {place: over|outside|auto, side?: bottom|right}');
-  const u = m.underlay;
-  if (u !== undefined) {
-    if (!u || typeof u !== 'object' || typeof u.map !== 'string' || !u.map) e.push('underlay.map: the map file\'s path');
-    else {
-      if (!isPoint(u.origin)) e.push('underlay.origin: [x, y] in map units');
-      if (!isNum(u.scale) || u.scale <= 0) e.push('underlay.scale: map units in one cell, above 0');
-      if (u.theme !== undefined && u.theme !== 'color' && u.theme !== 'bw') e.push('underlay.theme: color or bw');
-    }
-  }
+  e.push(...underlayErrors(m.underlay));
   if (m.grids !== undefined && !Array.isArray(m.grids)) e.push('grids: an array');
   else {
     const taken = new Set<string>();

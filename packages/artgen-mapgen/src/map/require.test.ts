@@ -132,8 +132,8 @@ describe('require: terrain and height shape the ground, they do not paint it', (
     const area = poly(10, 8, 40, 30);
     const ok = local({ require: [{ id: 'crags', kind: 'terrain', area, terrain: 'rock', share: 0.6 }, { id: 'crags-high', kind: 'height', area, low: 40, high: 75 }] });
     expect(checkRequirements(ok).map(r => r.met)).toEqual([true, true]);
-    const clash = local({ require: [{ id: 'crags', kind: 'terrain', area, terrain: 'rock', share: 0.6 }, { id: 'crags-low', kind: 'height', area, low: 0, high: 20 }] });
-    expect(checkRequirements(clash).map(r => [r.id, r.met])).toEqual([['crags', false], ['crags-low', true]]);
+    const clash = local({ require: [{ id: 'beach', kind: 'terrain', area, terrain: 'sand', share: 0.6 }, { id: 'beach-high', kind: 'height', area, low: 40, high: 75 }] });
+    expect(checkRequirements(clash).map(r => [r.id, r.met])).toEqual([['beach', false], ['beach-high', true]]);
   });
 
   test('the same file gives the same field, twice, and a different seed another', () => {

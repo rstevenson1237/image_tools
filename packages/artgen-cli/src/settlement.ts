@@ -78,6 +78,11 @@ export function mapForSettlement(p: Project | null, ref: SettlementRef, mapRef: 
   return { path, rel: relative(dirname(settlementFile(p, ref)), path).split('\\').join('/') };
 }
 
+/** The map under a settlement for its checks: null when there is none or it cannot be read (the check of `underlay.map` says so). */
+export function underlayIfThere(p: Project | null, ref: SettlementRef, m: SettlementSpec): ReturnType<typeof readSettlementUnderlay> {
+  try { return readSettlementUnderlay(p, ref, m); } catch { return null; }
+}
+
 export interface SettlementCheck { file: string; ok: boolean; errors: settlement.Finding[] | { path: string; message: string }[]; warnings: { path: string; message: string }[] }
 
 /** What `settlement check` finds: every file error with its JSON path, then the drawing warnings. Only errors make it not `ok`. */
@@ -89,7 +94,10 @@ export function checkSettlementFile(p: Project | null, ref: SettlementRef): Sett
     return { file: shown(p, f), ok: false, errors: [{ path: '', message: missing ? `no such file: ${shown(p, f)}` : `not JSON: ${(e as Error).message}` }], warnings: [] };
   }
   const r = settlement.checkSettlement(raw), errors: { path: string; message: string }[] = [...r.errors], warnings: { path: string; message: string }[] = [];
-  if (!errors.length) for (const x of settlement.lintSettlement(settlement.parseSettlement(raw))) (x.severity === 'error' ? errors : warnings).push({ path: x.path, message: x.message });
+  if (!errors.length) {
+    const m = settlement.parseSettlement(raw);
+    for (const x of settlement.lintSettlement(m, undefined, underlayIfThere(p, ref, m))) (x.severity === 'error' ? errors : warnings).push({ path: x.path, message: x.message });
+  }
   const u = (raw as { underlay?: { map?: unknown } } | null)?.underlay;
   if (!errors.some(e => e.path.startsWith('underlay')) && u && typeof u.map === 'string' && !existsSync(resolve(dirname(f), u.map))) errors.push({ path: 'underlay.map', message: `no such map file ${u.map}` });
   return { file: shown(p, f), ok: !errors.length, errors, warnings };

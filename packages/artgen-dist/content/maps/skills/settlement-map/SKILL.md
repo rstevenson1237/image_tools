@@ -35,7 +35,8 @@ put the settlement on it. Then one of:
 {{ARTGEN}} settlement render <id>                                                     # SVG + PNG; open the PNG and look at it
 ```
 Over a terrain map the map's rivers, lakes and sea become the settlement's water, its forest becomes woods, and roads
-keep to gentle slopes; the map is drawn under the sheet.
+keep to gentle slopes; the map is drawn under the sheet. `layers` on the file's `underlay` leaves parts of it out:
+`settlement update <id> --underlay '{"map": "../../maps/vale/map.json", "origin": [12,20], "scale": 0.01, "layers": {"rivers": false, "roads": false, "contours": false}}'`.
 
 ### From a list of places: `settlement layout`
 When the places are already decided (a table of buildings with sizes, which street each stands on, how far and which

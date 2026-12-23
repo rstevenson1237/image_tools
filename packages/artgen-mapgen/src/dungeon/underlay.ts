@@ -38,7 +38,7 @@ export function underlaySvg(spec: UnderlaySheet, map: MapSpec, k: number, field?
   const ppu = k / u.scale;
   const svg = renderMapSvg(map, {
     theme: theme ?? u.theme ?? 'color', ppu, crop: win, lineUnit, field: field ?? generateMap(map),
-    layers: { legend: false, scale: false, compass: false, title: false, grid: false, labels: false, symbols: false },
+    layers: { ...u.layers, legend: false, scale: false, compass: false, title: false, grid: false, labels: false, symbols: false },
   });
   const x = ((win[0] - u.origin[0]) / u.scale) * k, y = ((win[1] - u.origin[1]) / u.scale) * k;
   const placed = svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre: string) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}" overflow="visible"`)

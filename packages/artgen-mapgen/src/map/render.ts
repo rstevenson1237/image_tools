@@ -19,6 +19,31 @@ export const MAP_LAYERS = ['terrain', 'rivers', 'roads', 'contours', 'grid', 'sy
 export type MapLayer = (typeof MAP_LAYERS)[number];
 
 
+/**
+ * The terrain the renderer paints at a point (map units) of a window: where the samples are large on the sheet, as under a
+ * village on a map of miles, its smoothed edges are what a reader sees, not the samples'.
+ */
+export function paintedTerrain(f: MapField, window: Crop = [0, 0, f.w / f.res, f.h / f.res]): (x: number, y: number) => Terrain {
+  const y0 = window[1], y1 = window[1] + window[3];
+  // of each layer, the edges that can cross a line drawn to the right of a point in the window
+  const layers = terrainLayers(f).map(l => ({
+    terrain: l.terrain,
+    edges: l.lines.flatMap(({ pts }) => {
+      const out: [number, number, number, number][] = [];
+      for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) if (Math.min(pts[i + 1], pts[j + 1]) <= y1 && Math.max(pts[i + 1], pts[j + 1]) >= y0) out.push([pts[i], pts[i + 1], pts[j], pts[j + 1]]);
+      return out;
+    }),
+  }));
+  return (x, y) => {
+    for (let i = layers.length - 1; i > 0; i--) {
+      let inside = false;
+      for (const [ax, ay, bx, by] of layers[i].edges) if ((ay > y) !== (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+      if (inside) return layers[i].terrain;
+    }
+    return layers[0].terrain;
+  };
+}
+
 export interface RenderMapOptions {
   theme?: ThemeName;
   /** Pixels per map unit (default 40). */

@@ -11,6 +11,10 @@ import type { Issue } from '../dungeon/spec.ts';
 import type { Severity } from '../dungeon/lint.ts';
 /** A drawing finding on a settlement: where, what and how bad. */
 export interface Finding extends Issue { severity: Severity }
+import { underlayWindow } from '../dungeon/underlay.ts';
+import { generateMap, type MapField } from '../map/generate.ts';
+import { paintedTerrain } from '../map/render.ts';
+import type { MapSpec } from '../map/spec.ts';
 import { fixtureSize } from './fixtures.ts';
 import { inWater, layoutSettlement, planOutline, snapToLine, type SettlementLayout } from './layout.ts';
 import type { SettlementSpec } from './spec.ts';
@@ -43,9 +47,24 @@ function lengthInside(pts: number[], closed: boolean, poly: number[]): number {
 /** Any of these near the same spot on the next floor meets a flight of stairs (one stairwell can be drawn either way). */
 const STAIRS = ['stairs', 'stairs-up', 'stairs-down', 'spiral-stairs', 'ladder', 'trapdoor'];
 
-export function lintSettlement(spec: SettlementSpec, l: SettlementLayout = layoutSettlement(spec)): Finding[] {
+/** Whether a spot on the sheet (cells) is water on the terrain map under it, as it is drawn there; null when the sheet lies off the map. */
+function mapWater(spec: SettlementSpec, ground: { map: MapSpec; field?: MapField }): ((x: number, y: number) => boolean) | null {
+  const u = spec.underlay, win = underlayWindow(spec, ground.map);
+  if (!u || !win) return null;
+  const f = ground.field ?? generateMap(ground.map), at = u.layers?.terrain === false ? null : paintedTerrain(f, win), rivers = u.layers?.rivers === false ? [] : f.rivers;
+  return (x, y) => {
+    const mx = u.origin[0] + x * u.scale, my = u.origin[1] + y * u.scale;
+    if (mx < 0 || my < 0 || mx > ground.map.cols || my > ground.map.rows) return false;
+    const t = at?.(mx, my);
+    return t === 'water' || t === 'deep' || rivers.some(r => inPolygon(r.outline, mx, my));
+  };
+}
+
+/** Findings on a settlement as drawn. With `ground`, the map its `underlay` names, buildings are held against that map's water too. */
+export function lintSettlement(spec: SettlementSpec, l: SettlementLayout = layoutSettlement(spec), ground?: { map: MapSpec; field?: MapField } | null): Finding[] {
   const out: Finding[] = [];
   const add = (severity: Severity, path: string, message: string) => out.push({ severity, path, message });
+  const under = ground ? mapWater(spec, ground) : null;
   const off = (x: number, y: number) => x < 0 || y < 0 || x > spec.cols || y > spec.rows;
 
   l.buildings.forEach((g, i) => {
@@ -54,6 +73,10 @@ export function lintSettlement(spec: SettlementSpec, l: SettlementLayout = layou
     if (g.outline.some((v, j) => (j % 2 ? v < 0 || v > spec.rows : v < 0 || v > spec.cols))) add('warning', at, `${b.id} runs off the sheet`);
     const wet = share(g.outline, (x, y) => inWater(l.water, x, y));
     if (wet > 0.2) add('warning', at, `${b.id} stands in water (${Math.round(wet * 100)}% of it)`);
+    else if (under) {
+      const sea = share(g.outline, under);
+      if (sea > 0.2) add('warning', at, `${b.id} stands in the water of the map under it (${Math.round(sea * 100)}% of it)`);
+    }
     const onRoad = l.roads.findIndex(r => r.kind !== 'path' && share(g.outline, (x, y) => nearestOnLine(r.pts, x, y).d < r.width / 2) > 0.2);
     if (onRoad >= 0) add('warning', at, `${b.id} stands across roads[${onRoad}] (a ${l.roads[onRoad].kind})`);
     // a wall that runs through it, but for the kinds that are built into one

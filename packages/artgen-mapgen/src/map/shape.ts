@@ -71,6 +71,8 @@ export interface Shaped {
   moisture(n: number, m: number): number;
   /** Samples a generated river may not enter (the `clear` areas, widened by `margin` map units). */
   blocked: Uint8Array | null;
+  /** Samples that are rock whatever their height: a `rock` area a stated height holds below where rock begins. */
+  rock: Uint8Array | null;
   /** The `clear` requirements, to test a finished river against. */
   clear: Extract<Requirement, { kind: 'clear' }>[];
 }
@@ -94,7 +96,8 @@ export interface Stream { id: string; points: number[]; width?: number; delta?: 
  * Shape `raw` (the height field, 0..~1, edits applied) in place to the requirements, in this order: stream valleys,
  * terrain, then explicit height bands (so a stated height beats what a terrain would have chosen). Where a terrain and
  * a height band cover the same ground the terrain's own band is narrowed to the height's, so a requirement the two
- * cannot both meet is left for `check` to name rather than hidden. Later requirements win over earlier ones where they overlap.
+ * cannot both meet is left for `check` to name rather than hidden. Rock is the exception: it may stand at any height it
+ * is given, so a reef at the waterline is rock. Later requirements win over earlier ones where they overlap.
  */
 export function shapeGround(spec: MapSpec, f: Grid, raw: Float32Array, seaLevel: number, margin: number): Shaped {
   const list = spec.require ?? [], local = spec.preset === 'local', N = f.w * f.h, feature = spec.gen.feature;
@@ -159,8 +162,9 @@ export function shapeGround(spec: MapSpec, f: Grid, raw: Float32Array, seaLevel:
   for (const t of terrains) {
     if (t.r.terrain === 'water' || t.r.terrain === 'deep') {
       // under the waterline: shallow water within the shallows' reach of the shore, deep water well below it
-      const gap = Math.max(0.08, seaLevel * 0.35), lo = t.r.terrain === 'deep' ? 0 : seaLevel - gap * 0.9, hi = t.r.terrain === 'deep' ? Math.max(0, seaLevel - gap * 1.15) : seaLevel - 0.004;
-      if (hi > lo) pull(t.w, lo, hi);
+      const gap = Math.max(0.08, seaLevel * 0.35), lo = t.r.terrain === 'deep' ? 0 : seaLevel - gap * 0.9, hi = t.r.terrain === 'deep' ? seaLevel - gap * 1.15 : seaLevel - 0.004;
+      // (with little or no sea on the map, deep water lies below the lowest ground the noise makes)
+      if (hi > lo) pull(t.w, lo, hi); else pull(t.w, hi - gap * 0.5, hi);
       if (t.b.m) moist.push({ w: t.w, band: t.b.m });
       continue;
     }
@@ -177,6 +181,18 @@ export function shapeGround(spec: MapSpec, f: Grid, raw: Float32Array, seaLevel:
   for (const g of ground) pull(g.w, toRaw(g.band[0]), toRaw(g.band[1]));
   for (const h of heights) { const [lo, hi] = heightBand.get(h)!; pull(heightW.get(h)!, toRaw(lo), toRaw(hi), rise(h)); }
 
+  let rock: Uint8Array | null = null;
+  for (const t of terrains) {
+    if (t.r.terrain !== 'rock') continue;
+    for (const h of heights) {
+      const hw = heightW.get(h)!;
+      if (heightBand.get(h)![1] >= t.b.e![0] || !(within(t.w, hw) > 0.5 || within(hw, t.w) > 0.5)) continue;
+      rock ??= new Uint8Array(N);
+      // its area to where it fades by half, and the skirt of new land round it where it rises from the sea
+      for (let n = 0; n < N; n++) if (hw[n] > 0 && (t.w[n] > 0.5 || (t.w[n] > 0 && base[n] < seaLevel))) rock[n] = 1;
+    }
+  }
+
   const clear = list.filter((r): r is Extract<Requirement, { kind: 'clear' }> => r.kind === 'clear');
   let blocked: Uint8Array | null = null;
   for (const c of clear) {
@@ -189,7 +205,7 @@ export function shapeGround(spec: MapSpec, f: Grid, raw: Float32Array, seaLevel:
       for (const { w, band } of moist) if (w[n] > 0) m += (band[0] + (band[1] - band[0]) * Math.max(0, Math.min(1, m)) - m) * w[n];
       return m;
     },
-    blocked, clear,
+    blocked, clear, rock,
   };
 }
 

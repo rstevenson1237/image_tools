@@ -157,7 +157,7 @@ const update = defineOp({
     cols: p.num('columns'), rows: p.num('rows'), seed: p.num('the generator seed'), gen: p.json(OBJ, 'generator settings, as JSON'), grid: p.json(OBJ, 'grid settings, as JSON: {show, size (cells), sub}'),
     grid_size: p.num('the grid size in the sheet\'s unit, e.g. 10 ft'), scale: p.json(OBJ, 'scale settings, as JSON: {perCell, unit}'), plan_cell: p.num('feet in a floor-plan cell (default 5)'),
     numbers: p.bool('show building numbers', { style: 'onoff' }), scale_bar: p.bool('show the scale bar', { style: 'onoff' }), compass: p.bool('show the compass', { style: 'onoff' }), legend: p.bool('show the legend', { style: 'onoff' }),
-    furniture: p.json(OBJ, 'where the title, scale bar, compass and legend go, as JSON: {place, side}'), underlay: p.json({ type: ['object', 'null'] }, 'a terrain map under the sheet, as JSON: {map, origin, scale, theme?}, or null to remove it'),
+    furniture: p.json(OBJ, 'where the title, scale bar, compass and legend go, as JSON: {place, side}'), underlay: p.json({ type: ['object', 'null'] }, 'a terrain map under the sheet, as JSON: {map, origin, scale, theme?, layers?: {rivers: false, …}}, or null to remove it'),
   },
   run(i: Inp, ctx) {
     return updateSettlement(projectOf(i, ctx), refOf(i), m => {
@@ -429,7 +429,7 @@ const overlay = sugar('overlay', 'Remove a label or symbol from a settlement.',
 
 const check = defineOp({
   name: 'settlement.check', module: 'maps', effect: 'read', summary: 'Check a settlement file: every error with its JSON path, then drawing warnings.',
-  description: 'Check a settlement: every error in its file with the JSON path, then drawing warnings (buildings laid over each other, standing in water or across a road or a wall, a gate far from its wall, a room outside its footprint, furniture outside the building or on other furniture, stairs that meet nothing on the next floor, marks off the sheet).',
+  description: 'Check a settlement: every error in its file with the JSON path, then drawing warnings (buildings laid over each other, standing in water (the underlay map\'s too) or across a road or a wall, a gate far from its wall, a room outside its footprint, furniture outside the building or on other furniture, stairs that meet nothing on the next floor, marks off the sheet).',
   params: { id: id('check: <id>'), path: pathParam('settlement') },
   run: (i: Inp, ctx) => checkSettlementFile(projectOf(i, ctx), refOf(i)),
   cli: {

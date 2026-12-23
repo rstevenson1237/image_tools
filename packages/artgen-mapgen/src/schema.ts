@@ -114,7 +114,7 @@ export const DUNGEON_SCHEMA: Schema = {
       labels: arr('labels', obj('a label', { text: str('the text'), x: num('x'), y: num('y'), kind: oneOf('name (bold), note (italic) or area (spaced capitals)', LABEL_KINDS), size: num('a factor on its size'), angle: num('degrees'), href, origin }, ['text', 'x', 'y', 'kind'])),
       symbols: arr('symbols', obj('a symbol', { kind: str('a symbol kind (`artgen dungeon symbols`)'), x: num('x'), y: num('y'), scale: num('a factor on its size'), scaleX: num('a factor on its width, on top of scale (a stair run 0.8 wide: scaleX 0.8, scaleY 4)'), scaleY: num('a factor on its length, on top of scale'), sweep: num('curved-arrow: how far it turns, degrees (default 120; negative: anticlockwise)'), angle: num('degrees, 0 east, clockwise on the page'), origin }, ['kind', 'x', 'y'])),
     }, ['labels', 'symbols']),
-    underlay: obj('a terrain map under the rooms', { map: str('the map file\'s path, from this file\'s folder'), origin: point('the map unit at the dungeon\'s top-left'), scale: num('map units in one cell'), theme: oneOf('color or bw', ['color', 'bw']) }, ['map', 'origin', 'scale']),
+    underlay: obj('a terrain map under the rooms', { map: str('the map file\'s path, from this file\'s folder'), origin: point('the map unit at the dungeon\'s top-left'), scale: num('map units in one cell'), theme: oneOf('color or bw', ['color', 'bw']), layers: obj('which of the map\'s layers are drawn: one set false is left out', { terrain: bool(''), rivers: bool(''), roads: bool(''), contours: bool('') }) }, ['map', 'origin', 'scale']),
     walls: arr('enclosing walls with towers and gates', obj('a wall', {
       id: str('its id'), rooms: arr('the rooms it goes round (their hull plus inset)', { type: 'string' }), poly: points('its own line'), thickness: num('cells, at most 4'), inset: num('cells round the rooms (default 1)'),
       towers: obj('towers', { shape: oneOf('round or square', ['round', 'square']), size: num('cells across (default 3)'), at: anyOf('at the corners or at these vertices', { const: 'corners' }, arr('', { type: 'integer' })) }, ['shape']),
@@ -280,7 +280,7 @@ export const SETTLEMENT_SCHEMA: Schema = {
     areas: arr('areas', obj('an area', { id: str(''), kind: oneOf('', St.AREA_KINDS), points: points(''), label: str(''), origin }, ['kind', 'points'])),
     trees: arr('trees and rocks', obj('a tree', { kind: oneOf('', St.TREE_KINDS), x: num(''), y: num(''), size: num(''), origin }, ['kind', 'x', 'y'])),
     props: arr('site props', fixture),
-    underlay: obj('a terrain map under it', { map: str(''), origin: point(''), scale: num(''), theme: oneOf('', ['color', 'bw']) }, ['map', 'origin', 'scale']),
+    underlay: obj('a terrain map under it', { map: str(''), origin: point(''), scale: num(''), theme: oneOf('', ['color', 'bw']), layers: obj('which of the map\'s layers are drawn: one set false is left out', { terrain: bool(''), rivers: bool(''), roads: bool(''), contours: bool('') }) }, ['map', 'origin', 'scale']),
     overlay: obj('labels and symbols', {
       labels: arr('labels', obj('a label', { text: str(''), x: num(''), y: num(''), kind: oneOf('', St.LABEL_KINDS), size: num(''), angle: num(''), href, origin }, ['text', 'x', 'y', 'kind'])),
       symbols: arr('symbols', obj('a symbol', { kind: str(''), x: num(''), y: num(''), scale: num(''), angle: num(''), origin }, ['kind', 'x', 'y'])),

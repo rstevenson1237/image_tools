@@ -27,7 +27,7 @@ export interface Subject<S = unknown> {
   /** Parse and validate; throws like the engine's own parse. */
   parse(raw: unknown): S;
   /** The gate: format errors, lint findings and requirements as checks (fail = blocks approval, flag = warning). */
-  check(raw: unknown, o?: { exists?(relPath: string): boolean; symbols?: string[] }): Check[];
+  check(raw: unknown, o?: { exists?(relPath: string): boolean; read?(relPath: string): string | undefined; symbols?: string[] }): Check[];
   /** The one-page data sheet (§8). */
   sheet(spec: S, checks: Check[]): DataSheet;
 }
