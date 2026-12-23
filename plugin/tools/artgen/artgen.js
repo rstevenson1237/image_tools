@@ -13327,6 +13327,26 @@ function enclosureErrors(m, ids) {
       if (u.theme !== void 0 && u.theme !== "color" && u.theme !== "bw") e.push("underlay.theme: color or bw");
     }
   }
+  if (m.grids !== void 0 && !Array.isArray(m.grids)) e.push("grids: an array");
+  else {
+    const taken = /* @__PURE__ */ new Set();
+    (m.grids ?? []).forEach((g, i) => {
+      const at4 = `grids[${i}]`;
+      if (!g || typeof g !== "object") {
+        e.push(`${at4}: an object`);
+        return;
+      }
+      if (!Array.isArray(g.rooms) || !g.rooms.length) e.push(`${at4}.rooms: room ids`);
+      else for (const r of g.rooms) {
+        if (!ids.has(r)) e.push(`${at4}.rooms: no room ${JSON.stringify(r)}`);
+        else if (taken.has(r)) e.push(`${at4}.rooms: ${r} has a turned grid already`);
+        taken.add(r);
+      }
+      if (!isNum2(g.angle) || Math.abs(g.angle) > 180) e.push(`${at4}.angle: degrees, -180..180`);
+      if (g.at !== void 0 && !isPoint(g.at)) e.push(`${at4}.at: [x, y]`);
+      originError2(g, at4, e);
+    });
+  }
   if (m.hulls !== void 0 && !Array.isArray(m.hulls)) e.push("hulls: an array");
   else (m.hulls ?? []).forEach((h, i) => {
     const at4 = `hulls[${i}]`;
@@ -13673,10 +13693,17 @@ function withoutDangling(list6) {
     list6 = next4;
   }
 }
+function pruneGrids(m) {
+  if (!m.grids) return;
+  const ids = new Set(m.rooms.map((r) => r.id));
+  m.grids = m.grids.map((g) => ({ ...g, rooms: g.rooms.filter((r) => ids.has(r)) })).filter((g) => g.rooms.length > 0);
+  if (!m.grids.length) delete m.grids;
+}
 function removeRoom(m, id2) {
   const before = m.corridors.length;
   m.rooms = m.rooms.filter((r) => r.id !== id2);
   if (m.connections) m.connections = m.connections.filter((c) => c.a !== id2 && c.b !== id2);
+  pruneGrids(m);
   if (m.hulls) m.hulls = m.hulls.map((h) => h.rooms ? { ...h, rooms: h.rooms.filter((r) => r !== id2) } : h).filter((h) => !h.rooms || h.rooms.length > 0);
   m.corridors = withoutDangling(m.corridors.filter((c) => ![c.from, c.to].some((e) => "room" in e && e.room === id2)));
   return before - m.corridors.length;
@@ -13731,7 +13758,7 @@ var init_spec2 = __esm({
     isFloor = (r) => (r.fill ?? "floor") === "floor" || r.fill === "open";
     WALL_TOWER_SHAPES = ["round", "square"];
     GATE_KINDS = ["gate", "postern"];
-    ROOM_EXIT_KINDS = ["stairs-up", "stairs-down", "arrow"];
+    ROOM_EXIT_KINDS = ["stairs-up", "stairs-down", "shaft-up", "shaft-down", "arrow"];
     WALL_LINES = ["solid", "dashed", "none"];
     BLOCK_SHAPES = ["rect", "octagon", "circle", "poly"];
     SPLIT_MODES = ["bsp", "rows", "cols", "grid", "cuts"];
@@ -14041,7 +14068,7 @@ function smoothLine2(pts2, perCell = 3) {
   out.splice(out.length - 2, 2, ...P2(n - 1));
   return out;
 }
-function naturalOutline(pts2, width, seed) {
+function naturalOutline(pts2, width, seed, room3 = () => Infinity) {
   const rand = rng(seed), ph = Array.from({ length: 6 }, () => rand() * Math.PI * 2);
   const s2 = [];
   let at4 = 0;
@@ -14052,10 +14079,26 @@ function naturalOutline(pts2, width, seed) {
   }
   if (s2.length < 2) return [];
   const wall2 = (a, p2, q, r) => Math.max(0.3, 0.5 + 0.16 * Math.sin(a * 0.9 + p2) + 0.11 * Math.sin(a * 2.1 + q) + 0.06 * Math.sin(a * 4.3 + r));
+  const RAYS = 4;
+  const least = (i, side2, nx, ny) => {
+    let most = i > 0 && i < s2.length - 1 ? room3(s2[i].x, s2[i].y, side2 * nx, side2 * ny) : Infinity;
+    for (const j of [i - 2, i - 1, i, i + 1]) {
+      const a = s2[j], b = s2[j + 1];
+      if (!a || !b) continue;
+      const tx = b.x - a.x, ty = b.y - a.y, L2 = Math.hypot(tx, ty);
+      if (L2 < 1e-9) continue;
+      for (let k = 0; k < RAYS; k++) {
+        const t = (k + 0.5) / RAYS;
+        most = Math.min(most, room3(a.x + tx * t, a.y + ty * t, -ty / L2 * side2, tx / L2 * side2));
+      }
+    }
+    return most;
+  };
   const left = [], right = [];
   s2.forEach((c, i) => {
     const a = s2[Math.max(0, i - 1)], b = s2[Math.min(s2.length - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, L2 = Math.hypot(tx, ty) || 1, nx = -ty / L2, ny = tx / L2;
-    const ease2 = Math.min(1, c.at / 1.5, (at4 - c.at) / 1.5), l = width * (0.5 + (wall2(c.at, ph[0], ph[1], ph[2]) - 0.5) * ease2), r = width * (0.5 + (wall2(c.at, ph[3], ph[4], ph[5]) - 0.5) * ease2);
+    const ease2 = Math.min(1, c.at / 1.5, (at4 - c.at) / 1.5);
+    const l = Math.min(width * (0.5 + (wall2(c.at, ph[0], ph[1], ph[2]) - 0.5) * ease2), least(i, 1, nx, ny)), r = Math.min(width * (0.5 + (wall2(c.at, ph[3], ph[4], ph[5]) - 0.5) * ease2), least(i, -1, nx, ny));
     left.push(c.x + nx * l, c.y + ny * l);
     right.unshift(c.x - nx * r, c.y - ny * r);
   });
@@ -14076,18 +14119,49 @@ var init_corridors = __esm({
 });
 
 // ../artgen-mapgen/src/dungeon/floor.ts
-function inBand(pts2, width, x, y) {
-  const h = width / 2 + 1e-9;
+function bandPieces(pts2, width) {
+  const h = width / 2, runs = [];
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const ax = pts2[i], ay = pts2[i + 1], dx = pts2[i + 2] - ax, dy = pts2[i + 3] - ay, L2 = Math.hypot(dx, dy);
-    if (L2 < 1e-9) {
-      if (Math.abs(x - ax) <= h && Math.abs(y - ay) <= h) return true;
-      continue;
-    }
-    const ux = dx / L2, uy = dy / L2, t = (x - ax) * ux + (y - ay) * uy, d = Math.abs((x - ax) * uy - (y - ay) * ux);
-    if (t >= -h && t <= L2 + h && d <= h) return true;
+    const [ax, ay, bx, by] = pts2.slice(i, i + 4), L2 = Math.hypot(bx - ax, by - ay);
+    if (L2 >= 1e-9) runs.push({ ax, ay, bx, by, ux: (bx - ax) / L2, uy: (by - ay) / L2 });
   }
-  return false;
+  const out = [];
+  runs.forEach(({ ax, ay, bx, by, ux, uy }, i) => {
+    const nx = -uy * h, ny = ux * h, back = i === 0 ? h : 0, on = i === runs.length - 1 ? h : 0;
+    const x0 = ax - ux * back, y0 = ay - uy * back, x1 = bx + ux * on, y1 = by + uy * on;
+    out.push([x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny]);
+    const next4 = runs[i + 1];
+    if (!next4) return;
+    const turn = ux * next4.uy - uy * next4.ux, along2 = ux * next4.ux + uy * next4.uy;
+    if (Math.abs(turn) < 1e-9) return;
+    const side2 = turn > 0 ? -1 : 1, p2 = [bx + side2 * nx, by + side2 * ny], q = [bx - side2 * next4.uy * h, by + side2 * next4.ux * h];
+    const cosHalf = Math.sqrt((1 + along2) / 2), reach = 1 / (1 + along2);
+    const tip = cosHalf * MITRE_LIMIT >= 1 ? [bx + (p2[0] - bx + q[0] - bx) * reach, by + (p2[1] - by + q[1] - by) * reach] : [];
+    out.push([bx, by, ...p2, ...tip, ...q]);
+  });
+  return out;
+}
+function inConvex(p2, x, y) {
+  let side2 = 0;
+  for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
+    const dx = p2[i] - p2[j], dy = p2[i + 1] - p2[j + 1], off2 = (dx * (y - p2[j + 1]) - dy * (x - p2[j])) / (Math.hypot(dx, dy) || 1);
+    if (Math.abs(off2) <= 1e-9) continue;
+    if (side2 && Math.sign(off2) !== side2) return false;
+    side2 = Math.sign(off2);
+  }
+  return true;
+}
+function piecesOf(pts2, width) {
+  const had = PIECES.get(pts2);
+  if (had?.width === width) return had.pieces;
+  const pieces2 = bandPieces(pts2, width);
+  PIECES.set(pts2, { width, pieces: pieces2 });
+  return pieces2;
+}
+function inBand(pts2, width, x, y) {
+  const pieces2 = piecesOf(pts2, width), h = width / 2 + 1e-9;
+  if (!pieces2.length) return pts2.length >= 4 && Math.abs(x - pts2[0]) <= h && Math.abs(y - pts2[1]) <= h;
+  return pieces2.some((p2) => inConvex(p2, x, y));
 }
 function ownersAt(l, x, y, all = false) {
   const out = [];
@@ -14163,16 +14237,43 @@ function doorStand(spec, l, d) {
   const through = behind.some((o) => has(ahead, o) && !same2(o, to));
   return { on: leaves && enters && !through ? "wall" : "open", behind, ahead };
 }
-function corridorPieces(c) {
-  if (c.outline) return [c.outline];
-  const h = c.width / 2, out = [];
-  for (let i = 0; i + 3 < c.pts.length; i += 2) {
-    const ax = c.pts[i], ay = c.pts[i + 1], dx = c.pts[i + 2] - ax, dy = c.pts[i + 3] - ay, L2 = Math.hypot(dx, dy);
-    if (L2 < 1e-9) continue;
-    const ux = dx / L2, uy = dy / L2, nx = -uy * h, ny = ux * h, x0 = ax - ux * h, y0 = ay - uy * h, x1 = ax + dx + ux * h, y1 = ay + dy + uy * h;
-    out.push([x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny]);
+function rayTo(polys, x, y, dx, dy) {
+  let best = Infinity;
+  for (const p2 of polys) {
+    if (inPolygon(p2, x, y)) return 0;
+    for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
+      const ex = p2[i] - p2[j], ey = p2[i + 1] - p2[j + 1], det = dx * ey - dy * ex;
+      if (Math.abs(det) < 1e-12) continue;
+      const qx = p2[j] - x, qy = p2[j + 1] - y, t = (qx * ey - qy * ex) / det, u = (qx * dy - qy * dx) / det;
+      if (t >= 0 && u >= 0 && u <= 1) best = Math.min(best, t);
+    }
   }
-  return out;
+  return best;
+}
+function wanderRoom(rooms, corridors, natural, index, wall2) {
+  const own = corridors[index], h = own.width / 2;
+  const floors = rooms.filter((g) => isFloor(g.room)).map((g) => ({ plain: [g.outline], drawn: [g.outline], later: false }));
+  corridors.forEach((c, i) => {
+    if (i !== index) floors.push({ plain: piecesOf(c.pts, c.width), drawn: corridorPieces(c), later: natural(i) && !c.outline });
+  });
+  const box2 = (polys) => {
+    const p2 = polys.flat(), xs = p2.filter((_, i) => i % 2 === 0), ys = p2.filter((_, i) => i % 2);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  const [x0, y0, x1, y1] = box2([own.pts]), pad2 = 2 * own.width + wall2;
+  const near3 = floors.filter((f) => {
+    const [a, b, c, d] = box2([...f.plain, ...f.drawn]);
+    return a <= x1 + pad2 && c >= x0 - pad2 && b <= y1 + pad2 && d >= y0 - pad2;
+  });
+  return (x, y, dx, dy) => {
+    let most = Infinity;
+    for (const f of near3) {
+      const plain2 = rayTo(f.plain, x, y, dx, dy);
+      if (plain2 < h - 1e-6) continue;
+      most = Math.min(most, f.later ? h + (plain2 - h) / 2 - wall2 / 2 : (f.drawn === f.plain ? plain2 : rayTo(f.drawn, x, y, dx, dy)) - wall2);
+    }
+    return Math.max(most, 0.6 * h);
+  };
 }
 function apart(l, a, b, seg) {
   const [p2, q] = seg, L2 = Math.hypot(q[0] - p2[0], q[1] - p2[1]);
@@ -14209,18 +14310,21 @@ function corridorBoundaries(l) {
   });
   return out;
 }
-var inCorridor, ownerName, same2, has, DOOR_PROBE, STEP;
+var MITRE_LIMIT, PIECES, inCorridor, ownerName, same2, has, DOOR_PROBE, corridorPieces, STEP;
 var init_floor = __esm({
   "../artgen-mapgen/src/dungeon/floor.ts"() {
     "use strict";
     init_geom2();
     init_layout();
     init_spec2();
+    MITRE_LIMIT = 4;
+    PIECES = /* @__PURE__ */ new WeakMap();
     inCorridor = (c, x, y) => c.outline ? inPolygon(c.outline, x, y) : inBand(c.pts, c.width, x, y);
     ownerName = (spec, o) => "room" in o ? `room:${spec.rooms[o.room].id}` : `corridor:${o.corridor}`;
     same2 = (a, b) => "room" in a ? "room" in b && a.room === b.room : "corridor" in b && a.corridor === b.corridor;
     has = (xs, o) => xs.some((x) => same2(x, o));
     DOOR_PROBE = 0.25;
+    corridorPieces = (c) => c.outline ? [c.outline] : piecesOf(c.pts, c.width);
     STEP = 0.125;
   }
 });
@@ -15173,8 +15277,7 @@ function corridorGeom(c, index, rooms, byId2, lineOf, spec, startA, startB) {
     const g = byId2.get(e.room);
     return e.port ? { x: path[0], y: path[1], angle: wallNormal(g, path[0], path[1]), along: 0 } : exitPoint(g, path);
   });
-  const outline2 = c.style === "natural" ? naturalOutline(pts2, width, c.seed ?? idSeed(c.id ?? `corridor-${index}`)) : void 0;
-  return { index, pts: pts2, width, ends, ...outline2?.length && { outline: outline2 } };
+  return { index, pts: pts2, width, ends };
 }
 function squareStart(g, next4, width) {
   const dx = next4[0] - g.cx, dy = next4[1] - g.cy, at4 = [g.cx, g.cy];
@@ -15238,6 +15341,12 @@ function layoutDungeon(spec) {
       if (c.id) lineOf.set(c.id, geoms[index].pts);
     }
   }
+  const natural = (i) => spec.corridors[i].style === "natural", wallBetween = 0.14 * (spec.style.partition ?? spec.style.wall);
+  geoms.forEach((g, i) => {
+    if (!natural(i)) return;
+    const c = spec.corridors[i], outline2 = naturalOutline(g.pts, g.width, c.seed ?? idSeed(c.id ?? `corridor-${i}`), corridorWallsOn(spec) ? wanderRoom(rooms, geoms, natural, i, wallBetween) : void 0);
+    if (outline2.length) g.outline = outline2;
+  });
   const corridors = geoms, doors = [];
   corridors.forEach((g, index) => g.ends.forEach((p2, i) => {
     const kind = spec.corridors[index].doors?.[i], end = i ? spec.corridors[index].to : spec.corridors[index].from;
@@ -15445,6 +15554,7 @@ function fitDungeon(spec, margin = 2) {
     if (g.at) g.at = [g.at[0] + dx, g.at[1] + dy];
     if (g.points) g.points = mv(g.points);
   }
+  for (const g of out.grids ?? []) if (g.at) g.at = mvAt(g.at);
   for (const h of out.hulls ?? []) if (h.poly) h.poly = mv(h.poly);
   if (out.bounds) out.bounds = mv(out.bounds);
   for (const a of out.areas ?? []) a.points = mv(a.points);
@@ -15672,6 +15782,7 @@ function applyBlock(spec, id2) {
   });
   out.corridors = withoutDangling(kept);
   if (out.corridors.length < kept.length) dropped.push(`${kept.length - out.corridors.length} corridor(s) that joined those`);
+  pruneGrids(out);
   return { spec: out, dropped };
 }
 function removeBlock(spec, id2) {
@@ -15684,6 +15795,7 @@ function removeBlock(spec, id2) {
     if (!spec.connections.length) delete spec.connections;
   }
   spec.corridors = withoutDangling(spec.corridors.filter((c) => ![c.from, c.to].some((e) => "room" in e && gone.has(e.room))));
+  pruneGrids(spec);
 }
 function blockRoomNear(spec, id2, x, y) {
   const own = spec.rooms.filter((r) => r.origin === `block:${id2}`);
@@ -15783,6 +15895,7 @@ function generateDungeon(spec) {
   out.corridors = corridors;
   delete out.connections;
   delete out.blocks;
+  delete out.grids;
   return out;
 }
 function entrance(spec, p2, door3) {
@@ -15853,6 +15966,7 @@ function generateDense(spec) {
   }
   readingOrder(placed);
   out.rooms = placed;
+  delete out.grids;
   out.connections = joinTouching(placed, r, g.loops, g.doors);
   if (!out.connections.length) delete out.connections;
   out.corridors = g.entrance && placed.length ? [entrance(spec, edgeRoom(spec, placed), "door")] : [];
@@ -15877,6 +15991,7 @@ function generateBlocks(spec) {
   }
   let out = { ...structuredClone(spec), rooms: [], corridors: [], blocks: [] };
   delete out.connections;
+  delete out.grids;
   boxes.sort((a, b) => Math.floor(a[1] / 6) - Math.floor(b[1] / 6) || a[0] - b[0]);
   boxes.forEach(([x, y, w, h], k) => {
     const id2 = `b${k + 1}`, split = { mode: "bsp", min: g.minSize, seed: int4(1, 1e6) }, roll = r();
@@ -15951,11 +16066,12 @@ function symbolSvg2(s2, ink, fill3) {
   const svg4 = s2.kind === "curved-arrow" && s2.sweep !== void 0 ? curvedArrow(s2.sweep) : (SYMBOLS2[s2.kind] ?? SYMBOLS2.trap).svg;
   return svg4.replaceAll("{ink}", ink).replaceAll("{fill}", fill3);
 }
-var SYMBOLS2, CURVED_ARROW_SWEEP, SYMBOL_KINDS2, symbolScale;
+var SHAFT, SYMBOLS2, CURVED_ARROW_SWEEP, SYMBOL_KINDS2, symbolScale;
 var init_symbols2 = __esm({
   "../artgen-mapgen/src/dungeon/symbols.ts"() {
     "use strict";
     init_symbols();
+    SHAFT = '<circle r="8.8" fill="{fill}" stroke="{ink}" stroke-width="1.5"/><path d="M-5.2 -6.2V6.2M-1.4 -7.6V7.6M-5.2 -3.6H-1.4M-5.2 0H-1.4M-5.2 3.6H-1.4" stroke="{ink}" stroke-width="1.2" stroke-linecap="round"/>';
     SYMBOLS2 = {
       stairs: { name: "Stairs (rise to the right)", svg: '<rect x="-9" y="-9" width="18" height="18" fill="{fill}" stroke="{ink}" stroke-width="1.4"/><path d="M-5.5 -9V9M-2 -9V9M1.5 -9V9M5 -9V9" stroke="{ink}" stroke-width="1.2"/>' },
       "stairs-up": { name: "Stairs up (climb toward its angle)", svg: '<path d="M-9 -4L9 -9V9L-9 4Z" fill="{fill}" stroke="{ink}" stroke-width="1.4" stroke-linejoin="round"/><path d="M-5.5 -4.6V4.6M-2 -5.8V5.8M1.5 -7V7M5 -8.2V8.2" stroke="{ink}" stroke-width="1.2"/><path d="M-7.5 0H5.5M2.2 -3.2L5.8 0L2.2 3.2Z" fill="{ink}" stroke="{ink}" stroke-width="1.2" stroke-linejoin="round"/>' },
@@ -15964,6 +16080,8 @@ var init_symbols2 = __esm({
       dais: { name: "Dais (a raised floor, by its outline)", svg: '<rect x="-9" y="-9" width="18" height="18" fill="{fill}" stroke="{ink}" stroke-width="1.6"/><rect x="-6" y="-6" width="12" height="12" fill="none" stroke="{ink}" stroke-width="0.9"/><path d="M-9 -9L-6 -6M9 -9L6 -6M-9 9L-6 6M9 9L6 6" stroke="{ink}" stroke-width="0.9"/>' },
       gate: { name: "Gate (a break in a wall line)", svg: SYMBOLS.gate.svg },
       ladder: { name: "Ladder / shaft", svg: '<circle r="8" fill="{fill}" stroke="{ink}" stroke-width="1.4"/><path d="M-3 -7V7M3 -7V7M-3 -3.5H3M-3 0H3M-3 3.5H3" stroke="{ink}" stroke-width="1.2"/>' },
+      "shaft-up": { name: "Shaft up (a ladder or rope to the level above)", svg: `${SHAFT}<path d="M3.6 5.2V-1.5" stroke="{ink}" stroke-width="1.7" stroke-linecap="round"/><path d="M0.9 -0.6L3.6 -5.4L6.3 -0.6Z" fill="{ink}" stroke="{ink}" stroke-width="0.8" stroke-linejoin="round"/>` },
+      "shaft-down": { name: "Shaft down (a ladder or rope to the level below)", svg: `${SHAFT}<path d="M3.6 -5.2V1.5" stroke="{ink}" stroke-width="1.7" stroke-linecap="round"/><path d="M0.9 0.6L3.6 5.4L6.3 0.6Z" fill="{ink}" stroke="{ink}" stroke-width="0.8" stroke-linejoin="round"/>` },
       pillar: { name: "Pillar", svg: '<circle r="5.5" fill="{ink}"/>' },
       statue: { name: "Statue", svg: '<circle r="7" fill="{fill}" stroke="{ink}" stroke-width="1.4"/><path d="M0 -4.5L1.3 -1.3L4.5 -1L2 1.2L2.8 4.5L0 2.8L-2.8 4.5L-2 1.2L-4.5 -1L-1.3 -1.3Z" fill="{ink}"/>' },
       altar: { name: "Altar", svg: '<rect x="-8" y="-4.5" width="16" height="9" fill="{fill}" stroke="{ink}" stroke-width="1.5"/><path d="M0 -2.5V2.5M-2.5 0H2.5" stroke="{ink}" stroke-width="1.3"/>' },
@@ -16326,7 +16444,7 @@ function placeExits(g, scale2 = DEFAULT_MARK_SCALE, outsideOk = false) {
         lines2.splice(0, lines2.length, { text: x.text, x: sx, y: sy });
       }
     }
-    return { x: sx, y: sy, angle: x.angle ?? (x.side ? TOWARD[x.side] : -90), lines: lines2, outside: outside2 };
+    return { x: sx, y: sy, angle: x.angle ?? (UPRIGHT.has(x.kind) ? 0 : x.side ? TOWARD[x.side] : -90), lines: lines2, outside: outside2 };
   });
 }
 function fileMarks(spec, l, scale2) {
@@ -16359,7 +16477,7 @@ function withMarks(spec, l, scale2) {
     labelPath: [...spec.overlay.labels.map((_, i) => `overlay.labels[${i}]`), ...m.labels.map((s2) => s2.source)]
   };
 }
-var EXIT_INSET, TOWARD, DEFAULT_MARK_SCALE, NOTE_OF, NOTE, NOTE_PAD;
+var EXIT_INSET, TOWARD, UPRIGHT, DEFAULT_MARK_SCALE, NOTE_OF, NOTE, NOTE_PAD;
 var init_marks = __esm({
   "../artgen-mapgen/src/dungeon/marks.ts"() {
     "use strict";
@@ -16367,6 +16485,7 @@ var init_marks = __esm({
     init_geom2();
     EXIT_INSET = 0.9;
     TOWARD = { n: -90, e: 0, s: 90, w: 180 };
+    UPRIGHT = /* @__PURE__ */ new Set(["shaft-up", "shaft-down"]);
     DEFAULT_MARK_SCALE = { note: 12 / 40, mark: 0.9 };
     NOTE_OF = /* @__PURE__ */ new WeakMap();
     NOTE = DEFAULT_MARK_SCALE.note;
@@ -16493,6 +16612,41 @@ var init_roomlabels = __esm({
       return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
     };
     shift = (b, dx, dy) => b ? { ...b, x: b.x + dx, y: b.y + dy } : null;
+  }
+});
+
+// ../artgen-mapgen/src/dungeon/grids.ts
+function turnedGrids(spec, l) {
+  return (spec.grids ?? []).map((grid5, index) => {
+    const own = new Set(grid5.rooms), rooms = l.rooms.filter((g) => own.has(g.room.id));
+    const between = l.corridors.filter((c) => [spec.corridors[c.index].from, spec.corridors[c.index].to].every((e) => "room" in e && own.has(e.room)));
+    const floor4 = [...rooms.map((g) => g.outline), ...between.flatMap(corridorPieces)];
+    const first = rooms.find((g) => g.room.id === grid5.rooms[0]).outline, [ax, ay] = grid5.at ?? [first[0], first[1]];
+    const a = grid5.angle * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const p2 of floor4) for (let i = 0; i < p2.length; i += 2) {
+      const dx = p2[i] - ax, dy = p2[i + 1] - ay, u = dx * ux + dy * uy, v = dy * ux - dx * uy;
+      u0 = Math.min(u0, u);
+      u1 = Math.max(u1, u);
+      v0 = Math.min(v0, v);
+      v1 = Math.max(v1, v);
+    }
+    const at4 = (u, v) => [ax + u * ux - v * uy, ay + u * uy + v * ux];
+    const marks = (lo, hi, step) => {
+      const from = Math.ceil(lo / step - 1e-9), to = Math.floor(hi / step + 1e-9);
+      return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => (from + i) * step);
+    };
+    const lines2 = (step) => [
+      ...marks(u0, u1, step).map((u) => [...at4(u, v0), ...at4(u, v1)]),
+      ...marks(v0, v1, step).map((v) => [...at4(u0, v), ...at4(u1, v)])
+    ];
+    return { index, floor: floor4, lines: lines2 };
+  });
+}
+var init_grids = __esm({
+  "../artgen-mapgen/src/dungeon/grids.ts"() {
+    "use strict";
+    init_floor();
   }
 });
 
@@ -16872,20 +17026,27 @@ function renderDungeonSvg(file, o = {}) {
     parts.push(`<g id="rings">${g}</g>`);
   }
   if (on.grid && spec.grid.show) {
-    const s2 = spec.grid.size, line3 = (step) => {
+    const s2 = spec.grid.size, square2 = (step) => {
       let d = "";
       for (let x = 0; x <= spec.cols + 1e-9; x += step) d += `M${n1(x * k)} 0V${H}`;
       for (let y = 0; y <= spec.rows + 1e-9; y += step) d += `M0 ${n1(y * k)}H${W4}`;
       return d;
     };
-    let g = "";
     const [subOp, mainOp] = pal.gridSet ? [0.5, 1] : [0.16, 0.38];
-    if (spec.grid.sub && s2 > 1) g += `<path d="${line3(1)}" stroke="${pal.grid}" stroke-opacity="${subOp}" stroke-width="${n1(0.8 * u)}"/>`;
-    g += `<path d="${line3(s2)}" stroke="${pal.grid}" stroke-opacity="${mainOp}" stroke-width="${n1(1.1 * u)}"/>`;
-    const clip = spec.grid.clip === "floor";
-    if (clip) defs.push(`<mask id="floor-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W4}" height="${H}">${floor4("#ffffff", 0)}</mask>`);
-    const mask = clip ? ' mask="url(#floor-mask)"' : "";
-    parts.push(window ? `<g id="grid" fill="none"${mask}${spec.bounds ? ' clip-path="url(#bounds-clip)"' : ""}>${pane}${g}</g>` : inBounds(`<g id="grid" fill="none"${mask}>${g}</g>`));
+    const rule = (line3) => (spec.grid.sub && s2 > 1 ? `<path d="${line3(1)}" stroke="${pal.grid}" stroke-opacity="${subOp}" stroke-width="${n1(0.8 * u)}"/>` : "") + `<path d="${line3(s2)}" stroke="${pal.grid}" stroke-opacity="${mainOp}" stroke-width="${n1(1.1 * u)}"/>`;
+    const maskOf = (id2, body3) => {
+      defs.push(`<mask id="${id2}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W4}" height="${H}">${body3}</mask>`);
+      return ` mask="url(#${id2})"`;
+    };
+    const layer = (id2, mask, g) => parts.push(window ? `<g id="${id2}" fill="none"${mask}${spec.bounds ? ' clip-path="url(#bounds-clip)"' : ""}>${pane}${g}</g>` : inBounds(`<g id="${id2}" fill="none"${mask}>${g}</g>`));
+    const turned = turnedGrids(spec, l), shape2 = (t2) => pathData(t2.floor.map((p2) => ({ pts: clockwise(p2), closed: true })), k);
+    const clip = spec.grid.clip === "floor", holes = turned.map((t2) => `<path d="${shape2(t2)}" fill="#000000"/>`).join("");
+    layer("grid", clip || holes ? maskOf("floor-mask", (clip ? floor4("#ffffff", 0) : `<rect width="${W4}" height="${H}" fill="#ffffff"/>`) + holes) : "", rule(square2));
+    turned.forEach((t2) => layer(
+      `grid-turned-${t2.index}`,
+      maskOf(`turned-mask-${t2.index}`, `<path d="${shape2(t2)}" fill="#ffffff"/>`),
+      rule((step) => t2.lines(step).map(([x0, y0, x1, y1]) => `M${n1(x0 * k)} ${n1(y0 * k)}L${n1(x1 * k)} ${n1(y1 * k)}`).join(""))
+    ));
   }
   if (on.edging) {
     const d = l.rooms.flatMap((g) => wavyEdges(g.room, g.outline)).map((line3) => pathData([{ pts: line3, closed: false }], k)).join("");
@@ -16977,6 +17138,7 @@ var init_render2 = __esm({
     init_roomlabels();
     init_marks();
     init_floor();
+    init_grids();
     init_hulls();
     init_walls();
     DUNGEON_LAYERS = ["underlay", "rock", "hulls", "floors", "water", "buildings", "enclosure", "rings", "grid", "edging", "exits", "doors", "symbols", "cellars", "numbers", "labels", "legend", "title", "scale", "compass"];
@@ -17132,6 +17294,7 @@ function syncDungeon(target, from, origin2) {
   const corridors = take("corridors", target.corridors, from.corridors), walls = take("walls", target.walls ?? [], from.walls ?? []);
   const connections = take("connections", target.connections ?? [], from.connections ?? []);
   const hulls = target.hulls?.length || from.hulls?.length ? take("hulls", target.hulls ?? [], from.hulls ?? []) : void 0;
+  const grids = target.grids?.length || from.grids?.length ? take("grids", target.grids ?? [], from.grids ?? []) : void 0;
   const labels = take("labels", target.overlay.labels, from.overlay.labels), symbols4 = take("symbols", target.overlay.symbols, from.overlay.symbols);
   const ids = new Set(rooms.list.map((r) => r.id));
   const dropped = (name, list6, source, refs) => list6.filter((e) => {
@@ -17157,12 +17320,14 @@ function syncDungeon(target, from, origin2) {
   const keptConnections = dropped("connections", connections.list, target.connections ?? [], (c) => [c.a, c.b]);
   const keptWalls = dropped("walls", walls.list, target.walls ?? [], (w) => [...w.rooms ?? [], ...(w.gates ?? []).flatMap((g) => g.room ? [g.room] : [])]);
   const keptHulls = hulls && dropped("hulls", hulls.list, target.hulls ?? [], (h) => h.rooms ?? []);
+  const keptGrids = grids && dropped("grids", grids.list, target.grids ?? [], (g) => g.rooms);
   const spec = parseDungeon({
     ...target,
     rooms: rooms.list,
     corridors: keptCorridors,
     ...(target.walls?.length || from.walls?.length) && { walls: keptWalls },
     ...(target.connections?.length || from.connections?.length) && { connections: keptConnections },
+    ...keptGrids && { grids: keptGrids },
     ...keptHulls && { hulls: keptHulls },
     overlay: { labels: labels.list, symbols: symbols4.list }
   });
@@ -17375,6 +17540,15 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
     const k = `${b.b.corridor},${b.a.room}`;
     along2.set(k, (along2.get(k) ?? 0) + Math.hypot(b.seg[1][0] - b.seg[0][0], b.seg[1][1] - b.seg[0][1]));
   }
+  if (!corridorWallsOn(spec)) l.corridors.forEach((c, i) => {
+    if (!c.outline) return;
+    const step = 0.25, plain2 = samples(c.pts, step), h = c.width / 2;
+    for (const g of l.rooms) {
+      if (!isFloor(g.room) || roomsOf(i).has(g.room.id) || plain2.some(([x, y]) => inPolygon(g.outline, x, y) || edgeDistance2(g.outline, x, y) < h - 1e-6)) continue;
+      const n = samples([...c.outline, c.outline[0], c.outline[1]], step).filter(([x, y]) => inPolygon(g.outline, x, y)).length * step;
+      if (n) along2.set(`${i},${g.index}`, n);
+    }
+  });
   for (const [k, n] of along2) {
     const [ci, ri] = k.split(",").map(Number);
     add2("corridor-along-wall", "warning", `corridors[${ci}]`, `runs along ${l.rooms[ri].room.id}'s wall for ${n.toFixed(1)} cells with no wall drawn between them, so the floors run together; style.sharedWalls: true draws one`);
@@ -19945,6 +20119,7 @@ __export(dungeon_exports, {
   placeFurniture: () => placeFurniture,
   planRoutes: () => plan,
   polyBox: () => polyBox,
+  pruneGrids: () => pruneGrids,
   removeBlock: () => removeBlock,
   removeCorridor: () => removeCorridor,
   removeRoom: () => removeRoom,
@@ -19964,6 +20139,7 @@ __export(dungeon_exports, {
   syncDungeon: () => syncDungeon,
   toIssue: () => toIssue,
   traceImage: () => traceImage,
+  turnedGrids: () => turnedGrids,
   underlaySvg: () => underlaySvg,
   underlayWindow: () => underlayWindow,
   validateDungeon: () => validateDungeon,
@@ -19987,6 +20163,7 @@ var init_dungeon = __esm({
     init_render2();
     init_facts2();
     init_walls();
+    init_grids();
     init_hulls();
     init_underlay();
     init_sync3();
@@ -25345,7 +25522,7 @@ var init_schema = __esm({
           edge: oneOf2("wavy: a wavy line along its walls (a curtain, drapery, a rubble margin)", ["wavy"]),
           edgeSides: arr2("the walls edge runs along, by the side each faces (default: all)", side),
           partition: num4("the weight of the walls it shares with other rooms, like style.partition (a connection's weight wins; the thinner of two rooms), 0.2..4"),
-          exits: arr2("ways out of the map inside the room", obj2("a stair or an arrow by a wall or at a point, and its note", { kind: oneOf2("the mark", ROOM_EXIT_KINDS), side, at: point("the mark's point"), angle: num4("degrees, 0 east, clockwise (default: toward its wall)"), text: str3("the note under it") }, ["kind"]))
+          exits: arr2("ways out of the map inside the room", obj2("a stair, a shaft or an arrow by a wall or at a point, and its note", { kind: oneOf2("the mark", ROOM_EXIT_KINDS), side, at: point("the mark's point"), angle: num4("degrees, 0 east, clockwise (default: toward its wall; a shaft stands upright)"), text: str3("the note under it") }, ["kind"]))
         }, ["id", "shape", "x", "y", "w", "h"])),
         corridors: arr2("the corridors", obj2("a corridor", {
           id: str3("a name other corridors can join"),
@@ -25411,6 +25588,12 @@ var init_schema = __esm({
           gates: arr2("gates", obj2("a gate", { at: point("near the wall"), kind: oneOf2("gate or postern", ["gate", "postern"]), room: str3("the room it opens into"), width: num4("cells") }, ["at", "kind"])),
           origin
         })),
+        grids: arr2("rooms whose grid is turned with them; the rest of the map keeps its square grid", obj2("a turned grid", {
+          rooms: arr2("the rooms it is drawn in, and in the corridors between two of them", { type: "string" }),
+          angle: num4("degrees, clockwise on the page, -180..180"),
+          at: point("where two main lines cross (default: the first corner of the first room)"),
+          origin
+        }, ["rooms", "angle"])),
         hulls: arr2("ship hulls the rooms stand inside: solid in the rock's colour between the outline and the rooms", obj2("a hull", {
           id: str3("its id"),
           rooms: arr2("the rooms it goes round (default: all of them)", { type: "string" }),
@@ -38214,6 +38397,8 @@ function describeDungeon(m) {
     ${b.id}: ${b.shape} ${b.w}\xD7${b.h} at ${b.x},${b.y}, split ${b.split.mode}${b.split.min ? ` (min ${b.split.min})` : ""}${b.split.seed !== void 0 ? `, seed ${b.split.seed}` : ""}: ${m.rooms.filter((r) => r.origin === `block:${b.id}`).length} rooms`).join("")}`] : [],
     ...m.connections?.length ? [`  connections (${m.connections.length}):${m.connections.map((c, i) => `
     ${i}. ${c.a} \u2194 ${c.b}: ${c.kind ?? "door"}${c.width && c.width !== 1 ? `, width ${c.width}` : ""}${c.at ? ` at ${c.at.join(",")}` : ""}${c.weight !== void 0 ? `, wall weight ${c.weight}` : ""}${c.line && c.line !== "solid" ? `, wall ${c.line}` : ""}`).join("")}`] : [],
+    ...m.grids?.length ? [`  turned grids (${m.grids.length}):${m.grids.map((g2, i) => `
+    ${i}. ${g2.angle}\xB0 in ${g2.rooms.join(", ")}`).join("")}`] : [],
     ...m.hulls?.length ? [`  hulls (${m.hulls.length}):${m.hulls.map((h, i) => `
     ${i}. ${h.poly ? `poly of ${h.poly.length / 2} points` : `round ${h.rooms?.join(", ") ?? "every room"}, bow ${h.bow ?? "n"}`}`).join("")}`] : [],
     ...m.rings?.length ? [`  rings (${m.rings.length}):${m.rings.map((g2, i) => `
@@ -38842,7 +39027,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.15.0" : "dev";
-    BUILD_SHA = true ? "6cade23" : void 0;
+    BUILD_SHA = true ? "5d36267" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -43925,6 +44110,7 @@ ${next(i, r.dungeon.id)}`,
         furniture: p.json({ type: "object" }, "where the title, scale bar, compass and legend go, as JSON: {place, side}"),
         bounds: p.str(`x,y,x,y,\u2026: the level's ground, a polygon the rock and grid are drawn in ("none" removes it)`),
         areas: p.json({ type: "array" }, "rock and voids within the level, as JSON: [{points, kind: rock|void, label?}] ([] removes them)"),
+        grids: p.json({ type: "array" }, "rooms whose grid is turned with them, as JSON: [{rooms: [ids], angle: degrees clockwise, at?: [x,y] where two main lines cross}] ([] removes them)"),
         hulls: p.json({ type: "array" }, "ship hulls the rooms stand inside, as JSON: [{bow?: n|e|s|w, rooms?, poly?, inset?, thickness?}] ([] removes them)")
       },
       run(i, ctx) {
@@ -43948,6 +44134,10 @@ ${next(i, r.dungeon.id)}`,
             if (i.areas.length) m.areas = i.areas;
             else delete m.areas;
           }
+          if (Array.isArray(i.grids)) {
+            if (i.grids.length) m.grids = i.grids;
+            else delete m.grids;
+          }
           if (Array.isArray(i.hulls)) {
             if (i.hulls.length) m.hulls = i.hulls;
             else delete m.hulls;
@@ -43956,7 +44146,7 @@ ${next(i, r.dungeon.id)}`,
         });
       },
       cli: {
-        usage: `       artgen dungeon update <id> [--grid-size 10] [--grid-unit ft] [--sub-grid on|off] [--show-grid on|off] [--grid-mode 10|5|10+5|none] [--grid|--style|--scale|--gen|--furniture '<json>'] [--title "..."] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--cols n] [--rows n] [--bounds x,y,\u2026|none] [--areas '<json>'] [--hulls '<json>']`,
+        usage: `       artgen dungeon update <id> [--grid-size 10] [--grid-unit ft] [--sub-grid on|off] [--show-grid on|off] [--grid-mode 10|5|10+5|none] [--grid|--style|--scale|--gen|--furniture '<json>'] [--title "..."] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--cols n] [--rows n] [--bounds x,y,\u2026|none] [--areas '<json>'] [--grids '<json>'] [--hulls '<json>']`,
         text: (m, i) => `${describeDungeon(m)}
 ${next(i, m.id)}`,
         json: (m) => V(m)
@@ -44140,7 +44330,7 @@ ${next(i, m.id)}`,
       module: "maps",
       effect: "write",
       summary: "Change a dungeon's rooms and corridors with a list of edits, in order.",
-      description: `Change a dungeon's rooms and corridors, in order. Coordinates are cells (x right, y down; 1 cell = 5 ft); a point is [x,y], "x,y" or a cell name "C4". ops: {op:"add_room", shape: rect|circle|octagon|hexagon|cave|poly, at: top-left, cut? (an octagon's corner cut, a share of its shorter side), orient? (a hexagon: flat|pointy), exits? ([{kind: stairs-up|stairs-down|arrow, side?: n|e|s|w, at?: [x,y], text?}]: ways out of the map inside the room), w, h, points? (poly: [x,y,\u2026]), label?, number? (a number, a key such as 15a shown as written, or false to hide it), edge? (wavy: a wavy line along its walls), edge_sides? ([n,e,s,w]: which walls; default all), partition? (the weight of the walls it shares with other rooms), href? (a link from its number and name: http(s), a relative path or #anchor), anchor? ([x,y]: where its corridors start and its badge sits), label_at? (n|s|w|e|c or [dx,dy]: where its number and name stand; unset, they move off symbols and other labels), id?} | {op:"move_room", room, at} | {op:"set_room", room, shape?, w?, h?, label?, number?, edge? (wavy; null removes), edge_sides?, partition? (null removes), href? ("" removes it)} | {op:"remove_room", room} (and its corridors) | {op:"add_block", shape: rect|octagon|circle|hex|poly, at, w, h, points?, split?: bsp|rows|cols|grid|cuts, min? (cells, about the size of each room), cuts?: {x?: [], y?: []}, seed?, doors? (0..1, extra doors), id?} (one shape split into rooms that share walls, with doors and openings between them; its rooms are ordinary rooms, ids <block>-1, <block>-2, \u2026) | {op:"split_block", id, split?, min?, seed?} (split again: a new seed unless given) | {op:"remove_block", id} | {op:"link", from: room id, point or "corridor:<id>", to: the same (a point is an exit or dead end; past the map edge it runs off the map; a corridor is a junction on its centre line), from_side?/to_side?: n|e|s|w (leave the room by that wall), from_offset?/to_offset? (cells along that wall), from_port?/to_port?: [x,y] (leave or enter the room at that point on its wall, the door set along the wall), from_near?/to_near?: [x,y] (for a corridor end: meet that corridor at the point nearest here; without it the junction is the point of that corridor nearest the other end, which can be a corner or an end of it), mid_doors? ([{at: distance along the corridor in cells or [x,y], kind}]: doors in the run itself), width?, span? (width in the scale unit, in place of width), route?: auto|hv|vh|straight|around|maze (around: along the grid, round the rooms in the way; maze: on the lattice of its width, round the rooms and off the other corridors), via?: [x,y,\u2026], curve?: "smooth", style?: "natural" (rough cave-like walls), seed?, id? (a name other corridors can join), exit?: {text, href?, fade?} (to a point past the edge: the corridor fades out and a boxed note says where it leads), doors?: [kind|null, kind|null]} | {op:"unlink", index} | {op:"connect", a: room, b: room, kind?: door|secret|locked|portcullis|arch|double|open, at?: a point on their shared wall, width?, weight? (the stroke of that wall, 0.2..4), line? (solid|dashed|none: how that wall is drawn)} (a door or opening in the wall two touching rooms share; touching rooms without one keep the wall) | {op:"disconnect", index} | {op:"door", index, end: from|to, kind: door|secret|locked|portcullis|arch|double|null} (or at: a distance along the corridor, or [x,y], for a door in the run instead of end) | {op:"add_ring", shape?: circle|poly, at + r (circle), points (poly), line?: solid|dashed (default dashed), width? (cells, default 0.12), dash?: [dash, gap]} (a line over the rock with no floor: a ring of dashes, an illusory wall) | {op:"remove_ring", index} | {op:"fit", margin?}.`,
+      description: `Change a dungeon's rooms and corridors, in order. Coordinates are cells (x right, y down; 1 cell = 5 ft); a point is [x,y], "x,y" or a cell name "C4". ops: {op:"add_room", shape: rect|circle|octagon|hexagon|cave|poly, at: top-left, cut? (an octagon's corner cut, a share of its shorter side), orient? (a hexagon: flat|pointy), exits? ([{kind: stairs-up|stairs-down|shaft-up|shaft-down|arrow, side?: n|e|s|w, at?: [x,y], text?}]: ways out of the map inside the room), w, h, points? (poly: [x,y,\u2026]), label?, number? (a number, a key such as 15a shown as written, or false to hide it), edge? (wavy: a wavy line along its walls), edge_sides? ([n,e,s,w]: which walls; default all), partition? (the weight of the walls it shares with other rooms), href? (a link from its number and name: http(s), a relative path or #anchor), anchor? ([x,y]: where its corridors start and its badge sits), label_at? (n|s|w|e|c or [dx,dy]: where its number and name stand; unset, they move off symbols and other labels), id?} | {op:"move_room", room, at} | {op:"set_room", room, shape?, w?, h?, label?, number?, edge? (wavy; null removes), edge_sides?, partition? (null removes), href? ("" removes it)} | {op:"remove_room", room} (and its corridors) | {op:"add_block", shape: rect|octagon|circle|hex|poly, at, w, h, points?, split?: bsp|rows|cols|grid|cuts, min? (cells, about the size of each room), cuts?: {x?: [], y?: []}, seed?, doors? (0..1, extra doors), id?} (one shape split into rooms that share walls, with doors and openings between them; its rooms are ordinary rooms, ids <block>-1, <block>-2, \u2026) | {op:"split_block", id, split?, min?, seed?} (split again: a new seed unless given) | {op:"remove_block", id} | {op:"link", from: room id, point or "corridor:<id>", to: the same (a point is an exit or dead end; past the map edge it runs off the map; a corridor is a junction on its centre line), from_side?/to_side?: n|e|s|w (leave the room by that wall), from_offset?/to_offset? (cells along that wall), from_port?/to_port?: [x,y] (leave or enter the room at that point on its wall, the door set along the wall), from_near?/to_near?: [x,y] (for a corridor end: meet that corridor at the point nearest here; without it the junction is the point of that corridor nearest the other end, which can be a corner or an end of it), mid_doors? ([{at: distance along the corridor in cells or [x,y], kind}]: doors in the run itself), width?, span? (width in the scale unit, in place of width), route?: auto|hv|vh|straight|around|maze (around: along the grid, round the rooms in the way; maze: on the lattice of its width, round the rooms and off the other corridors), via?: [x,y,\u2026], curve?: "smooth", style?: "natural" (rough cave-like walls), seed?, id? (a name other corridors can join), exit?: {text, href?, fade?} (to a point past the edge: the corridor fades out and a boxed note says where it leads), doors?: [kind|null, kind|null]} | {op:"unlink", index} | {op:"connect", a: room, b: room, kind?: door|secret|locked|portcullis|arch|double|open, at?: a point on their shared wall, width?, weight? (the stroke of that wall, 0.2..4), line? (solid|dashed|none: how that wall is drawn)} (a door or opening in the wall two touching rooms share; touching rooms without one keep the wall) | {op:"disconnect", index} | {op:"door", index, end: from|to, kind: door|secret|locked|portcullis|arch|double|null} (or at: a distance along the corridor, or [x,y], for a door in the run instead of end) | {op:"add_ring", shape?: circle|poly, at + r (circle), points (poly), line?: solid|dashed (default dashed), width? (cells, default 0.12), dash?: [dash, gap]} (a line over the rock with no floor: a ring of dashes, an illusory wall) | {op:"remove_ring", index} | {op:"fit", margin?}.`,
       params: {
         id: idParam("the dungeon id", "dungeon edit: <id>"),
         path: pathParam("dungeon"),
@@ -44186,7 +44376,7 @@ ${next(i, m.id)}`,
         label_at: p.str(`n | s | w | e | c, or dx,dy: where the room's number and name stand (set: "none" lets them move)`),
         cut: p.num("an octagon's corner cut, a share of its shorter side (0..0.5)"),
         orient: p.oneOf(["flat", "pointy"], "a hexagon: flat (points east and west) | pointy (points north and south)"),
-        exits: p.json({ type: "array" }, "ways out of the map inside the room, as JSON: [{kind: stairs-up|stairs-down|arrow, side: n|e|s|w or at: [x,y], text?}]"),
+        exits: p.json({ type: "array" }, "ways out of the map inside the room, as JSON: [{kind: stairs-up|stairs-down|shaft-up|shaft-down|arrow, side: n|e|s|w or at: [x,y], text?}]"),
         origin: p.str("add: who wrote it (a sync replaces its own)"),
         edge: p.str(`wavy: a wavy line along the room's walls (set: "none" removes it)`),
         edge_sides: p.str('n,e,s,w: the walls edge runs along (default: all; set: "none" for all)'),
