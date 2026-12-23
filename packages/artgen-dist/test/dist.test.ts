@@ -41,7 +41,7 @@ describe('artgen-dist', () => {
     for (const f of ['package.json', 'install.mjs', 'README.md', 'dist/claude-md/art.md', 'dist/claude-md/maps.md', 'dist/claude-md/ui.md', 'dist/modules.json', 'dist/packages.json', 'dist/github/workflows/artgen-update.yml', 'dist/tools/artgen/artgen-maps.js', 'dist/tools/artgen/ui/index.html', 'dist/claude/commands/artgen-ui.md', 'CHANGELOG.md', 'dist/tools/artgen/artgen.js', 'dist/tools/artgen/artgen-mcp.js',
       'dist/tools/artgen/resvg.wasm', 'dist/tools/artgen/VERSION', 'dist/tools/artgen/templates/topdown/character/base.js',
       'dist/claude/skills/artgen/SKILL.md', 'dist/claude/skills/art-direction/SKILL.md', 'dist/claude/agents/art-reviewer.md', 'dist/claude/agents/art-maker.md',
-      'dist/claude/commands/artgen-init.md', 'dist/claude/commands/artgen-direction.md', 'dist/claude/skills/asset-production/SKILL.md',
+      'dist/claude/commands/artgen-init.md', 'dist/claude/commands/artgen-direction.md', 'dist/claude/skills/asset-production/SKILL.md', 'dist/claude/skills/sound-and-music/SKILL.md', 'plugin/skills/sound-and-music/SKILL.md',
       ...['brief', 'make', 'review', 'feedback', 'approve', 'export', 'restyle', 'map', 'dungeon', 'settlement'].map(c => `dist/claude/commands/artgen-${c}.md`),
       'dist/claude/skills/terrain-map/SKILL.md', 'plugin/skills/terrain-map/SKILL.md', 'plugin/commands/map.md',
       'dist/claude/skills/dungeon-map/SKILL.md', 'plugin/skills/dungeon-map/SKILL.md', 'plugin/commands/dungeon.md', 'dist/claude/skills/dungeon-design/SKILL.md',

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePNG, fnv1a32 } from 'artgen-primitives';
-import { renderSound, renderTune } from 'soundgen';
+import { FIELDS, renderSound, renderTune } from 'soundgen';
 import { afterAll, expect, test, vi } from 'vitest';
 import { main } from './cli.ts';
 import { soundPicture } from './soundgen.ts';
@@ -64,4 +64,12 @@ test('the picture shows a steady tone as a level line at its frequency, and noth
   const tone = Float32Array.from({ length: 44100 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / 44100)), g = soundPicture(tone, 44100, 'tone');
   const light = (x: number, hz: number) => { const y = 12 + 100 + 14 + 320 - 1 - Math.round((Math.log(hz / 40) / Math.log(400)) * 320), i = (y * g.w + x) * 4; return g.d[i] + g.d[i + 1] + g.d[i + 2]; };
   for (const x of [100, 400, 700]) { expect(light(x, 1000)).toBeGreaterThan(600); expect(light(x, 4000)).toBeLessThan(120); expect(light(x, 200)).toBeLessThan(120); }
+});
+
+test('the installed skill names every field, and its example renders with no failed check', async () => {
+  const skill = readFileSync(join(import.meta.dirname, '../../artgen-dist/content/art/skills/sound-and-music/SKILL.md'), 'utf8');
+  const { sound, block, blocks, tune, layer, style: look } = FIELDS;
+  for (const name of [sound, block, ...Object.values(blocks), tune, layer, look].flatMap(g => Object.keys(g))) expect(skill, name).toMatch(new RegExp(`\`${name}\``));
+  const { code, text } = await run(file('skill.json', /```json\n(.*?)```/s.exec(skill)![1]), '--out', join(dir, 'skill'));
+  expect(code, text).toBe(0);
 });
