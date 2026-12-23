@@ -209,6 +209,14 @@ function areaTrees(spec: SettlementSpec): Tree[] {
   return out;
 }
 
+/** Water as it is drawn: a lake's shore and a river's course smoothed, a canal and a moat kept as given. */
+export function waterGeom(perCell: number, w: { kind: WaterKind; points: number[]; width?: number }, index: number): WaterGeom {
+  const area = !WATER_LINES.includes(w.kind), closed = area || closedLine(w.points);
+  const raw = closed && !area ? w.points.slice(0, -2) : w.points;
+  const pts = w.kind === 'canal' || w.kind === 'moat' ? raw.slice() : smooth(raw, closed, area ? 3 : 2);
+  return { index, kind: w.kind, pts, width: area ? 0 : w.width ?? Math.max(0.3, WATER_WIDTH_FT[w.kind] / perCell), closed, area };
+}
+
 export function layoutSettlement(spec: SettlementSpec): SettlementLayout {
   let auto = 0;
   const buildings: BuildingGeom[] = spec.buildings.map((b, index) => {
@@ -218,12 +226,7 @@ export function layoutSettlement(spec: SettlementSpec): SettlementLayout {
     return { building: b, index, outline: rotatePts(footprint(b), a, cx, cy), wings: buildingWings(b).map(([x, y, w, h]) => rotatePts(rectPts(x, y, w, h), a, cx, cy)), cx, cy, number };
   });
   const roads: LineGeom[] = spec.roads.map((r, index) => ({ index, kind: r.kind, pts: r.curve === 'smooth' ? smooth(r.points, false) : r.points.slice(), width: roadWidth(spec, r), closed: false }));
-  const water: WaterGeom[] = spec.water.map((w, index) => {
-    const area = !WATER_LINES.includes(w.kind), closed = area || closedLine(w.points);
-    const raw = closed && !area ? w.points.slice(0, -2) : w.points;
-    const pts = w.kind === 'canal' || w.kind === 'moat' ? raw.slice() : smooth(raw, closed, area ? 3 : 2);
-    return { index, kind: w.kind, pts, width: area ? 0 : waterWidth(spec, w), closed, area };
-  });
+  const water: WaterGeom[] = spec.water.map((w, index) => waterGeom(spec.scale.perCell, w, index));
   const walls = spec.walls.map((_, i) => wallGeom(spec, i, water));
   return { buildings, roads, water, walls, bridges: bridgesOf(roads, water), areaTrees: areaTrees(spec) };
 }

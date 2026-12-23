@@ -212,7 +212,7 @@ describe('room fills and walls without an underlay', () => {
 });
 
 describe('what already renders, renders as before', () => {
-  test('the first drawing of the Keep, a generated dungeon and the generated maps render byte for byte as they did (hashes from before A5 to A8)', () => {
+  test('the first drawing of the Keep, a generated dungeon and the generated maps render byte for byte as they did (hashes from before A5 to A8; the maps\' from when terrains came to share their edges, #109)', () => {
     const flat = readDungeon(null, { file: F('keep-flat', 'dungeon.json') });
     // room labels move off what they would lie on (R9 D4): held at their anchors, the Keep draws as it did
     const held = { ...flat, rooms: flat.rooms.map(r => ({ ...r, labelAt: 'c' as const })) };
@@ -226,9 +226,9 @@ describe('what already renders, renders as before', () => {
     expect(hash(dungeon.renderDungeonSvg({ ...g, style: { ...g.style, sharedWalls: false } }, {}))).toBe('f1611f3817177e27831e629114ada16093f8aa861995bf594cfa5b324c1773e1');
     expect(hash(dungeon.renderDungeonSvg(g, {}))).toBe('d0b0ebf08cc61a6af087410eba1a03cd95360ebcd81227801715fcab0de0a347');
     const local = map.newMap('m', 'local', { seed: 3, cols: 24, rows: 16, overlay: { labels: [{ text: 'Camp', x: 6, y: 6, kind: 'place' }], symbols: [{ kind: 'tower', x: 8, y: 8 }] } });
-    expect(hash(map.renderMapSvg(local, {}))).toBe('d69693072c9381924a3cd94e0223a0dd40f82940e12626121b3ec2f545d14050');
-    expect(hash(map.renderMapSvg(local, { theme: 'bw', ppu: 20 }))).toBe('a1bdde79509a1668831307cf74fadffde54fa43f76a6f3bce7905d1e513c26fe');
-    expect(hash(map.renderMapSvg(map.newMap('r', 'regional', { seed: 5, cols: 24, rows: 18 }), {}))).toBe('dbb340fcabb93f6c6c84985cad7999a0e38472d23edd8f180e27a34541233e87');
+    expect(hash(map.renderMapSvg(local, {}))).toBe('50763d36b9c5ecd3acacb76083e483305b8605f8ce0919ac44fb83a988641c9a');
+    expect(hash(map.renderMapSvg(local, { theme: 'bw', ppu: 20 }))).toBe('a253d1b4266d026024e8d79fb804f5c2f8b6575a19446824fed636f59202a247');
+    expect(hash(map.renderMapSvg(map.newMap('r', 'regional', { seed: 5, cols: 24, rows: 18 }), {}))).toBe('04b26edb054ed7c8acf1aad47ba5fe57e8e7cbd9c88c3c5daab7c7d3fece0f06');
   }, 60_000);
 
   test('every dungeon fixture still parses, and none of the new layers appears in one that does not use them', () => {

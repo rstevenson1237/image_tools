@@ -549,7 +549,7 @@ export class ArtProject {
 
   /** The checks of a file's text under the locked map direction's symbol set; an underlay is looked for in the snapshot. */
   private subjectChecks(kind: SubjectKind, dir: string, text: string, direction: mapDirection.MapDirection | null): Check[] {
-    return subjects.checkSource(kind, text, { exists: rel => this.text(joinPath(dir, rel)) !== undefined, symbols: mapDirection.symbolsFor(direction, kind) });
+    return subjects.checkSource(kind, text, { exists: rel => this.text(joinPath(dir, rel)) !== undefined, read: rel => this.text(joinPath(dir, rel)), symbols: mapDirection.symbolsFor(direction, kind) });
   }
 
   /** One row per map, dungeon and settlement in the project, as `artgen <kind> status` shows them. */

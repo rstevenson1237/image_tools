@@ -409,7 +409,7 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   const roomD = pathData([...l.rooms.filter(g => isFloor(g.room)).map(g => ({ pts: clockwise(g.outline), closed: true })), ...l.corridors.flatMap(c => (c.outline ? [{ pts: clockwise(c.outline), closed: true }] : []))], k);
   const corr = l.corridors.filter(c => !c.outline).map(c => ({ d: pathData([{ pts: c.pts, closed: false }], k), w: c.width * k }));
 
-  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, undefined, o.crop));
+  if (on.underlay && spec.underlay && o.underlay) parts.push(underlaySvg(spec, o.underlay.map, k, o.underlay.field, undefined, o.crop, u));
 
   // the level's ground: the rock and the grid are drawn inside it
   if (spec.bounds) defs.push(`<clipPath id="bounds-clip"><path d="${pathData([{ pts: spec.bounds, closed: true }], k)}"/></clipPath>`);

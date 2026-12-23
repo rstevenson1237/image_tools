@@ -11,7 +11,7 @@
  */
 import { readFormat, type Migration } from 'artgen-primitives/format.ts';
 import { DOOR_KINDS, hrefError, originError, polyBox, toIssue, type Connection, type DoorKind, type Issue, type Room, type Underlay } from '../dungeon/spec.ts';
-import { ROOM_SHAPES } from '../dungeon/spec.ts';
+import { ROOM_SHAPES, underlayErrors } from '../dungeon/spec.ts';
 import { FIXTURES } from './fixtures.ts';
 
 export const SETTLEMENT_KINDS = ['hamlet', 'village', 'town', 'city', 'castle'] as const;
@@ -61,7 +61,7 @@ export type BuildingShape = (typeof BUILDING_SHAPES)[number];
 export const ROOFS = ['gable', 'hip', 'flat', 'battlement', 'cone', 'thatch', 'none'] as const;
 export type Roof = (typeof ROOFS)[number];
 
-export const AREA_KINDS = ['field', 'garden', 'orchard', 'wood', 'scrub', 'marsh', 'graveyard', 'market', 'square', 'yard', 'paddock', 'rubble'] as const;
+export const AREA_KINDS = ['field', 'garden', 'orchard', 'wood', 'scrub', 'marsh', 'graveyard', 'market', 'square', 'yard', 'paddock', 'rubble', 'beach'] as const;
 export type AreaKind = (typeof AREA_KINDS)[number];
 
 export const TREE_KINDS = ['tree', 'conifer', 'bush', 'rock', 'boulder', 'stump', 'reeds'] as const;
@@ -396,15 +396,7 @@ export function validateSettlement(raw: unknown): string[] {
     originError(t, at, e);
   });
   list(m.props, 'props', e).forEach((p, i) => fixtureErrors(p, `props[${i}]`, e));
-  const u = m.underlay;
-  if (u !== undefined) {
-    if (!u || typeof u !== 'object' || typeof u.map !== 'string' || !u.map) e.push('underlay.map: the map file\'s path');
-    else {
-      if (!isPoint(u.origin)) e.push('underlay.origin: [x, y] in map units');
-      if (!isNum(u.scale) || u.scale <= 0) e.push('underlay.scale: map units in one cell, above 0');
-      if (u.theme !== undefined && u.theme !== 'color' && u.theme !== 'bw') e.push('underlay.theme: color or bw');
-    }
-  }
+  e.push(...underlayErrors(m.underlay));
   const o = m.overlay;
   if (!o || !Array.isArray(o.labels) || !Array.isArray(o.symbols)) e.push('overlay: { labels: [], symbols: [] }');
   else {

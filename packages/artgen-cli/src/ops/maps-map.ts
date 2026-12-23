@@ -337,10 +337,10 @@ const check = defineOp({
   params: { id: idParam('the map id', 'map check: <id>'), path: pathParam('map') },
   run: (i: Inp, ctx) => checkMapFile(projectOf(i, ctx), refOf(i)),
   cli: {
-    usage: '       artgen map check <id> [--json]   the file\'s format errors with their JSON paths, then each `require` entry measured: `C-forest terrain forest 0.71 < 0.80 unmet`; exits 1 on any error or unmet requirement',
+    usage: '       artgen map check <id> [--json]   the file\'s format errors with their JSON paths, then each `require` entry measured: `C-forest terrain forest 0.71 < 0.80 unmet`, with why on the next line where that is known; exits 1 on any error or unmet requirement',
     text: r => (r.errors.length
       ? [`${r.file}: ${r.errors.length} error${r.errors.length === 1 ? '' : 's'}`, ...r.errors.map((e: { path: string; message: string }) => `  ${e.path || '(file)'}: ${e.message}`)].join('\n')
-      : [`${r.file}: ${r.requirements.length ? (r.ok ? `all ${r.requirements.length} requirements met` : `${r.unmet.length} of ${r.requirements.length} requirements unmet`) : 'ok, no requirements'}`, ...r.requirements.map((q: { text: string }) => `  ${q.text}`)].join('\n')),
+      : [`${r.file}: ${r.requirements.length ? (r.ok ? `all ${r.requirements.length} requirements met` : `${r.unmet.length} of ${r.requirements.length} requirements unmet`) : 'ok, no requirements'}`, ...r.requirements.map((q: { text: string; why?: string }) => `  ${q.text}${q.why ? `\n    ${q.why}` : ''}`)].join('\n')),
     json: r => V(r), exit: r => (r.ok ? 0 : 1),
   },
   mcp: {}, python: {},

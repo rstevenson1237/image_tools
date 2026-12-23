@@ -42,6 +42,27 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - New `grids: [{ "rooms": ["g1", "g2"], "angle": 30 }]`: the grid turns with a group of rooms set at an angle, on their floor only
   (`artgen dungeon update <id> --grids '<json>'`). Optional: a file without it is drawn as before.
 
+**Terrain maps and settlement layouts (issues #108, #109, #111, #112, from setting_builder)**
+- A map drawn under a settlement or a dungeon (`underlay`) has shorelines, rivers, roads and contours as wide as the sheet's own lines.
+  They were drawn at the map's scale, so a shoreline under a village could be a hundred pixels wide (#108).
+- Terrains on a map meet along one shared line, with no strip of a third terrain between them (#109). Every map render changes a
+  little along its terrain edges.
+- `settlement layout` keeps an `outside` building beyond the wall by the wall's `gap`, and lists it under `faults` where it cannot
+  (#111). `settlement check` warns of a building a wall runs through.
+- `settlement layout` weighs streets and wall against the `footprint` as well as buildings, and `faults` names each one that leaves it
+  and by how much (#112). A graph with an `outside` building or a `footprint` lays out differently from the same seed.
+- `underlay.layers` leaves the map's rivers, roads, contours or terrain out: `{"rivers": false}` (#110).
+- `settlement check` warns of a building standing in the water of the map under it (#110).
+- `map check` says why a requirement is unmet, where the ground shows it (`why` in the JSON, on the next line in the text): the height
+  a terrain is found at, a later requirement, a paint edit, an area too small (#110).
+- A `rock` requirement with a `height` over the same area stands at that height, down to the waterline (a reef); it came out as sand
+  or marsh. `deep` can be required on a map with little or no sea (#110).
+- `map facts --at` and `--area` report the position that was read, not one rounded to 0.1 (#110).
+- `settlement layout` takes `water` (buildings and walls keep out, streets cross by a bridge), `sees` (no building between two
+  places) and `settlements` (several on one sheet, each in its own wall, with streets from gate to gate) (#113).
+- A building outside the wall also keeps off the road out of a gate (#113).
+- New area kind `beach` (#113).
+
 ## 0.15.0 — 2026-12-09
 
 mapgen 0.14.0 → 0.14.1

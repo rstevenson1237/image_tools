@@ -302,7 +302,20 @@ function simplifyTerrain(t: Uint8Array, w: number, h: number, passes: number, mi
   return a;
 }
 
-/** Terrain by height above water (0..1) and moisture (0..1). */
+/** The heights above water (0..1) a terrain is found at. */
+export function heightsOf(t: Terrain, local: boolean): [number, number] {
+  const rock = local ? 0.7 : 0.64;
+  switch (t) {
+    case 'deep': case 'water': return [0, 0];
+    case 'sand': return [0, 0.035];
+    case 'marsh': return [0, 0.2];
+    case 'snow': return [0.84, 1];
+    case 'rock': return [rock, local ? 1 : 0.84];
+    default: return [0.035, rock];
+  }
+}
+
+/** Terrain by height above water (0..1) and moisture (0..1); {@link heightsOf} states the same heights. */
 function classify(e: number, m: number, local: boolean): number {
   if (e < 0.035) return m > 0.72 ? T.marsh : T.sand;
   if (!local && e > 0.84) return T.snow;
@@ -313,6 +326,9 @@ function classify(e: number, m: number, local: boolean): number {
   if (m < 0.6) return T.grass;
   return T.forest;
 }
+
+/** The samples in the smallest patch of one terrain `gen.simplify` keeps. */
+export const leastPatch = (spec: MapSpec): number => Math.round(Math.pow(spec.gen.simplify * RESOLUTION[spec.preset] * 0.55, 2));
 
 export function generateMap(spec: MapSpec): MapField {
   const res = RESOLUTION[spec.preset], w = spec.cols * res, h = spec.rows * res, N = w * h, g = spec.gen;
@@ -352,10 +368,10 @@ export function generateMap(spec: MapSpec): MapField {
     if (water[n]) { terrain[n] = raw[n] < seaLevel - Math.max(0.08, seaLevel * 0.35) ? T.deep : T.water; continue; }
     const m = 0.5 + (pGradient(i + w, j + h, mopts) - 0.5) * 1.8 + nearB[n] * 0.25 + (g.moisture - 0.5) * 0.9 - elev[n] * 0.12;
     const wet01 = Math.max(0, Math.min(1, m));
-    terrain[n] = classify(elev[n], shaped ? shaped.moisture(n, wet01) : wet01, spec.preset === 'local');
+    terrain[n] = shaped?.rock?.[n] ? T.rock : classify(elev[n], shaped ? shaped.moisture(n, wet01) : wet01, spec.preset === 'local');
   }
 
-  const minArea = Math.round(Math.pow(g.simplify * res * 0.55, 2));
+  const minArea = leastPatch(spec);
   const simple = simplifyTerrain(terrain, w, h, Math.ceil(g.simplify), minArea);
   for (const ed of spec.edits) if (ed.op === 'paint') { const c = T[ed.terrain]; eachCovered(field, ed.shape, false, i => { simple[i] = c; }); }
   for (let n = 0; n < N; n++) if (isWater(simple[n])) elev[n] = 0;

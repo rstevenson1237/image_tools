@@ -10,7 +10,7 @@ import * as map from './map/index.ts';
 import * as settlement from './settlement/index.ts';
 
 type Issue = { path: string; message: string };
-type Opts = { exists?(relPath: string): boolean; symbols?: string[] };
+type Opts = { exists?(relPath: string): boolean; /** A file's text, by its path from this file's folder. */ read?(relPath: string): string | undefined; symbols?: string[] };
 
 const at = (i: Issue) => `${i.path || '(file)'}: ${i.message}`;
 const formatChecks = (errors: Issue[]): Check[] => (errors.length ? errors.map(e => ({ id: 'format', status: 'fail' as const, detail: at(e) })) : [{ id: 'format', status: 'pass', detail: 'ok' }]);
@@ -33,6 +33,13 @@ function underlayCheck(raw: unknown, errors: Issue[], exists?: (p: string) => bo
   return [exists(u.map) ? { id: 'underlay', status: 'pass', detail: u.map } : { id: 'underlay', status: 'fail', detail: `underlay.map: no such map file ${u.map}` }];
 }
 
+/** The map an `underlay` names, when the caller can read it and it is sound. */
+function underlayMap(rel: string | undefined, o: Opts): { map: map.MapSpec } | null {
+  const text = rel === undefined ? undefined : o.read?.(rel);
+  if (text === undefined) return null;
+  try { return { map: map.parseMap(JSON.parse(text)) }; } catch { return null; }
+}
+
 const size = (s: { cols: number; rows: number }) => `${s.cols}x${s.rows}`;
 const scaleOf = (s: { scale: { perCell: number; unit: string } }) => `${s.scale.perCell} ${s.scale.unit} a cell`;
 const mustOf = (checks: Check[]): DataSheet['must'] => {
@@ -48,7 +55,7 @@ const mapSubject: Subject<map.MapSpec> = {
     const { errors } = map.checkMap(raw), out = formatChecks(errors);
     if (errors.length) return out;
     const spec = map.parseMap(raw);
-    out.push(...map.checkRequirements(spec).map(r => ({ id: `require:${r.id}`, status: r.met ? 'pass' as const : 'fail' as const, detail: r.text })));
+    out.push(...map.checkRequirements(spec).map(r => ({ id: `require:${r.id}`, status: r.met ? 'pass' as const : 'fail' as const, detail: r.why ? `${r.text}: ${r.why}` : r.text })));
     return [...out, ...symbolCheck(spec.overlay.symbols.map(s => s.kind), o.symbols)];
   },
   sheet: (m, checks) => ({
@@ -90,7 +97,7 @@ const settlementSubject: Subject<settlement.SettlementSpec> = {
     const { errors } = settlement.checkSettlement(raw), out = formatChecks(errors);
     if (!errors.length) {
       const spec = settlement.parseSettlement(raw);
-      out.push(...lintChecks(settlement.lintSettlement(spec)), ...symbolCheck(spec.overlay.symbols.map(s => s.kind), o.symbols));
+      out.push(...lintChecks(settlement.lintSettlement(spec, undefined, underlayMap(spec.underlay?.map, o))), ...symbolCheck(spec.overlay.symbols.map(s => s.kind), o.symbols));
     }
     return [...out, ...underlayCheck(raw, errors, o.exists)];
   },

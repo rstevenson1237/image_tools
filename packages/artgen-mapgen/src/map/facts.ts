@@ -17,7 +17,7 @@ import { TERRAINS, type MapSpec, type Shape, type Terrain } from './spec.ts';
 export const RULES = {
   /** Heights (and heights above a reference) are whole multiples of `topo.interval`. */
   height: 'topo.interval',
-  /** Positions, lengths and distances in map units; a scale-unit value is the rounded map value times `scale.perCell`, to this step. */
+  /** Positions, lengths and distances in map units (a position the query gave is stated as given); a scale-unit value is the rounded map value times `scale.perCell`, to this step. */
   position: 0.1,
   /** Terrain shares are whole percent, summing to 100 (largest remainder). */
   share: 1,
@@ -56,6 +56,7 @@ export interface Nearest {
 }
 
 export interface PointFacts {
+  /** The position that was read, as the query gave it. */
   at: Point;
   terrain: Terrain;
   height: number;
@@ -76,6 +77,7 @@ export interface Crossing {
 }
 
 export interface AreaFacts {
+  /** The outline that was read, as the query gave it. */
   area: Point[];
   terrain: Share[];
   lowest: HeightAt;
@@ -318,6 +320,9 @@ export function areaOutline(v: number[]): number[] {
   throw new Error('--area: x0,y0,x1,y1 (a rectangle) or three or more x,y pairs');
 }
 
+/** A position the query gave, as it was read: rounding it to {@link RULES.position} could name ground of another terrain. */
+const exact = (x: number, y: number): Point => [roundTo(x, 1e-6), roundTo(y, 1e-6)];
+
 /** The facts the query asks for: each point, each area, or (with neither) the map's own features. */
 export function mapFacts(spec: MapSpec, q: MapFactsQuery = {}, field: MapField = generateMap(spec)): MapFacts {
   const g = ground(spec, field), out: MapFacts = {
@@ -332,7 +337,7 @@ export function mapFacts(spec: MapSpec, q: MapFactsQuery = {}, field: MapField =
       if (!(x >= 0 && x <= spec.cols && y >= 0 && y <= spec.rows)) throw new Error(`at ${x},${y}: outside the map (0..${spec.cols} by 0..${spec.rows})`);
       const height = g.shown(g.height(x, y)), river = g.near('river', x, y), road = g.near('road', x, y);
       const strip = (n: ReturnType<typeof g.near>): Nearest | null => { if (!n) return null; const { rawAt: _, ...rest } = n; return rest; };
-      const p: PointFacts = { at: g.pt(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip(river), road: strip(road) };
+      const p: PointFacts = { at: exact(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip(river), road: strip(road) };
       if (q.above === 'river') {
         const ref = river && g.shown(g.height(...river.rawAt));
         p.above = { of: 'river', value: ref === null ? null : roundTo(height - ref, spec.topo.interval), reference: river && ref !== null ? { height: ref, at: river.at } : null };
@@ -357,7 +362,7 @@ export function mapFacts(spec: MapSpec, q: MapFactsQuery = {}, field: MapField =
         name: l.name, ...(l.source && { source: l.source }), enters: c.enters && g.pt(...c.enters), leaves: c.leaves && g.pt(...c.leaves), length: g.length(c.length),
       })));
       const pairs: Point[] = [];
-      for (let i = 0; i < poly.length; i += 2) pairs.push(g.pt(poly[i], poly[i + 1]));
+      for (let i = 0; i < poly.length; i += 2) pairs.push(exact(poly[i], poly[i + 1]));
       return { area: pairs, terrain: shares(field, ids), ...extremes(g, field, spec, ids), rivers: cross('river'), roads: cross('road') };
     });
   }

@@ -166,6 +166,7 @@ describe('map check', () => {
     expect(bad.code).toBe(1);
     expect(bad.out).toContain('1 of 2 requirements unmet');
     expect(bad.out).toMatch(/^ {2}wood terrain forest \d\.\d\d < 0\.70 unmet$/m);
+    expect(bad.out).toMatch(/unmet\n {4}it came out as /);
     expect(JSON.parse((await run('map', 'check', '--json', ...F)).out)).toMatchObject({ ok: false, unmet: ['wood'], requirements: [{ id: 'wood', met: false }, { id: 'crags', met: true }] });
     expect(readFileSync(file, 'utf8')).toBe(text);
   }, 60_000);

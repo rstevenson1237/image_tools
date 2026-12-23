@@ -35,7 +35,8 @@ put the settlement on it. Then one of:
 {{ARTGEN}} settlement render <id>                                                     # SVG + PNG; open the PNG and look at it
 ```
 Over a terrain map the map's rivers, lakes and sea become the settlement's water, its forest becomes woods, and roads
-keep to gentle slopes; the map is drawn under the sheet.
+keep to gentle slopes; the map is drawn under the sheet. `layers` on the file's `underlay` leaves parts of it out:
+`settlement update <id> --underlay '{"map": "../../maps/vale/map.json", "origin": [12,20], "scale": 0.01, "layers": {"rivers": false, "roads": false, "contours": false}}'`.
 
 ### From a list of places: `settlement layout`
 When the places are already decided (a table of buildings with sizes, which street each stands on, how far and which
@@ -52,7 +53,7 @@ way they lie from one another, the gates), write them as a graph and lay it out,
   "ties": [{"a": "market", "b": "temple", "distance": 18}], "wall": {"kind": "palisade", "gap": 3}, "spacing": {"gap": 2, "setback": 1} }
 ```
 - A **building** is `w` cells along its front and `h` back from it; an area kind (`market`, `square`, `yard`, `garden`…)
-  is drawn as open ground. `at` fixes one in place (its top-left, in the graph's frame); `outside` leaves it out of the wall.
+  is drawn as open ground. `at` fixes one in place (its top-left, in the graph's frame); `outside` stands it beyond the wall, by at least the wall's `gap`.
 - A **street** runs past its buildings in order (`past`), each on a side (alternating, or `{id, side: left|right}`),
   facing it and turned with it; it starts and ends at a gate, on another street, or at a building. A building lines
   the first street that names it. `crosses: ["other"]` lets it cross that street at a junction (a grid of streets).
@@ -62,12 +63,20 @@ way they lie from one another, the gates), write them as a graph and lay it out,
 - **Ties** hold two buildings' centres `distance` cells apart, b on `bearing` (degrees from north) from a: places a
   table gives by bearing and distance. **Spacing** is a target: `gap` to each building's nearest neighbour, `least`
   closer than which is a fault, `setback` from a street's edge.
+- **Water** is written as the settlement file's own, in the graph's frame: `"water": [{"kind": "river", "points": [-90,0, 100,8], "width": 8}]`.
+  Buildings and walls keep out of it, and a street that crosses it gets a bridge.
+- **Sights**: `"sees": [{"from": "watch-house", "to": "landing"}]` keeps buildings off the line between two places (buildings,
+  open areas or gates). A wall is not counted.
+- **Several settlements** on one sheet: `"settlements": [{"id": "west", "at": {"x": -45, "y": 0}, "buildings": […], "streets": […],
+  "gates": […], "wall": {…}}, …]`, with ids unique over the sheet. `at` is about where its middle lies. The graph's own `buildings`
+  and `streets` are then what lies between them: `{"kind": "lane", "from": {"gate": "west-gate"}, "to": {"gate": "east-gate"}, "past": []}`.
 - The **wall** is drawn round what stands inside it, each **gate** at its bearing where its street meets the wall, and
   a road out of each gate to the sheet's edge.
 
 The report lists each building's place in the graph's frame (`places`, with `origin` on the sheet), the gaps, each tie
 against its target, each street, the energy by term and the **faults**: ties a quarter off or 45° off, buildings
-too close or across a street, streets that cross (not named in `crosses`) or turn past `bend`; each street with a
+too close or across a street, an `outside` building the wall reaches, whatever leaves the `footprint` (a side in cells or a
+polygon that buildings, streets and wall stay on), what stands in water or in the way of a sight, streets that cross (not named in `crosses`) or turn past `bend`; each street with a
 `fill` says how many it `filled`. With faults, try other seeds or more `--tries`,
 loosen what cannot all hold, or fix the rest by hand (everything it writes has origin `graph`).
 
@@ -84,7 +93,7 @@ Big changes with the generator, then fix things one by one. Render and look afte
 {{ARTGEN}} settlement water <id> add river --points 40,0,38,30,44,60 --width 6             # lines: river stream canal moat; areas: pond lake sea
 {{ARTGEN}} settlement wall <id> add stone --points 5,5,55,5,55,45,5,45 --closed --towers round --tower-every 12
 {{ARTGEN}} settlement wall <id> gate 0 --at 5,25 --kind gatehouse --drawbridge              # gatehouse | gate | postern | opening
-{{ARTGEN}} settlement area <id> add field --points 60,30,78,30,78,44,60,44 --label Barley      # field garden orchard wood scrub marsh graveyard market square yard paddock rubble
+{{ARTGEN}} settlement area <id> add field --points 60,30,78,30,78,44,60,44 --label Barley      # field garden orchard wood scrub marsh graveyard market square yard paddock rubble beach
 {{ARTGEN}} settlement tree <id> scatter tree --area 0,0,20,0,20,12,0,12 --count 25 | tree <id> add boulder --at 12,30
 {{ARTGEN}} settlement prop <id> add well --at 28,22 | prop <id> add cart --at 24,20 --angle 90
 {{ARTGEN}} settlement road|water|wall|area|tree|prop <id> rm <index>                        # indices from settlement show

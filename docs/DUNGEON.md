@@ -514,6 +514,7 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `underlay.origin` | the map unit at the dungeon's top-left |
 | `underlay.scale` | map units in one cell |
 | `underlay.theme` | color or bw |
+| `underlay.layers` | which of the map's layers are drawn: one set false is left out |
 | `walls` | enclosing walls with towers and gates |
 | `walls[].id` | its id |
 | `walls[].rooms` | the rooms it goes round (their hull plus inset) |

@@ -12876,6 +12876,8 @@ exit 0
 $ artgen settlement wall ford add fence --points 2,2,12,2,12,10 --closed --thickness 1 --towers round --tower-size 2 --tower-every 4 --root <root>
 exit 0
 added a fence wall (wall 0)
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement wall ford add fence --points 2,2,12,2,12,10 --closed --thickness 1 --towers round --tower-size 2 --tower-every 4 --root <root> --json
@@ -12901,6 +12903,8 @@ exit 0
 $ artgen settlement wall ford gate 0 --at 7,2 --kind gatehouse --width 3 --drawbridge --root <root>
 exit 0
 added a gatehouse to wall 0
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement wall ford gate 0 --at 7,2 --kind gatehouse --width 3 --drawbridge --root <root> --json
@@ -12926,6 +12930,8 @@ exit 0
 $ artgen settlement area ford add field --points 20,12,28,12,28,18,20,18 --label Barley --root <root>
 exit 0
 added a field (area 0)
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement area ford add field --points 20,12,28,12,28,18,20,18 --label Barley --root <root> --json
@@ -12951,6 +12957,8 @@ exit 0
 $ artgen settlement tree ford add tree --at 20,14 --size 2 --root <root>
 exit 0
 added a tree at 20,14
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement tree ford add tree --at 20,14 --size 2 --root <root> --json
@@ -12976,6 +12984,8 @@ exit 0
 $ artgen settlement tree ford scatter conifer --area 2,14,10,14,10,22,2,22 --count 5 --seed 3 --root <root>
 exit 0
 scattered 5 conifers
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement tree ford scatter conifer --area 2,14,10,14,10,22,2,22 --count 5 --seed 3 --root <root> --json
@@ -13016,6 +13026,8 @@ threw: tree.add: kind: one of tree, conifer, bush, rock, boulder, stump, reeds
 $ artgen settlement area ford rm 0 --root <root>
 exit 0
 removed area 0
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement area ford rm 0 --root <root> --json
@@ -13041,6 +13053,8 @@ exit 0
 $ artgen settlement tree ford rm 0 --root <root>
 exit 0
 removed tree 0
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement tree ford rm 0 --root <root> --json
@@ -13066,6 +13080,8 @@ exit 0
 $ artgen settlement water ford rm 0 --root <root>
 exit 0
 removed water 0
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement water ford rm 0 --root <root> --json
@@ -13286,6 +13302,8 @@ exit 0
 $ artgen settlement label ford Ford --at 15,20 --kind area --size 1 --angle 0 --href http://example.com/ford --root <root>
 exit 0
 label "Ford" at 15,20
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement label ford Ford --at 15,20 --kind area --size 1 --angle 0 --href http://example.com/ford --root <root> --json
@@ -13311,6 +13329,8 @@ exit 0
 $ artgen settlement symbol ford well --at 10,10 --scale 1.2 --angle 45 --root <root>
 exit 0
 symbol well at 10,10
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement symbol ford well --at 10,10 --scale 1.2 --angle 45 --root <root> --json
@@ -13336,6 +13356,8 @@ exit 0
 $ artgen settlement overlay ford rm label 0 --root <root>
 exit 0
 removed label 0
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 next: artgen settlement render ford
 
 $ artgen settlement overlay ford rm label 0 --root <root> --json
@@ -13366,7 +13388,9 @@ threw: --at x,y is required
 
 $ artgen settlement check ford --root <root>
 exit 0
-art/settlements/ford/settlement.json: ok
+art/settlements/ford/settlement.json: ok, 2 warnings
+  warning: buildings[0]: smith stands across walls[0]
+  warning: buildings[1]: b1 stands across walls[0]
 
 $ artgen settlement check ford --root <root> --json
 exit 0
@@ -13375,7 +13399,16 @@ exit 0
   "file": "art/settlements/ford/settlement.json",
   "ok": true,
   "errors": [],
-  "warnings": []
+  "warnings": [
+    {
+      "path": "buildings[0]",
+      "message": "smith stands across walls[0]"
+    },
+    {
+      "path": "buildings[1]",
+      "message": "b1 stands across walls[0]"
+    }
+  ]
 }
 
 $ artgen settlement check mill --root <root>

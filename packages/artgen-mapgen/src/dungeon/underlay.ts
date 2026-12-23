@@ -30,15 +30,15 @@ export function underlayWindow(spec: UnderlaySheet, map: Pick<MapSpec, 'cols' | 
 /**
  * The underlay as SVG at `k` pixels per dungeon cell (empty when there is none, or it lies off the map). `theme` overrides
  * the underlay's own: a sheet drawn in black and white draws its ground in black and white too. Only the part under `crop`
- * is drawn, and it clips itself: it goes on the sheet with `clipSheet`, not inside the sheet's clip.
+ * is drawn, and its lines are as wide as the sheet's own (`lineUnit`: the pixels of a line one unit wide). It clips itself: it goes on the sheet with `clipSheet`, not inside the sheet's clip.
  */
-export function underlaySvg(spec: UnderlaySheet, map: MapSpec, k: number, field?: MapField, theme?: 'color' | 'bw', crop?: Crop): string {
+export function underlaySvg(spec: UnderlaySheet, map: MapSpec, k: number, field?: MapField, theme?: 'color' | 'bw', crop?: Crop, lineUnit = k / 40): string {
   const u = spec.underlay, win = underlayWindow(spec, map, crop);
   if (!u || !win) return '';
   const ppu = k / u.scale;
   const svg = renderMapSvg(map, {
-    theme: theme ?? u.theme ?? 'color', ppu, crop: win, field: field ?? generateMap(map),
-    layers: { legend: false, scale: false, compass: false, title: false, grid: false, labels: false, symbols: false },
+    theme: theme ?? u.theme ?? 'color', ppu, crop: win, lineUnit, field: field ?? generateMap(map),
+    layers: { ...u.layers, legend: false, scale: false, compass: false, title: false, grid: false, labels: false, symbols: false },
   });
   const x = ((win[0] - u.origin[0]) / u.scale) * k, y = ((win[1] - u.origin[1]) / u.scale) * k;
   const placed = svg.replace(/^<svg ([^>]*?)width="[^"]*" height="[^"]*"/, (_m, pre: string) => `<svg ${pre}x="${n1(x)}" y="${n1(y)}" width="${n1(win[2] * ppu)}" height="${n1(win[3] * ppu)}" overflow="visible"`)
