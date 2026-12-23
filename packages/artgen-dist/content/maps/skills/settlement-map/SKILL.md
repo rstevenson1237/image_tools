@@ -147,7 +147,7 @@ it.
 
 ## Check, then look
 `{{ARTGEN}} settlement check <id>` after every round: errors must be fixed; each warning (buildings on each other, in
-water or across a road, a gate far from its wall, furniture outside its building or on other furniture, stairs that
+water (the water of the map under the sheet too), across a road or across a wall, a gate far from its wall, furniture outside its building or on other furniture, stairs that
 meet nothing) is most likely a mistake.
 
 ## 6. Brief, versions, review, and the user's approval

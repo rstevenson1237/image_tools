@@ -2,14 +2,16 @@
 
 Releases of the committed install (`artgen-dist`) and its modules, the MCP server, the runtime it vendors, the library package files and the Python client. The map engines (`mapgen`, the `maps` module) have a version line of their own, named in each section.
 
-## Unreleased
+## 0.16.0 — 2026-12-23
+
+mapgen 0.14.1 → 0.15.0
 
 - **`soundgen` 0.1.0**, a new library with its own version line: sound effects and music from plain data, as one browser-safe module with
   no imports. The same request gives the same samples in Node and in Chromium (docs/SOUNDGEN.md).
 - `artgen soundgen <spec.json> --out <dir>` renders a file of sounds and tunes to WAV files, with a frequency picture and checks of each.
 - `update` also moves a `soundgen` release URL in your `package.json`.
 - New skill `sound-and-music` (art module): writing sound and tune specs, rendering and checking them, and using the library in a game.
-- artgen's output did not change, but for the map renders and level maps below.
+- Art output did not change. Map renders did, as listed below.
 - Settlements and dungeons over a terrain map (`underlay`): the PNG shows the map. It failed with `unreachable`, or left the map out without
   a word, when the map was much larger than the sheet; `map render --crop` to PNG failed the same way when no river was in the window. The ground
   also sits exactly where `underlay.origin` puts it: on a map of 1-mile cells it could be half a 5 ft square off, in SVG too (#88).
@@ -62,6 +64,35 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   places) and `settlements` (several on one sheet, each in its own wall, with streets from gate to gate) (#113).
 - A building outside the wall also keeps off the road out of a gate (#113).
 - New area kind `beach` (#113).
+- The `settlement-map`, `terrain-map` and `dungeon-map` skills cover all of this, and the shaft marks and turned grids above.
+
+### Commits
+
+- settlement layout: water, open sights, a beach and several settlements on a sheet (#113)
+- maps: underlay layers and water check, reasons for unmet requirements, low rock and deep water, exact positions in facts (#110)
+- maps: terrain edges under a settlement, and layouts that keep to the wall and footprint (#108, #109, #111, #112)
+- skills: name the shaft marks and say how to turn a grid (#103, #104)
+- maps: a grid that turns with a group of rooms (#104)
+- maps: passages keep the walls beside them; shaft exit marks (#100, #101, #102, #103)
+- skills: cover soundgen, ships, water, open-air rooms and label placement
+- soundgen: run a tone's cutoff as the engine does
+- soundgen: start a tone's filter again at each repeat
+- maps: a cropped PNG keeps its rock, grid and gated walls
+- dungeon: labels in crowded rooms, ship hulls and water, open-air rooms, doors in the legend (#89, #91, #92)
+- Map underlays: PNG renders show the map instead of failing or leaving it out (#88)
+- soundgen: vibrato is a fraction of the pitch, as in the engine
+- soundgen 0.1.0: sound effects and music from plain data (S1 to S3)
+
+### mapgen 0.15.0
+
+- settlement layout: water, open sights, a beach and several settlements on a sheet (#113)
+- maps: underlay layers and water check, reasons for unmet requirements, low rock and deep water, exact positions in facts (#110)
+- maps: terrain edges under a settlement, and layouts that keep to the wall and footprint (#108, #109, #111, #112)
+- maps: a grid that turns with a group of rooms (#104)
+- maps: passages keep the walls beside them; shaft exit marks (#100, #101, #102, #103)
+- maps: a cropped PNG keeps its rock, grid and gated walls
+- dungeon: labels in crowded rooms, ship hulls and water, open-air rooms, doors in the legend (#89, #91, #92)
+- Map underlays: PNG renders show the map instead of failing or leaving it out (#88)
 
 ## 0.15.0 — 2026-12-09
 

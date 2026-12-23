@@ -415,8 +415,8 @@ The engine does not need speech, sound recordings, MIDI, a KDL reader, or anythi
 
 ## Built
 
-S1, S2 and S3 were built together on 2026-12-22, in one change, at `GENERATION` 1 and version 0.1.0. Not released: E.3 waits for
-the repo owner to listen.
+S1, S2 and S3 were built together on 2026-12-22, in one change, at `GENERATION` 1 and version 0.1.0. First released with
+artgen 0.16.0, after the repo owner listened to the bench set (E.3) on 2026-12-22.
 
 ### Built: S1
 
@@ -474,8 +474,7 @@ Where it differs from Part B, or where Part B left a choice:
 
 ### Not done
 
-- Nobody has listened to any of it. Every mode table, instrument level and bench spec is a starting value.
-- The release, and with it the check that `npm install` of the release's URL works. The test suite unpacks the packed file and imports it instead.
+- The check that `npm install` of the release's URL works, which needs the release to exist. The test suite unpacks the packed file and imports it instead.
 
 ## Appendix. The prototype
 
