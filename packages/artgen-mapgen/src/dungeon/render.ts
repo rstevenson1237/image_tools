@@ -24,6 +24,7 @@ import { clipSheet, isWindow, underlaySvg } from './underlay.ts';
 import { nameSize, numberSize, roomLabelLayout } from './roomlabels.ts';
 import { markScale, NOTE_OF, withMarks } from './marks.ts';
 import { ownersAt } from './floor.ts';
+import { turnedGrids, type TurnedGridGeom } from './grids.ts';
 import { hullSeams, layoutHulls } from './hulls.ts';
 import { layoutWalls } from './walls.ts';
 
@@ -513,21 +514,24 @@ export function renderDungeonSvg(file: DungeonSpec, o: RenderDungeonOptions = {}
   }
 
   if (on.grid && spec.grid.show) {
-    const s = spec.grid.size, line = (step: number) => {
+    const s = spec.grid.size, square = (step: number) => {
       let d = '';
       for (let x = 0; x <= spec.cols + 1e-9; x += step) d += `M${n1(x * k)} 0V${H}`;
       for (let y = 0; y <= spec.rows + 1e-9; y += step) d += `M0 ${n1(y * k)}H${W}`;
       return d;
     };
-    let g = '';
     // a grid colour the file sets is drawn as given (the sub-grid a little fainter); the default is the ink at a low opacity
     const [subOp, mainOp] = pal.gridSet ? [0.5, 1] : [0.16, 0.38];
-    if (spec.grid.sub && s > 1) g += `<path d="${line(1)}" stroke="${pal.grid}" stroke-opacity="${subOp}" stroke-width="${n1(0.8 * u)}"/>`;
-    g += `<path d="${line(s)}" stroke="${pal.grid}" stroke-opacity="${mainOp}" stroke-width="${n1(1.1 * u)}"/>`;
-    const clip = spec.grid.clip === 'floor';
-    if (clip) defs.push(`<mask id="floor-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">${floor('#ffffff', 0)}</mask>`);
-    const mask = clip ? ' mask="url(#floor-mask)"' : '';
-    parts.push(window ? `<g id="grid" fill="none"${mask}${spec.bounds ? ' clip-path="url(#bounds-clip)"' : ''}>${pane}${g}</g>` : inBounds(`<g id="grid" fill="none"${mask}>${g}</g>`));
+    const rule = (line: (step: number) => string) => (spec.grid.sub && s > 1 ? `<path d="${line(1)}" stroke="${pal.grid}" stroke-opacity="${subOp}" stroke-width="${n1(0.8 * u)}"/>` : '')
+      + `<path d="${line(s)}" stroke="${pal.grid}" stroke-opacity="${mainOp}" stroke-width="${n1(1.1 * u)}"/>`;
+    const maskOf = (id: string, body: string) => { defs.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">${body}</mask>`); return ` mask="url(#${id})"`; };
+    const layer = (id: string, mask: string, g: string) => parts.push(window ? `<g id="${id}" fill="none"${mask}${spec.bounds ? ' clip-path="url(#bounds-clip)"' : ''}>${pane}${g}</g>` : inBounds(`<g id="${id}" fill="none"${mask}>${g}</g>`));
+    // rooms with a turned grid are left out of the level's own
+    const turned = turnedGrids(spec, l), shape = (t: TurnedGridGeom) => pathData(t.floor.map(p => ({ pts: clockwise(p), closed: true })), k);
+    const clip = spec.grid.clip === 'floor', holes = turned.map(t => `<path d="${shape(t)}" fill="#000000"/>`).join('');
+    layer('grid', clip || holes ? maskOf('floor-mask', (clip ? floor('#ffffff', 0) : `<rect width="${W}" height="${H}" fill="#ffffff"/>`) + holes) : '', rule(square));
+    turned.forEach(t => layer(`grid-turned-${t.index}`, maskOf(`turned-mask-${t.index}`, `<path d="${shape(t)}" fill="#ffffff"/>`),
+      rule(step => t.lines(step).map(([x0, y0, x1, y1]) => `M${n1(x0 * k)} ${n1(y0 * k)}L${n1(x1 * k)} ${n1(y1 * k)}`).join(''))));
   }
 
   // wavy edging along rooms' walls (a curtain, drapery, a rubble margin)

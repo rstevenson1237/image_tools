@@ -266,6 +266,11 @@ the line instead. The ship is solid, in the rock's colour, between its outline a
 The bow runs several cells past the rooms, so `artgen dungeon fit` after adding a hull makes room for it, and leave out a `bounds`
 drawn for the rooms alone (the water stops at it). `check` reports a hull off the sheet and a room outside its hull.
 
+`grids` turn the squares of rooms set at an angle to the level. `{ "rooms": ["g1", "g2"], "angle": 30 }` draws `grid`'s lines 30°
+clockwise on the floor of those rooms, and of the corridors that run between two of them; the rest of the map keeps its square grid.
+All of a group's rooms share one set of lines, which cross at `at`, or at the first corner of the first room when it is unset. The
+rooms themselves are drawn as the file gives them (a turned room is a `poly`), and north stays fixed to the sheet.
+
 `rings` are lines drawn over the rock with no floor: `{ "shape": "circle", "at": [11.5, 11.5], "r": 4.4 }` or a `poly` through
 `points`, dashed by default (`dash: [dash, gap]` cells), `width` 0.12 cells. They are not rooms, so they have no walls, no floor and
 no `check` findings; `fit` moves them with the rooms.
@@ -525,6 +530,11 @@ npm run compare:dungeon -- --source ref.png --mine art/dungeons/d/out/d.png --or
 | `walls[].gates[].room` | the room it opens into |
 | `walls[].gates[].width` | cells |
 | `walls[].origin` | who wrote the entry; a sync replaces its own origin's entries and keeps the rest (none: a hand entry) |
+| `grids` | rooms whose grid is turned with them; the rest of the map keeps its square grid |
+| `grids[].rooms` | the rooms it is drawn in, and in the corridors between two of them |
+| `grids[].angle` | degrees, clockwise on the page, -180..180 |
+| `grids[].at` | where two main lines cross (default: the first corner of the first room) |
+| `grids[].origin` | who wrote the entry; a sync replaces its own origin's entries and keeps the rest (none: a hand entry) |
 | `hulls` | ship hulls the rooms stand inside: solid in the rock's colour between the outline and the rooms |
 | `hulls[].id` | its id |
 | `hulls[].rooms` | the rooms it goes round (default: all of them) |

@@ -128,6 +128,7 @@ const update = defineOp({
     title: p.str('the title ("" removes it)'), numbers: p.bool('show room numbers', { style: 'onoff' }), scale_bar: p.bool('show the scale bar', { style: 'onoff' }), compass: p.bool('show the compass', { style: 'onoff' }),
     cols: p.num('columns'), rows: p.num('rows'), furniture: p.json({ type: 'object' }, 'where the title, scale bar, compass and legend go, as JSON: {place, side}'),
     bounds: p.str('x,y,x,y,…: the level\'s ground, a polygon the rock and grid are drawn in ("none" removes it)'), areas: p.json({ type: 'array' }, 'rock and voids within the level, as JSON: [{points, kind: rock|void, label?}] ([] removes them)'),
+    grids: p.json({ type: 'array' }, 'rooms whose grid is turned with them, as JSON: [{rooms: [ids], angle: degrees clockwise, at?: [x,y] where two main lines cross}] ([] removes them)'),
     hulls: p.json({ type: 'array' }, 'ship hulls the rooms stand inside, as JSON: [{bow?: n|e|s|w, rooms?, poly?, inset?, thickness?}] ([] removes them)'),
   },
   run(i: Inp, ctx) {
@@ -144,12 +145,13 @@ const update = defineOp({
       if (typeof i.cols === 'number') m.cols = i.cols;
       if (i.bounds === 'none') delete m.bounds; else if (typeof i.bounds === 'string') m.bounds = i.bounds.split(',').map(Number);
       if (Array.isArray(i.areas)) { if (i.areas.length) m.areas = i.areas as dungeon.Area[]; else delete m.areas; }
+      if (Array.isArray(i.grids)) { if (i.grids.length) m.grids = i.grids as dungeon.TurnedGrid[]; else delete m.grids; }
       if (Array.isArray(i.hulls)) { if (i.hulls.length) m.hulls = i.hulls as dungeon.Hull[]; else delete m.hulls; }
       if (typeof i.rows === 'number') m.rows = i.rows;
     });
   },
   cli: {
-    usage: `       artgen dungeon update <id> [--grid-size 10] [--grid-unit ft] [--sub-grid on|off] [--show-grid on|off] [--grid-mode 10|5|10+5|none] [--grid|--style|--scale|--gen|--furniture '<json>'] [--title "..."] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--cols n] [--rows n] [--bounds x,y,…|none] [--areas '<json>'] [--hulls '<json>']`,
+    usage: `       artgen dungeon update <id> [--grid-size 10] [--grid-unit ft] [--sub-grid on|off] [--show-grid on|off] [--grid-mode 10|5|10+5|none] [--grid|--style|--scale|--gen|--furniture '<json>'] [--title "..."] [--numbers on|off] [--scale-bar on|off] [--compass on|off] [--cols n] [--rows n] [--bounds x,y,…|none] [--areas '<json>'] [--grids '<json>'] [--hulls '<json>']`,
     text: (m, i) => `${describeDungeon(m)}\n${next(i, m.id)}`, json: m => V(m),
   },
   mcp: { content: m => [text(describeDungeon(m))] }, python: {},

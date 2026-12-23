@@ -341,6 +341,8 @@ export interface DungeonSpec {
   underlay?: Underlay;
   /** Optional: walls, towers and gates (see {@link Wall}). */
   walls?: Wall[];
+  /** Optional: rooms whose grid is turned (see {@link TurnedGrid}). */
+  grids?: TurnedGrid[];
   /** Optional: ship hulls the rooms stand inside (see {@link Hull}). */
   hulls?: Hull[];
   /** Optional: the ground the level occupies, as a polygon (x,y cells): the rock and grid are drawn inside it and its edge is drawn. */
@@ -357,6 +359,13 @@ export interface DungeonSpec {
    */
   furniture?: { place: 'over' | 'outside' | 'auto'; side?: 'bottom' | 'right' };
 }
+
+/**
+ * A group of rooms set at an angle to the level, whose squares turn with them: `grid`'s lines, turned `angle` degrees clockwise
+ * on the page and drawn on the floor of `rooms` and of the corridors that run between two of them. `at` is a point where two
+ * main lines cross (default: the first corner of the first room). The rest of the map keeps its square grid.
+ */
+export interface TurnedGrid { rooms: string[]; angle: number; at?: [number, number]; origin?: string }
 
 export const GEN_LAYOUTS = ['scatter', 'dense', 'blocks'] as const;
 export type GenLayout = (typeof GEN_LAYOUTS)[number];
@@ -492,6 +501,23 @@ function enclosureErrors(m: Partial<DungeonSpec>, ids: Set<string>): string[] {
       if (!isNum(u.scale) || u.scale <= 0) e.push('underlay.scale: map units in one cell, above 0');
       if (u.theme !== undefined && u.theme !== 'color' && u.theme !== 'bw') e.push('underlay.theme: color or bw');
     }
+  }
+  if (m.grids !== undefined && !Array.isArray(m.grids)) e.push('grids: an array');
+  else {
+    const taken = new Set<string>();
+    (m.grids ?? []).forEach((g, i) => {
+      const at = `grids[${i}]`;
+      if (!g || typeof g !== 'object') { e.push(`${at}: an object`); return; }
+      if (!Array.isArray(g.rooms) || !g.rooms.length) e.push(`${at}.rooms: room ids`);
+      else for (const r of g.rooms) {
+        if (!ids.has(r)) e.push(`${at}.rooms: no room ${JSON.stringify(r)}`);
+        else if (taken.has(r)) e.push(`${at}.rooms: ${r} has a turned grid already`);
+        taken.add(r);
+      }
+      if (!isNum(g.angle) || Math.abs(g.angle) > 180) e.push(`${at}.angle: degrees, -180..180`);
+      if (g.at !== undefined && !isPoint(g.at)) e.push(`${at}.at: [x, y]`);
+      originError(g, at, e);
+    });
   }
   if (m.hulls !== undefined && !Array.isArray(m.hulls)) e.push('hulls: an array');
   else (m.hulls ?? []).forEach((h, i) => {
@@ -842,11 +868,20 @@ export function withoutDangling(list: Corridor[]): Corridor[] {
   }
 }
 
+/** Take the rooms the file no longer has out of its turned grids, and the grids left with none (in place). */
+export function pruneGrids(m: DungeonSpec): void {
+  if (!m.grids) return;
+  const ids = new Set(m.rooms.map(r => r.id));
+  m.grids = m.grids.map(g => ({ ...g, rooms: g.rooms.filter(r => ids.has(r)) })).filter(g => g.rooms.length > 0);
+  if (!m.grids.length) delete m.grids;
+}
+
 /** Remove a room, its connections, the corridors that start or end at it and the corridors that join those (in place); the count of corridors removed. */
 export function removeRoom(m: DungeonSpec, id: string): number {
   const before = m.corridors.length;
   m.rooms = m.rooms.filter(r => r.id !== id);
   if (m.connections) m.connections = m.connections.filter(c => c.a !== id && c.b !== id);
+  pruneGrids(m);
   if (m.hulls) m.hulls = m.hulls.map(h => (h.rooms ? { ...h, rooms: h.rooms.filter(r => r !== id) } : h)).filter(h => !h.rooms || h.rooms.length > 0);
   m.corridors = withoutDangling(m.corridors.filter(c => ![c.from, c.to].some(e => 'room' in e && e.room === id)));
   return before - m.corridors.length;
