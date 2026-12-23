@@ -39716,8 +39716,8 @@ var VERSION, BUILD_SHA, VERSION_LINE;
 var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
-    VERSION = true ? "0.15.0" : "dev";
-    BUILD_SHA = true ? "ffecdee" : void 0;
+    VERSION = true ? "0.16.0" : "dev";
+    BUILD_SHA = true ? "099ab89" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });

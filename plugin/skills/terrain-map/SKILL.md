@@ -67,6 +67,7 @@ knowing which one failed. `gen.rivers` is a count: set it to 0 for no rivers but
 edits take them (`circle`, `poly`, `stroke`); each fades out over `blend` (default `gen.feature`) beyond its area. A `height`'s `high`
 may not exceed `topo.maxElevation` (`map gen <id> --max-elevation 450`). Most terrains keep to their heights (rock to high ground);
 `rock` with a `height` over the same area stands at that height, so 0 to 50 ft in the sea is a reef.
+`deep` can be required on a map with little or no sea.
 
 ## 3. Grid, labels and symbols (the follow-up layers)
 ```

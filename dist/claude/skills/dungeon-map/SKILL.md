@@ -95,6 +95,13 @@ node tools/artgen/artgen-maps.js dungeon fit <id> --margin 2                    
 - Water stops at the level's `bounds`: on a ship remove a `bounds` drawn for the rooms alone (`update --bounds none`).
 - `style.palette` sets the colours: `water` (flooded rooms and open water) and `open`.
 
+A terrain map under the rooms (a fort, a cave mouth) is the file's `underlay`, written in `dungeon.json`: `"underlay": {"map": "../../maps/vale/map.json",
+"origin": [12,20], "scale": 0.01, "layers": {"rivers": false, "contours": false}}`. `origin` is the map point at the sheet's top-left, `scale` the map
+units in one cell, and `layers` leaves out `terrain`, `rivers`, `roads` or `contours`.
+
+Natural passages keep a wall between them and the rooms and passages they run beside. `check` reports `corridor-along-wall` where
+`style --shared-walls rooms` or `off` lets the floors run together: use `on`, or move the passage.
+
 ## 3. Grid, numbers, labels and symbols (the follow-up layers)
 ```
 node tools/artgen/artgen-maps.js dungeon grid <id> --size 10 --unit ft --sub on [--clip floor|all]   # a line every 10 ft, a fainter one every square; on the floor (default) or everywhere

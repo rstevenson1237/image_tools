@@ -1,9 +1,9 @@
 {
-  "release": "0.15.0",
-  "build": "ffecdee",
+  "release": "0.16.0",
+  "build": "099ab89",
   "modules": {
     "core": {
-      "version": "0.15.0",
+      "version": "0.16.0",
       "summary": "tools/artgen basics: VERSION, the PNG rasteriser and the map label fonts",
       "default": true,
       "files": [
@@ -20,7 +20,7 @@
       ]
     },
     "art": {
-      "version": "0.15.0",
+      "version": "0.16.0",
       "summary": "the pixel-art pipeline: skills, agents and commands, the artgen CLI and MCP server, templates, the runtime",
       "default": true,
       "files": [
@@ -136,7 +136,7 @@
       ]
     },
     "maps": {
-      "version": "0.14.1",
+      "version": "0.15.0",
       "summary": "terrain, dungeon and settlement maps: skills, commands and the maps-only CLI (artgen-maps.js)",
       "default": true,
       "files": [
@@ -151,7 +151,7 @@
       ]
     },
     "ui": {
-      "version": "0.15.0",
+      "version": "0.16.0",
       "summary": "the review UI (artgen ui): Asset Review, Art Direction, Asset Lab and the map editors in the browser",
       "requiresAny": [
         "art",
@@ -199,7 +199,7 @@
       ]
     },
     "update-pr": {
-      "version": "0.15.0",
+      "version": "0.16.0",
       "summary": "a weekly workflow that opens a pull request when a new artgen release is out",
       "files": [
         "github/workflows/artgen-update.yml"
