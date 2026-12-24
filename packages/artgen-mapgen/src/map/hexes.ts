@@ -28,7 +28,7 @@ export interface HexGround {
 export interface Hex extends HexGround {
   /** `0304`: column 3, row 4, as the grid's coordinates; empty for a hex cut by the sheet's edge whose centre is off it. */
   name: string;
-  /** Axial coordinates (flat top): solo_vtt's hex key is `q,r`. */
+  /** Axial coordinates (flat top): osr-vtt's hex key is `q,r`. */
   q: number;
   r: number;
   /** Centre, map units. */
