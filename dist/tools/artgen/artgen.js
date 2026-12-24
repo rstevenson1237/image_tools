@@ -40033,7 +40033,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.16.0" : "dev";
-    BUILD_SHA = true ? "c8abc4a" : void 0;
+    BUILD_SHA = true ? "575a6cc" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
