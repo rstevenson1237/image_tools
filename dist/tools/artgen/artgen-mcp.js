@@ -3404,9 +3404,9 @@ function rotsprite(g, deg, o = {}) {
   const [ow, oh] = o.size ?? [g.w, g.h], out = new Grid(ow, oh);
   const shift2 = [Math.floor((ow - g.w) / 2), Math.floor((oh - g.h) / 2)];
   const inv = inverse(g.w, g.h, deg, o.pivot, shift2);
-  const exact2 = quarter(deg) >= 0;
+  const exact = quarter(deg) >= 0;
   let src = g, k = 1;
-  if (!exact2) {
+  if (!exact) {
     src = scale2x(scale2x(scale2x(g)));
     k = 8;
   }
@@ -3464,6 +3464,138 @@ var init_rotsprite = __esm({
   }
 });
 
+// ../artgen-primitives/src/lib/exact.ts
+var exact_exports = {};
+__export(exact_exports, {
+  acos: () => acos,
+  atan: () => atan,
+  atan2: () => atan2,
+  cos: () => cos,
+  exp: () => exp,
+  hypot: () => hypot,
+  log: () => log,
+  pow: () => pow,
+  sin: () => sin
+});
+function sinNear(x, y) {
+  const z = x * x, v = z * x;
+  const r = 0.00833333333332249 + z * (-1984126982985795e-19 + z * (27557313707070068e-22 + z * (-25050760253406863e-24 + z * 158969099521155e-24)));
+  return x - (z * (0.5 * y - v * r) - y - v * -0.16666666666666632);
+}
+function cosNear(x, y) {
+  const z = x * x;
+  const r = z * (0.0416666666666666 + z * (-0.001388888888887411 + z * (2480158728947673e-20 + z * (-27557314351390663e-23 + z * (2087572321298175e-24 + z * -11359647557788195e-27)))));
+  const half = 0.5 * z, w = 1 - half;
+  return w + (1 - w - half + (z * r - x * y));
+}
+function wave(x, quarter2) {
+  const n = Math.floor(x / (Math.PI / 2) + 0.5), r = x - n * PIO2_HI, w = n * PIO2_LO, a = r - w, b = r - a - w;
+  const q = n + quarter2, k = q - 4 * Math.floor(q / 4);
+  return k === 0 ? sinNear(a, b) : k === 1 ? cosNear(a, b) : k === 2 ? -sinNear(a, b) : -cosNear(a, b);
+}
+function atan(x) {
+  const a = Math.abs(x);
+  let t = a, hi = 0, lo = 0;
+  if (a >= 2.4375) {
+    t = -1 / a;
+    hi = 1.5707963267948966;
+    lo = 6123233995736766e-32;
+  } else if (a >= 1.1875) {
+    t = (a - 1.5) / (1 + 1.5 * a);
+    hi = 0.982793723247329;
+    lo = 13903311031230998e-33;
+  } else if (a >= 0.6875) {
+    t = (a - 1) / (a + 1);
+    hi = 0.7853981633974483;
+    lo = 3061616997868383e-32;
+  } else if (a >= 0.4375) {
+    t = (2 * a - 1) / (2 + a);
+    hi = 0.4636476090008061;
+    lo = 22698777452961687e-33;
+  }
+  const z = t * t, w = z * z;
+  const s1 = z * (ATAN[0] + w * (ATAN[2] + w * (ATAN[4] + w * (ATAN[6] + w * (ATAN[8] + w * ATAN[10])))));
+  const s2 = w * (ATAN[1] + w * (ATAN[3] + w * (ATAN[5] + w * (ATAN[7] + w * ATAN[9]))));
+  if (!hi) return x - x * (s1 + s2);
+  const v = hi - (t * (s1 + s2) - lo - t);
+  return x < 0 ? -v : v;
+}
+function atan2(y, x) {
+  const PI_LO = 12246467991473532e-32, down = y < 0 || Object.is(y, -0);
+  if (y === 0) return x < 0 || Object.is(x, -0) ? down ? -Math.PI : Math.PI : y;
+  if (x === 0) return down ? -Math.PI / 2 : Math.PI / 2;
+  const v = atan(Math.abs(y / x));
+  if (x > 0) return down ? -v : v;
+  return down ? v - PI_LO - Math.PI : Math.PI - (v - PI_LO);
+}
+function exp(x) {
+  if (x > 709.782712893384) return Infinity;
+  if (x < -745.1332191019411) return 0;
+  const k = Math.abs(x) > 0.5 * Math.LN2 ? Math.floor(x / Math.LN2 + 0.5) : 0, hi = x - k * LN2_HI, lo = k * LN2_LO, r = hi - lo, t = r * r;
+  const c = r - t * (0.16666666666666602 + t * (-0.0027777777777015593 + t * (6613756321437934e-20 + t * (-16533902205465252e-22 + t * 41381367970572385e-24))));
+  let v = k ? 1 - (lo - r * c / (2 - c) - hi) : 1 - (r * c / (c - 2) - r);
+  for (let i = 0; i < k; i++) v *= 2;
+  for (let i = 0; i > k; i--) v /= 2;
+  return v;
+}
+function log(x) {
+  if (!(x > 0)) return x === 0 ? -Infinity : NaN;
+  if (x === Infinity) return x;
+  let k = 0;
+  while (x >= Math.SQRT2) {
+    x /= 2;
+    k++;
+  }
+  while (x < Math.SQRT1_2) {
+    x *= 2;
+    k--;
+  }
+  const f = x - 1, s2 = f / (2 + f), z = s2 * s2, w = z * z, half = 0.5 * f * f;
+  const r = w * (0.3999999999940942 + w * (0.22222198432149784 + w * 0.15313837699209373)) + z * (0.6666666666666735 + w * (0.2857142874366239 + w * (0.1818357216161805 + w * 0.14798198605116586)));
+  return k * LN2_HI - (half - (s2 * (half + r) + k * LN2_LO) - f);
+}
+function pow(x, y) {
+  if (Number.isInteger(y) && Math.abs(y) <= 64) {
+    let v = 1;
+    for (let i = Math.abs(y); i > 0; i--) v *= x;
+    return y < 0 ? 1 / v : v;
+  }
+  return x === 0 ? y > 0 ? 0 : Infinity : exp(y * log(x));
+}
+function hypot(x, y) {
+  const a = Math.abs(x), b = Math.abs(y), max2 = a > b ? a : b;
+  if (max2 === 0) return 0;
+  if (max2 === Infinity) return max2;
+  const p2 = a / max2 * (a / max2), q = b / max2, sum2 = p2 + q * q;
+  return Math.sqrt(sum2) * max2;
+}
+var PIO2_HI, PIO2_LO, LN2_HI, LN2_LO, sin, cos, ATAN, acos;
+var init_exact = __esm({
+  "../artgen-primitives/src/lib/exact.ts"() {
+    "use strict";
+    PIO2_HI = 1.5707963267341256;
+    PIO2_LO = 6077100506506192e-26;
+    LN2_HI = 0.6931471803691238;
+    LN2_LO = 19082149292705877e-26;
+    sin = (x) => x === 0 ? x : wave(x, 0);
+    cos = (x) => wave(x, 1);
+    ATAN = [
+      0.3333333333333293,
+      -0.19999999999876483,
+      0.14285714272503466,
+      -0.11111110405462356,
+      0.09090887133436507,
+      -0.0769187620504483,
+      0.06661073137387531,
+      -0.058335701337905735,
+      0.049768779946159324,
+      -0.036531572744216916,
+      0.016285820115365782
+    ];
+    acos = (x) => atan2(Math.sqrt((1 - x) * (1 + x)), x);
+  }
+});
+
 // ../artgen-primitives/src/lib/noise.ts
 function pValue(x, y, o) {
   const oct = o.octaves ?? 1, g = o.gain ?? 0.5, seed = o.seed ?? 1;
@@ -3481,13 +3613,13 @@ function pValue(x, y, o) {
   return sum2 / norm3;
 }
 function pGradient(x, y, o) {
-  const oct = o.octaves ?? 1, g = o.gain ?? 0.5, seed = o.seed ?? 1;
+  const oct = o.octaves ?? 1, g = o.gain ?? 0.5, seed = o.seed ?? 1, { cos: cos3, sin: sin4 } = o.exact ? exact_exports : Math;
   let sum2 = 0, amp = 1, norm3 = 0, cx = o.cells ?? 4, cy = o.cellsY ?? cx;
   for (let k = 0; k < oct; k++) {
     const fx2 = x / o.w * cx, fy = y / o.h * cy, i = Math.floor(fx2), j = Math.floor(fy), tx = fx2 - i, ty = fy - j, u = smooth(tx), v = smooth(ty);
     const grad = (a, b, dx, dy) => {
       const t = hash2(mod(a, cx), mod(b, cy), seed + k * 7919) * Math.PI * 2;
-      return Math.cos(t) * dx + Math.sin(t) * dy;
+      return cos3(t) * dx + sin4(t) * dy;
     };
     const n00 = grad(i, j, tx, ty), n10 = grad(i + 1, j, tx - 1, ty), n01 = grad(i, j + 1, tx, ty - 1), n11 = grad(i + 1, j + 1, tx - 1, ty - 1);
     const nx0 = n00 + (n10 - n00) * u, nx1 = n01 + (n11 - n01) * u;
@@ -3535,6 +3667,7 @@ var hash2, mod, smooth;
 var init_noise = __esm({
   "../artgen-primitives/src/lib/noise.ts"() {
     "use strict";
+    init_exact();
     hash2 = (i, j, seed) => {
       let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed, 2246822519);
       h = Math.imul(h ^ h >>> 13, 1274126177);
@@ -4729,10 +4862,10 @@ var init_materials = __esm({
       water(x, y, c) {
         const o = { w: c.w, h: c.h, seed: c.seed }, k = across(c.h, 5 * c.s);
         const warp = pGradient(x, y, { ...o, cells: across(c.w, 12), octaves: 2 });
-        const wave = 0.5 + 0.5 * Math.sin((y / c.h * k + warp * 2 + x / c.w * 2) * Math.PI * 2);
-        const glint = wave > 0.94 && pValue(x, y, { ...o, cells: across(c.w, 4), seed: c.seed + 2 }) > 0.55;
+        const wave2 = 0.5 + 0.5 * Math.sin((y / c.h * k + warp * 2 + x / c.w * 2) * Math.PI * 2);
+        const glint = wave2 > 0.94 && pValue(x, y, { ...o, cells: across(c.w, 4), seed: c.seed + 2 }) > 0.55;
         if (glint) return { role: "foam", tone: 0, height: 0.6 };
-        return { role: "base", tone: 0.25 + 0.5 * (1 - wave) * 0.8 + 0.2 * warp, height: wave * 0.3 };
+        return { role: "base", tone: 0.25 + 0.5 * (1 - wave2) * 0.8 + 0.2 * warp, height: wave2 * 0.3 };
       },
       lava(x, y, c) {
         const wv = pWorley(x, y, { w: c.w, h: c.h, seed: c.seed, cells: across(c.w, 10 * c.s), jitter: 0.85 }), edge2 = wv.f2 - wv.f1;
@@ -7410,7 +7543,7 @@ function bodyRig(plan2, o) {
   };
   return { plan: pl, set: set2, lengths, yaw, sx, front, side: side2, height: H, ground: ground2, pose: posed, anchors: anchors2, bones: order, parents, skeleton };
 }
-var RIG_PLANS, FLYER_SPEED, BODY_PLAN, PROPORTIONS, YAW8, YAW16, RAD2, TAU, angOf2, sin, hold, foot, sag, STATE_ALIAS, SPECS;
+var RIG_PLANS, FLYER_SPEED, BODY_PLAN, PROPORTIONS, YAW8, YAW16, RAD2, TAU, angOf2, sin2, hold, foot, sag, STATE_ALIAS, SPECS;
 var init_rigs = __esm({
   "../artgen-scene/src/anim/rigs.ts"() {
     "use strict";
@@ -7431,7 +7564,7 @@ var init_rigs = __esm({
     RAD2 = Math.PI / 180;
     TAU = Math.PI * 2;
     angOf2 = (dx, dy) => Math.atan2(dx, dy) / RAD2;
-    sin = (t, off2 = 0) => Math.sin((t + off2) * TAU);
+    sin2 = (t, off2 = 0) => Math.sin((t + off2) * TAU);
     hold = (keys, t) => track(keys, t, { ease: "inOut" });
     foot = (t, off2, x0, ground2, stride, lift) => {
       const p2 = ((t + off2) % 1 + 1) % 1;
@@ -7470,7 +7603,7 @@ var init_rigs = __esm({
             const off2 = { L: 0, R: 0.5 }, feet = ["L", "R"].map((s2) => foot(t, off2[s2], 0, leg, stride, lift));
             for (const [i, s2] of ["L", "R"].entries()) ik[`leg${s2}_lo`] = { target: feet[i], bend: 1 };
             root = [0, round6(Math.max(...feet.map((f) => sag(leg, f[0]))) * 1.6)];
-            arms((s2) => -armSwing * sin(t, off2[s2]), (s2) => 8 + 14 * Math.max(0, -sin(t, off2[s2])));
+            arms((s2) => -armSwing * sin2(t, off2[s2]), (s2) => 8 + 14 * Math.max(0, -sin2(t, off2[s2])));
           } else if (state === "attack") {
             const a = hold([[0, 150], [0.3, 160], [0.55, 45], [0.8, 20], [1, 150]], t), lo = hold([[0, 30], [0.3, 40], [0.55, 6], [0.8, 10], [1, 30]], t);
             arms((s2) => s2 === "R" ? a : -12, (s2) => s2 === "R" ? lo : 10);
@@ -7521,9 +7654,9 @@ var init_rigs = __esm({
             const fs = legs.map(([n, x0, off2]) => ({ n, f: foot(t, off2, x0, down, stride, lift), bend: n[3] === "F" ? -1 : 1 }));
             for (const { n, f, bend } of fs) ik[`${n}_lo`] = { target: f, bend };
             root = [0, Math.max(...fs.map((x) => sag(leg, x.f[0] - legs.find((l) => l[0] === x.n)[1]))) * 1.6];
-            rel5.neck = 50 + 4 * sin(t, 0.25);
-            rel5.head = -42 - 5 * sin(t, 0.25);
-            rel5.tail = 155 + 14 * sin(t, 0.1);
+            rel5.neck = 50 + 4 * sin2(t, 0.25);
+            rel5.head = -42 - 5 * sin2(t, 0.25);
+            rel5.tail = 155 + 14 * sin2(t, 0.1);
           } else if (state === "attack") {
             const k = hold([[0, 0], [0.3, -0.5], [0.55, 1], [0.85, 0.2], [1, 0]], t);
             root = [H * 0.22 * k, 0];
@@ -7562,7 +7695,7 @@ var init_rigs = __esm({
           origin: { host: "body", u: 0.45, delta: [0, H * prop2("wingUp"), (s2 === "L" ? -1 : 1) * H * prop2("wingSep")] }
         });
         const clip = (state, t) => {
-          const hovering = !["walk", "attack", "hurt"].includes(state), amp = hovering ? 38 : 58, beat = sin(t), lag = sin(t, -0.18);
+          const hovering = !["walk", "attack", "hurt"].includes(state), amp = hovering ? 38 : 58, beat = sin2(t), lag = sin2(t, -0.18);
           const rel5 = {}, bob = round6(-beat * (hovering ? 0.6 : 0.9));
           for (const s2 of ["L", "R"]) {
             rel5[`wing${s2}`] = 90 + amp * beat;
@@ -7588,7 +7721,7 @@ var init_rigs = __esm({
         const rear = H * prop2("rear"), A = 34;
         const clip = (state, t) => {
           const moving2 = state === "walk", amp = moving2 ? A : state === "attack" || state === "hurt" ? A * 0.5 : A * 0.35;
-          const heading = (i) => -90 + amp * (moving2 ? sin(t, -i / 7 * 1.15) : sin(t, -i / 7 * 0.5) * (i / 7));
+          const heading = (i) => -90 + amp * (moving2 ? sin2(t, -i / 7 * 1.15) : sin2(t, -i / 7 * 0.5) * (i / 7));
           const rel5 = {};
           for (let i = 0; i < n; i++) rel5[`seg${i}`] = heading(i) - (i ? heading(i - 1) : 0);
           let k = 1, root = [0, 0];
@@ -7600,7 +7733,7 @@ var init_rigs = __esm({
             const s2 = Math.sin(Math.PI * Math.min(1, t * 1.6));
             k = 1 - 0.5 * s2;
             root = [-H * 0.3 * s2, 0];
-          } else if (moving2) k = 1 + 0.08 * sin(t);
+          } else if (moving2) k = 1 + 0.08 * sin2(t);
           const up = (j) => rear * k * Math.max(0, 1 - j / 2.4) ** 1.5;
           const lift = {};
           for (let i = 0; i < n; i++) lift[`seg${i}`] = [up(i), up(i + 1)];
@@ -8289,7 +8422,7 @@ function mesh(sdf, normal, s2) {
   const cellOf = (x, y, z) => (z * ny + y) * nx + x;
   const acc = /* @__PURE__ */ new Map();
   const edges2 = [];
-  const point2 = (x, y, z) => [o[0] + x * h, o[1] + y * h, o[2] + z * h];
+  const point3 = (x, y, z) => [o[0] + x * h, o[1] + y * h, o[2] + z * h];
   for (let z = 0; z <= nz; z++) for (let y = 0; y <= ny; y++) for (let x = 0; x <= nx; x++) {
     const i = z * Z + y * Y + x, a = inside(v[i]);
     for (let ax = 0; ax < 3; ax++) {
@@ -8298,7 +8431,7 @@ function mesh(sdf, normal, s2) {
       const j = i + (ax === 0 ? X : ax === 1 ? Y : Z);
       if (a === inside(v[j])) continue;
       edges2.push([x, y, z, ax, a]);
-      const p0 = point2(x, y, z), p1 = point2(x + (ax === 0 ? 1 : 0), y + (ax === 1 ? 1 : 0), z + (ax === 2 ? 1 : 0));
+      const p0 = point3(x, y, z), p1 = point3(x + (ax === 0 ? 1 : 0), y + (ax === 1 ? 1 : 0), z + (ax === 2 ? 1 : 0));
       let lo = 0, hi = 1;
       for (let it = 0; it < 10; it++) {
         const t2 = (lo + hi) / 2, d = sdf(p0[0] + (p1[0] - p0[0]) * t2, p0[1] + (p1[1] - p0[1]) * t2, p0[2] + (p1[2] - p0[2]) * t2);
@@ -8333,7 +8466,7 @@ function mesh(sdf, normal, s2) {
       }
     }
     const d = qef(A, b), cx = k % nx, cy = Math.floor(k / nx) % ny, cz = Math.floor(k / (nx * ny));
-    const lo = point2(cx, cy, cz);
+    const lo = point3(cx, cy, cz);
     index.set(k, pos.length / 3);
     for (let a = 0; a < 3; a++) pos.push(Math.min(lo[a] + h, Math.max(lo[a], mean3[a] + d[a])));
   }
@@ -10855,7 +10988,7 @@ function assetStatus({ ledger, next: next4, direction: direction2, finalHash: fi
     return { status: "final", final, issues, why: approval && iFeedback < iApprove ? `approved ${approval.version} changed since (re-review)` : "finished; waiting for the user to approve or give feedback" };
   }
   const iExport = lastIndex(ledger, (e) => e.type === "export" && e.version === final);
-  const exp2 = iExport > iApprove ? ledger[iExport] : void 0;
+  const exp3 = iExport > iApprove ? ledger[iExport] : void 0;
   if (approval.direction?.version !== direction2.version || approval.direction?.id !== direction2.id) {
     const iRestyle = lastIndex(ledger, (e) => e.type === "restyle" && e.direction?.version === direction2.version);
     const restyled = iRestyle > iApprove;
@@ -10864,11 +10997,11 @@ function assetStatus({ ledger, next: next4, direction: direction2, finalHash: fi
       if (iExp2 > iRestyle) return { status: "exported", final, issues, approval, export: ledger[iExp2], why: `in pack ${String(ledger[iExp2].pack ?? "")} (approval carried over a no-change restyle)` };
       return { status: "approved", final, issues, approval, why: `restyled to direction v${direction2.version} with no pixel change; approval carried over` };
     }
-    return restyled ? { status: "final", final, issues, approval, why: `restyled to direction v${direction2.version}; re-approve` } : { status: "stale", final, issues, approval, export: exp2, why: `approved under direction v${approval.direction?.version}, now v${direction2.version}: run restyle` };
+    return restyled ? { status: "final", final, issues, approval, why: `restyled to direction v${direction2.version}; re-approve` } : { status: "stale", final, issues, approval, export: exp3, why: `approved under direction v${approval.direction?.version}, now v${direction2.version}: run restyle` };
   }
-  if (exp2) {
-    if (exp2.sourceHash && finalHash2 && exp2.sourceHash !== finalHash2) return { status: "stale", final, issues, approval, export: exp2, why: "sources changed since export" };
-    return { status: "exported", final, issues, approval, export: exp2, why: `in pack ${String(exp2.pack ?? "")}`.trim() };
+  if (exp3) {
+    if (exp3.sourceHash && finalHash2 && exp3.sourceHash !== finalHash2) return { status: "stale", final, issues, approval, export: exp3, why: "sources changed since export" };
+    return { status: "exported", final, issues, approval, export: exp3, why: `in pack ${String(exp3.pack ?? "")}`.trim() };
   }
   return { status: "approved", final, issues, approval, why: "approved; ready to export" };
 }
@@ -11202,8 +11335,8 @@ function metricsFor(generator, keys, byKey) {
         if (e.verdict === "approve") g.approved++;
         else g.rejected++;
       }
-      const first = Date.parse(es[0]?.ts ?? ""), exp2 = es.find((e) => e.type === "export"), at4 = Date.parse(exp2?.ts ?? "");
-      if (exp2 && Number.isFinite(first) && Number.isFinite(at4)) toGame.push(Math.max(0, at4 - first) / 6e4);
+      const first = Date.parse(es[0]?.ts ?? ""), exp3 = es.find((e) => e.type === "export"), at4 = Date.parse(exp3?.ts ?? "");
+      if (exp3 && Number.isFinite(first) && Number.isFinite(at4)) toGame.push(Math.max(0, at4 - first) / 6e4);
     }
     if (art ? scores.length : es.some((e) => e.type === "version")) started++;
     if (approves || (art ? es.some((e) => e.type === "status" && e.status === "final") : subjectStatus({ entries: es }).status === "final")) final++;
@@ -12108,8 +12241,8 @@ var init_spec = __esm({
 
 // ../artgen-mapgen/src/map/geometry.ts
 function coverage(s2, x, y, soft = false) {
-  const fall = (d, r) => d >= r ? 0 : !soft || d <= r * 0.4 ? 1 : 0.5 + 0.5 * Math.cos((d - r * 0.4) / (r * 0.6) * Math.PI);
-  if ("circle" in s2) return fall(Math.hypot(x - s2.circle[0], y - s2.circle[1]), s2.circle[2]);
+  const fall = (d, r) => d >= r ? 0 : !soft || d <= r * 0.4 ? 1 : 0.5 + 0.5 * cos((d - r * 0.4) / (r * 0.6) * Math.PI);
+  if ("circle" in s2) return fall(hypot(x - s2.circle[0], y - s2.circle[1]), s2.circle[2]);
   if ("poly" in s2) {
     const p2 = s2.poly;
     let inside3 = false;
@@ -12121,12 +12254,12 @@ function coverage(s2, x, y, soft = false) {
   return fall(distToPolyline(s2.stroke, x, y), s2.width / 2);
 }
 function distToPolyline(p2, x, y) {
-  if (p2.length === 2) return Math.hypot(x - p2[0], y - p2[1]);
+  if (p2.length === 2) return hypot(x - p2[0], y - p2[1]);
   let best = Infinity;
   for (let i = 2; i < p2.length; i += 2) {
     const ax = p2[i - 2], ay = p2[i - 1], dx = p2[i] - ax, dy = p2[i + 1] - ay, l2 = dx * dx + dy * dy;
     const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    best = Math.min(best, hypot(x - ax - t * dx, y - ay - t * dy));
   }
   return best;
 }
@@ -12186,6 +12319,7 @@ function distanceTo(f, s2, reach, inside3 = false) {
 var init_geometry = __esm({
   "../artgen-mapgen/src/map/geometry.ts"() {
     "use strict";
+    init_exact();
   }
 });
 
@@ -12226,7 +12360,7 @@ function weights(spec, f, area3, blend2, mode) {
   let core2 = 0;
   if (inner) for (let n = 0; n < inner.length; n++) core2 = Math.max(core2, inner[n]);
   const lead2 = inner ? Math.min(blend2 * 0.2, core2 * 0.2) : 0, amp = inner ? Math.min(blend2 * 0.3, core2 * 0.3) : blend2 * 0.4, ramp2 = blend2 * 0.25;
-  const noise = (scale2, seed) => ({ w: f.w * 4, h: f.h * 4, cells: Math.max(2, Math.round(4 * spec.cols / (spec.gen.feature * scale2))), cellsY: Math.max(2, Math.round(4 * spec.rows / (spec.gen.feature * scale2))), octaves: 2, seed: spec.seed + seed });
+  const noise = (scale2, seed) => ({ w: f.w * 4, h: f.h * 4, cells: Math.max(2, Math.round(4 * spec.cols / (spec.gen.feature * scale2))), cellsY: Math.max(2, Math.round(4 * spec.rows / (spec.gen.feature * scale2))), octaves: 2, seed: spec.seed + seed, exact: true });
   const waves = mode === "wet" ? [noise(0.26, 303), noise(0.11, 509)] : mode === "land" ? [noise(1, 709)] : [];
   const w = new Float32Array(f.w * f.h);
   for (let n = 0; n < w.length; n++) {
@@ -12240,14 +12374,14 @@ function weights(spec, f, area3, blend2, mode) {
     let v = 0;
     if (waves.length) v = Math.max(-1, Math.min(1, (waves.reduce((t, o) => t + pGradient(i + f.w, j + f.h, o), 0) - waves.length / 2) * (wet ? 2.6 : 3)));
     const a = inner ? amp : amp * Math.min(1, signed / ramp2), s2 = Math.max(0, signed + lead2 + v * a) / (blend2 + lead2);
-    w[n] = s2 >= 1 ? 0 : (1 - s2) ** 3;
+    w[n] = s2 >= 1 ? 0 : pow(1 - s2, 3);
   }
   return w;
 }
 function streamCurve(p2) {
   const n = p2.length / 2, out = [p2[0], p2[1]], P2 = (i) => [p2[Math.max(0, Math.min(n - 1, i)) * 2], p2[Math.max(0, Math.min(n - 1, i)) * 2 + 1]];
   for (let i = 0; i < n - 1; i++) {
-    const [p0, p1, p22, p3] = [P2(i - 1), P2(i), P2(i + 1), P2(i + 2)], k = Math.max(2, Math.ceil(Math.hypot(p22[0] - p1[0], p22[1] - p1[1]) / 0.5));
+    const [p0, p1, p22, p3] = [P2(i - 1), P2(i), P2(i + 1), P2(i + 2)], k = Math.max(2, Math.ceil(hypot(p22[0] - p1[0], p22[1] - p1[1]) / 0.5));
     for (let s2 = 1; s2 <= k; s2++) {
       const t = s2 / k, t2 = t * t, t3 = t2 * t;
       out.push(...[0, 1].map((a) => 0.5 * (2 * p1[a] + (p22[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p22[a] - p3[a]) * t2 + (3 * p1[a] - p0[a] - 3 * p22[a] + p3[a]) * t3)));
@@ -12264,7 +12398,7 @@ function shapeGround(spec, f, raw, seaLevel, margin) {
     if (r.kind !== "path" || r.path !== "stream") continue;
     const p2 = streamCurve(r.points), valley = Math.min(feature * 0.5, 4), steps2 = [];
     for (let i = 0; i < p2.length - 2; i += 2) {
-      const len3 = Math.hypot(p2[i + 2] - p2[i], p2[i + 3] - p2[i + 1]), k = Math.max(1, Math.ceil(len3 * f.res));
+      const len3 = hypot(p2[i + 2] - p2[i], p2[i + 3] - p2[i + 1]), k = Math.max(1, Math.ceil(len3 * f.res));
       for (let s2 = 0; s2 < k; s2++) steps2.push([p2[i] + (p2[i + 2] - p2[i]) * s2 / k, p2[i + 1] + (p2[i + 3] - p2[i + 1]) * s2 / k]);
     }
     steps2.push([p2[p2.length - 2], p2[p2.length - 1]]);
@@ -12284,7 +12418,7 @@ function shapeGround(spec, f, raw, seaLevel, margin) {
     for (let k = 0; k < strokes; k++) {
       const [sx, sy] = steps2[k], x0 = Math.max(0, Math.floor((sx - reach) * f.res)), x1 = Math.min(f.w - 1, Math.ceil((sx + reach) * f.res)), y0 = Math.max(0, Math.floor((sy - reach) * f.res)), y1 = Math.min(f.h - 1, Math.ceil((sy + reach) * f.res));
       for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
-        const d = Math.hypot((i + 0.5) / f.res - sx, (j + 0.5) / f.res - sy), n = j * f.w + i;
+        const d = hypot((i + 0.5) / f.res - sx, (j + 0.5) / f.res - sy), n = j * f.w + i;
         if (d < best[n]) {
           best[n] = d;
           bedAt[n] = smooth4[k];
@@ -12293,7 +12427,7 @@ function shapeGround(spec, f, raw, seaLevel, margin) {
     }
     for (let n = 0; n < N5; n++) {
       if (best[n] >= reach) continue;
-      const wgt = 0.5 + 0.5 * Math.cos(best[n] / reach * Math.PI), target = Math.min(raw[n], bedAt[n]);
+      const wgt = 0.5 + 0.5 * cos(best[n] / reach * Math.PI), target = Math.min(raw[n], bedAt[n]);
       raw[n] += (target - raw[n]) * wgt;
     }
   }
@@ -12409,7 +12543,7 @@ function routeRoad(points2, f, elev, wet) {
       }
       return top;
     };
-    const goal = tj * W4 + ti, h = (i, j) => Math.hypot(i - ti, j - tj) * unit5;
+    const goal = tj * W4 + ti, h = (i, j) => hypot(i - ti, j - tj) * unit5;
     dist3[sj * W4 + si] = 0;
     key3[sj * W4 + si] = h(si, sj);
     push(sj * W4 + si);
@@ -12422,7 +12556,7 @@ function routeRoad(points2, f, elev, wet) {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const x = i + di, y = j + dj, m = y * W4 + x;
         if (!di && !dj || x < 0 || y < 0 || x >= W4 || y >= H || done[m]) continue;
-        const len3 = Math.hypot(di, dj) * unit5, rise = Math.abs(elev[at4(x, y)] - elev[at4(i, j)]);
+        const len3 = hypot(di, dj) * unit5, rise = Math.abs(elev[at4(x, y)] - elev[at4(i, j)]);
         const c = dist3[n] + len3 + rise * 40 + (wet[at4(x, y)] ? len3 * 3 : 0);
         if (c < dist3[m]) {
           dist3[m] = c;
@@ -12447,6 +12581,7 @@ var init_shape = __esm({
   "../artgen-mapgen/src/map/shape.ts"() {
     "use strict";
     init_noise();
+    init_exact();
     init_geometry();
     WET_EDGE = /* @__PURE__ */ new Set(["forest", "grass", "scrub", "desert", "marsh"]);
     intersect = (a, b) => {
@@ -12575,7 +12710,7 @@ function simplifyLine(l, eps) {
   keep[0] = keep[n - 1] = 1;
   const stack = [[0, n - 1]];
   while (stack.length) {
-    const [a, b] = stack.pop(), ax = p2[a * 2], ay = p2[a * 2 + 1], dx = p2[b * 2] - ax, dy = p2[b * 2 + 1] - ay, len3 = Math.hypot(dx, dy) || 1;
+    const [a, b] = stack.pop(), ax = p2[a * 2], ay = p2[a * 2 + 1], dx = p2[b * 2] - ax, dy = p2[b * 2 + 1] - ay, len3 = hypot(dx, dy) || 1;
     let best = -1, far = 0;
     for (let i = a + 1; i < b; i++) {
       const d = Math.abs((p2[i * 2] - ax) * dy - (p2[i * 2 + 1] - ay) * dx) / len3;
@@ -12614,7 +12749,7 @@ function simplifyShared(outlines, eps) {
     const q = flip ? reversed2(p2) : p2;
     let far = 0, at4 = 0;
     if (!before(q, 0, n - 1)) for (let i = 1; i < n - 1; i++) {
-      const d = Math.hypot(q[i * 2] - q[0], q[i * 2 + 1] - q[1]);
+      const d = hypot(q[i * 2] - q[0], q[i * 2 + 1] - q[1]);
       if (d > far) {
         far = d;
         at4 = i;
@@ -12657,9 +12792,10 @@ var lineLength;
 var init_trace = __esm({
   "../artgen-primitives/src/lib/trace.ts"() {
     "use strict";
+    init_exact();
     lineLength = (p2) => {
       let s2 = 0;
-      for (let i = 2; i < p2.length; i += 2) s2 += Math.hypot(p2[i] - p2[i - 2], p2[i + 1] - p2[i - 1]);
+      for (let i = 2; i < p2.length; i += 2) s2 += hypot(p2[i] - p2[i - 2], p2[i + 1] - p2[i - 1]);
       return s2;
     };
   }
@@ -12691,7 +12827,7 @@ function blur(f, w, h, r, passes = 1) {
 }
 function heightField(spec, w, h) {
   const g = spec.gen, R3 = 4, cells = Math.max(2, Math.round(R3 * Math.max(spec.cols, spec.rows) / g.feature));
-  const opts = { w: w * R3, h: h * R3, cells, cellsY: Math.max(2, Math.round(cells * h / w)), octaves: 5, gain: 0.35 + g.roughness * 0.25, seed: spec.seed };
+  const opts = { w: w * R3, h: h * R3, cells, cellsY: Math.max(2, Math.round(cells * h / w)), octaves: 5, gain: 0.35 + g.roughness * 0.25, seed: spec.seed, exact: true };
   const r = rng(spec.seed), ox = Math.floor(r() * w * (R3 - 1)), oy = Math.floor(r() * h * (R3 - 1));
   const f = new Float32Array(w * h);
   let lo = Infinity, hi = -Infinity;
@@ -12699,14 +12835,14 @@ function heightField(spec, w, h) {
     let v = pGradient(i + ox, j + oy, opts);
     if (g.land === "island") {
       const dx = (i + 0.5) / w - 0.5, dy = (j + 0.5) / h - 0.5;
-      v -= Math.pow(Math.hypot(dx, dy) * 2, 2.2) * 0.55;
+      v -= pow(hypot(dx, dy) * 2, 2.2) * 0.55;
     }
     f[j * w + i] = v;
     lo = Math.min(lo, v);
     hi = Math.max(hi, v);
   }
   const k = 1.7 - g.relief * 1.1;
-  for (let n = 0; n < f.length; n++) f[n] = Math.pow((f[n] - lo) / (hi - lo || 1), k);
+  for (let n = 0; n < f.length; n++) f[n] = pow((f[n] - lo) / (hi - lo || 1), k);
   return f;
 }
 function fillDepressions(h, w, hh, water2) {
@@ -12766,8 +12902,8 @@ function traceRivers(spec, filled, elev, water2, w, h, res, wet, blocked) {
   cands.sort((a, b) => elev[b] - elev[a]);
   const spacing = Math.max(spec.cols, spec.rows) / (n + 1) * res, sources = [];
   for (let tries = 0; tries < 400 && sources.length < n && cands.length; tries++) {
-    const k = cands[Math.floor(Math.pow(r(), 2) * cands.length)], x = k % w, y = (k - x) / w;
-    if (sources.every((s2) => Math.hypot(s2 % w - x, Math.floor(s2 / w) - y) > spacing)) sources.push(k);
+    const k = cands[Math.floor(pow(r(), 2) * cands.length)], x = k % w, y = (k - x) / w;
+    if (sources.every((s2) => hypot(s2 % w - x, Math.floor(s2 / w) - y) > spacing)) sources.push(k);
   }
   const out = [];
   for (const s2 of sources) {
@@ -12804,10 +12940,10 @@ function toShore(pts2, water2) {
   for (let i = 2; i < n; i++) if (water2(pts2[i * 2], pts2[i * 2 + 1])) return pts2.slice(0, (i + 1) * 2);
   const ex = pts2[n * 2 - 2], ey = pts2[n * 2 - 1];
   let k = n - 2, dx = 0, dy = 0;
-  while (k > 0 && Math.hypot(ex - pts2[k * 2], ey - pts2[k * 2 + 1]) < 0.5) k--;
+  while (k > 0 && hypot(ex - pts2[k * 2], ey - pts2[k * 2 + 1]) < 0.5) k--;
   dx = ex - pts2[k * 2];
   dy = ey - pts2[k * 2 + 1];
-  const len3 = Math.hypot(dx, dy);
+  const len3 = hypot(dx, dy);
   if (!len3) return null;
   for (let d = 0.1; d <= 3; d += 0.1) {
     const x = ex + dx / len3 * d, y = ey + dy / len3 * d;
@@ -12819,13 +12955,13 @@ function resample(p2, step) {
   const out = [p2[0], p2[1]];
   let carry = 0;
   for (let i = 2; i < p2.length; i += 2) {
-    const ax = p2[i - 2], ay = p2[i - 1], seg = Math.hypot(p2[i] - ax, p2[i + 1] - ay);
+    const ax = p2[i - 2], ay = p2[i - 1], seg = hypot(p2[i] - ax, p2[i + 1] - ay);
     let d = step - carry;
     for (; d <= seg; d += step) out.push(ax + (p2[i] - ax) * d / seg, ay + (p2[i + 1] - ay) * d / seg);
     carry = seg - (d - step);
   }
   const n = out.length;
-  if (Math.hypot(out[n - 2] - p2[p2.length - 2], out[n - 1] - p2[p2.length - 1]) > step * 0.3) out.push(p2[p2.length - 2], p2[p2.length - 1]);
+  if (hypot(out[n - 2] - p2[p2.length - 2], out[n - 1] - p2[p2.length - 1]) > step * 0.3) out.push(p2[p2.length - 2], p2[p2.length - 1]);
   else {
     out[n - 2] = p2[p2.length - 2];
     out[n - 1] = p2[p2.length - 1];
@@ -12837,20 +12973,20 @@ function riverRibbon(line3, W4, mouth) {
   if (mouth) {
     const n2 = p2.length / 2, ex = p2[n2 * 2 - 2], ey = p2[n2 * 2 - 1];
     let k = n2 - 2;
-    while (k > 0 && Math.hypot(ex - p2[k * 2], ey - p2[k * 2 + 1]) < W4 * 2) k--;
-    const dx = ex - p2[k * 2], dy = ey - p2[k * 2 + 1], len3 = Math.hypot(dx, dy) || 1;
+    while (k > 0 && hypot(ex - p2[k * 2], ey - p2[k * 2 + 1]) < W4 * 2) k--;
+    const dx = ex - p2[k * 2], dy = ey - p2[k * 2 + 1], len3 = hypot(dx, dy) || 1;
     p2 = [...p2, ex + dx / len3 * W4 * FLARE_WATER, ey + dy / len3 * W4 * FLARE_WATER];
   }
   const c = resample(p2, Math.min(0.1, W4 * 0.4)), n = c.length / 2, s2 = [0];
-  for (let i = 1; i < n; i++) s2.push(s2[i - 1] + Math.hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1]));
+  for (let i = 1; i < n; i++) s2.push(s2[i - 1] + hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1]));
   const L2 = s2[n - 1] || 1, shore = mouth ? Math.max(L2 * 0.5, L2 - W4 * FLARE_WATER) : L2;
   const widths = s2.map((d) => {
-    const base = W4 * (SOURCE + (1 - SOURCE) * Math.pow(Math.min(d, shore) / shore, 0.6));
+    const base = W4 * (SOURCE + (1 - SOURCE) * pow(Math.min(d, shore) / shore, 0.6));
     return mouth ? base * (1 + FLARE * smoothstep((d - (shore - W4 * FLARE_LAND)) / (W4 * (FLARE_LAND + FLARE_WATER)))) : base;
   });
   const nx = [], ny = [];
   for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), tx = c[b * 2] - c[a * 2], ty = c[b * 2 + 1] - c[a * 2 + 1], tl = Math.hypot(tx, ty) || 1;
+    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), tx = c[b * 2] - c[a * 2], ty = c[b * 2 + 1] - c[a * 2 + 1], tl = hypot(tx, ty) || 1;
     nx.push(-ty / tl);
     ny.push(tx / tl);
   }
@@ -12858,7 +12994,7 @@ function riverRibbon(line3, W4, mouth) {
   const cap = (i, dir, from) => {
     const out = [], r = widths[i] / 2, tx = ny[i] * dir, ty = -nx[i] * dir;
     for (let k = 1; k < 8; k++) {
-      const a = k / 8 * Math.PI, cs = Math.cos(a) * from, sn = Math.sin(a);
+      const a = k / 8 * Math.PI, cs = cos(a) * from, sn = sin(a);
       out.push(c[i * 2] + r * (nx[i] * cs + tx * sn), c[i * 2 + 1] + r * (ny[i] * cs + ty * sn));
     }
     return out;
@@ -12872,7 +13008,7 @@ function riverRibbon(line3, W4, mouth) {
 }
 function smoothLine(pts2, res) {
   const thin = [pts2[0], pts2[1]];
-  for (let i = 2; i < pts2.length - 2; i += 2) if (Math.hypot(pts2[i] - thin[thin.length - 2], pts2[i + 1] - thin[thin.length - 1]) >= 0.5) thin.push(pts2[i], pts2[i + 1]);
+  for (let i = 2; i < pts2.length - 2; i += 2) if (hypot(pts2[i] - thin[thin.length - 2], pts2[i + 1] - thin[thin.length - 1]) >= 0.5) thin.push(pts2[i], pts2[i + 1]);
   thin.push(pts2[pts2.length - 2], pts2[pts2.length - 1]);
   return simplifyLine(chaikin({ pts: thin, closed: false }, 3), 0.15 / res).pts;
 }
@@ -12987,7 +13123,7 @@ function generateMap(spec) {
   const near3 = new Float32Array(N5);
   for (let n = 0; n < N5; n++) near3[n] = water2[n] || wet[n] ? 1 : 0;
   const nearB = blur(near3, w, h, Math.max(1, Math.round(res * 1.5)), 2);
-  const mopts = { w: w * 4, h: h * 4, cells: Math.max(2, Math.round(4 * Math.max(spec.cols, spec.rows) / (g.feature * 1.4))), octaves: 3, seed: spec.seed + 101 };
+  const mopts = { w: w * 4, h: h * 4, cells: Math.max(2, Math.round(4 * Math.max(spec.cols, spec.rows) / (g.feature * 1.4))), octaves: 3, seed: spec.seed + 101, exact: true };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const n = j * w + i;
     if (water2[n]) {
@@ -13038,6 +13174,7 @@ var init_generate = __esm({
     init_geometry();
     init_shape();
     init_trace();
+    init_exact();
     T = Object.fromEntries(TERRAINS.map((t, i) => [t, i]));
     isWater = (t) => t === T.deep || t === T.water;
     riverWidth = (spec) => spec.preset === "local" ? 0.35 : 0.16;
@@ -13049,7 +13186,7 @@ var init_generate = __esm({
       const c = Math.max(0, Math.min(1, t));
       return c * c * (3 - 2 * c);
     };
-    leastPatch = (spec) => Math.round(Math.pow(spec.gen.simplify * RESOLUTION[spec.preset] * 0.55, 2));
+    leastPatch = (spec) => Math.round(pow(spec.gen.simplify * RESOLUTION[spec.preset] * 0.55, 2));
   }
 });
 
@@ -13066,7 +13203,7 @@ function gridGeometry(spec, k = 1) {
     const R3 = s2 / Math.sqrt(3);
     for (let c = 0; c * 1.5 * R3 - R3 < W4; c++) for (let r = -1; r * s2 - s2 < H; r++) {
       const cx = R3 + c * 1.5 * R3, cy = s2 / 2 + r * s2 + (c % 2 ? s2 / 2 : 0);
-      const P2 = (a) => `${f(cx + R3 * Math.cos(a * Math.PI / 3))} ${f(cy + R3 * Math.sin(a * Math.PI / 3))}`;
+      const P2 = (a) => `${f(cx + R3 * cos(a * Math.PI / 3))} ${f(cy + R3 * sin(a * Math.PI / 3))}`;
       d += `M${P2(0)}L${P2(1)}L${P2(2)}L${P2(3)}L${P2(4)}L${P2(5)}Z`;
       if (r >= 0 && cx < W4 && cy < H && cx > 0 && cy > 0) cells.push({ x: cx, y: cy, name: `${two(c + 1)}${two(r + 1)}` });
     }
@@ -13077,6 +13214,7 @@ var letters, two;
 var init_gridlines = __esm({
   "../artgen-mapgen/src/map/gridlines.ts"() {
     "use strict";
+    init_exact();
     letters = (n) => {
       let s2 = "";
       for (n += 1; n > 0; n = Math.floor((n - 1) / 26)) s2 = String.fromCharCode(65 + (n - 1) % 26) + s2;
@@ -13400,7 +13538,7 @@ function hexRiver(m, river) {
   if (!river.mouth || !end || isSeaTile(end.tile)) return pts2;
   let best = null, least = 2.01 * SQRT3 * m.R;
   for (const h of m.hexes) {
-    const d = Math.hypot(h.x - x, h.y - y);
+    const d = hypot(h.x - x, h.y - y);
     if (isSeaTile(h.tile) && d < least) {
       least = d;
       best = h;
@@ -13439,6 +13577,7 @@ var init_hexes = __esm({
     init_gridlines();
     init_hextiles();
     init_round();
+    init_exact();
     init_spec();
     SQRT3 = Math.sqrt(3);
     two2 = (n) => String(n).padStart(2, "0");
@@ -13450,7 +13589,7 @@ var init_hexes = __esm({
     SEA_KINDS = Object.keys(HEX_TILES).filter(isSeaTile);
     LAND_KINDS = Object.keys(HEX_TILES).filter((k) => !isSeaTile(k));
     NEIGHBOURS2 = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
-    hexCorner = (h, R3, i) => [h.x + R3 * Math.cos(i * Math.PI / 3), h.y + R3 * Math.sin(i * Math.PI / 3)];
+    hexCorner = (h, R3, i) => [h.x + R3 * cos(i * Math.PI / 3), h.y + R3 * sin(i * Math.PI / 3)];
   }
 });
 
@@ -13803,7 +13942,7 @@ function ground(spec, f) {
   const slope = (x, y) => {
     const d = RULES.slopeWindow / 2, x0 = Math.max(0, x - d), x1 = Math.min(spec.cols, x + d), y0 = Math.max(0, y - d), y1 = Math.min(spec.rows, y + d);
     const gx = (height(x1, y) - height(x0, y)) / (x1 - x0), gy = (height(x, y1) - height(x, y0)) / (y1 - y0);
-    const perUnit = Math.hypot(gx, gy), gradient = roundTo(perUnit / per, 1e-3);
+    const perUnit = hypot(gx, gy), gradient = roundTo(perUnit / per, 1e-3);
     const rise = feetIn(spec.topo.unit), run3 = feetIn(spec.scale.unit);
     if (rise === null || run3 === null) return { gradient, band: null };
     const ratio = perUnit * rise / (per * run3), b = RULES.slopeBands;
@@ -13820,7 +13959,7 @@ function ground(spec, f) {
       const p2 = line3.pts;
       for (let i = 2; i < p2.length; i += 2) {
         const ax = p2[i - 2], ay = p2[i - 1], dx = p2[i] - ax, dy = p2[i + 1] - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-        const px = ax + t * dx, py = ay + t * dy, d = Math.hypot(x - px, y - py);
+        const px = ax + t * dx, py = ay + t * dy, d = hypot(x - px, y - py);
         if (!best || d < best.d) best = { line: line3, d, at: [px, py], width: line3.widths ? line3.widths[i / 2 - 1] * (1 - t) + line3.widths[i / 2] * t : 0 };
       }
     }
@@ -13875,7 +14014,7 @@ function crossings2(pts2, poly) {
   const runs = [];
   let cur = null;
   for (let i = 2; i < pts2.length; i += 2) {
-    const ax = pts2[i - 2], ay = pts2[i - 1], dx = pts2[i] - ax, dy = pts2[i + 1] - ay, len3 = Math.hypot(dx, dy);
+    const ax = pts2[i - 2], ay = pts2[i - 1], dx = pts2[i] - ax, dy = pts2[i + 1] - ay, len3 = hypot(dx, dy);
     if (!len3) continue;
     const ts = [0, 1];
     for (let a = poly.length - 2, b = 0; b < poly.length; a = b, b += 2) {
@@ -13968,7 +14107,7 @@ function mapFacts(spec, q = {}, field = generateMap(spec)) {
         const { rawAt: _, ...rest } = n;
         return rest;
       };
-      const p2 = { at: exact(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip3(river), road: strip3(road2) };
+      const p2 = { at: point(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip3(river), road: strip3(road2) };
       if (q.above === "river") {
         const ref = river && g.shown(g.height(...river.rawAt));
         p2.above = { of: "river", value: ref === null ? null : roundTo(height - ref, spec.topo.interval), reference: river && ref !== null ? { height: ref, at: river.at } : null };
@@ -13977,7 +14116,7 @@ function mapFacts(spec, q = {}, field = generateMap(spec)) {
         for (let j = Math.max(0, Math.floor((y - radius) * field.res)); j <= Math.min(field.h - 1, Math.ceil((y + radius) * field.res)); j++)
           for (let i = Math.max(0, Math.floor((x - radius) * field.res)); i <= Math.min(field.w - 1, Math.ceil((x + radius) * field.res)); i++) {
             const [cx, cy] = [(i + 0.5) / field.res, (j + 0.5) / field.res];
-            if (Math.hypot(cx - x, cy - y) <= radius && (low === null || field.elevation[j * field.w + i] < low)) {
+            if (hypot(cx - x, cy - y) <= radius && (low === null || field.elevation[j * field.w + i] < low)) {
               low = field.elevation[j * field.w + i];
               lowAt = [cx, cy];
             }
@@ -14000,7 +14139,7 @@ function mapFacts(spec, q = {}, field = generateMap(spec)) {
         length: g.length(c.length)
       })));
       const pairs2 = [];
-      for (let i = 0; i < poly.length; i += 2) pairs2.push(exact(poly[i], poly[i + 1]));
+      for (let i = 0; i < poly.length; i += 2) pairs2.push(point(poly[i], poly[i + 1]));
       return { area: pairs2, terrain: shares(field, ids), ...extremes(g, field, spec, ids), rivers: cross7("river"), roads: cross7("road") };
     });
   }
@@ -14017,12 +14156,13 @@ function mapFacts(spec, q = {}, field = generateMap(spec)) {
   }
   return out;
 }
-var RULES, LENGTH_IN_FEET, listed, pathLength, exact;
+var RULES, LENGTH_IN_FEET, listed, pathLength, point;
 var init_facts = __esm({
   "../artgen-mapgen/src/map/facts.ts"() {
     "use strict";
     init_round();
     init_trace();
+    init_exact();
     init_geometry();
     init_generate();
     init_spec();
@@ -14068,10 +14208,10 @@ var init_facts = __esm({
     };
     pathLength = (p2) => {
       let s2 = 0;
-      for (let i = 2; i < p2.length; i += 2) s2 += Math.hypot(p2[i] - p2[i - 2], p2[i + 1] - p2[i - 1]);
+      for (let i = 2; i < p2.length; i += 2) s2 += hypot(p2[i] - p2[i - 2], p2[i + 1] - p2[i - 1]);
       return s2;
     };
-    exact = (x, y) => [roundTo(x, 1e-6), roundTo(y, 1e-6)];
+    point = (x, y) => [roundTo(x, 1e-6), roundTo(y, 1e-6)];
   }
 });
 
@@ -14080,7 +14220,7 @@ function distanceToLines(lines2, x, y) {
   let best = Infinity;
   for (const p2 of lines2) for (let i = 2; i < p2.length; i += 2) {
     const ax = p2[i - 2], ay = p2[i - 1], dx = p2[i] - ax, dy = p2[i + 1] - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    best = Math.min(best, hypot(x - ax - t * dx, y - ay - t * dy));
   }
   return best;
 }
@@ -14164,6 +14304,7 @@ var init_require = __esm({
     init_facts();
     init_generate();
     init_spec();
+    init_exact();
     two3 = (v) => v.toFixed(2);
     overlap = (a, b) => a.length ? a.filter((n) => b.has(n)).length / a.length : 0;
   }
@@ -14196,7 +14337,8 @@ var near;
 var init_sync = __esm({
   "../artgen-primitives/src/lib/sync.ts"() {
     "use strict";
-    near = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) < d;
+    init_exact();
+    near = (a, b, d) => hypot(a.x - b.x, a.y - b.y) < d;
   }
 });
 
@@ -14930,13 +15072,13 @@ function selfCrossing(p2) {
 function segmentDistance(x, y, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
   const t = L2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)) : 0;
-  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+  return hypot(x - a[0] - t * dx, y - a[1] - t * dy);
 }
 function nearestOnLine(pts2, x, y) {
   let best = { x: pts2[0], y: pts2[1], d: Infinity, along: 0, seg: 0 }, at4 = 0;
   for (let i = 0; i + 3 < pts2.length; i += 2) {
     const ax = pts2[i], ay = pts2[i + 1], bx = pts2[i + 2], by = pts2[i + 3], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, len3 = Math.sqrt(L2);
-    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, px = ax + t * dx, py = ay + t * dy, d = Math.hypot(x - px, y - py);
+    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, px = ax + t * dx, py = ay + t * dy, d = hypot(x - px, y - py);
     if (d < best.d) best = { x: px, y: py, d, along: at4 + t * len3, seg: i / 2 };
     at4 += len3;
   }
@@ -14944,13 +15086,13 @@ function nearestOnLine(pts2, x, y) {
 }
 function lineLength2(pts2) {
   let s2 = 0;
-  for (let i = 2; i < pts2.length; i += 2) s2 += Math.hypot(pts2[i] - pts2[i - 2], pts2[i + 1] - pts2[i - 1]);
+  for (let i = 2; i < pts2.length; i += 2) s2 += hypot(pts2[i] - pts2[i - 2], pts2[i + 1] - pts2[i - 1]);
   return s2;
 }
 function samples(pts2, step) {
   const out = [[pts2[0], pts2[1]]];
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const len3 = Math.hypot(pts2[i + 2] - pts2[i], pts2[i + 3] - pts2[i + 1]), n = Math.max(1, Math.ceil(len3 / step));
+    const len3 = hypot(pts2[i + 2] - pts2[i], pts2[i + 3] - pts2[i + 1]), n = Math.max(1, Math.ceil(len3 / step));
     for (let k = 1; k <= n; k++) out.push([pts2[i] + (pts2[i + 2] - pts2[i]) * k / n, pts2[i + 1] + (pts2[i + 3] - pts2[i + 1]) * k / n]);
   }
   return out;
@@ -14963,7 +15105,7 @@ function edges(p2) {
 function sharedEdges(a, b, eps = 1e-6) {
   const out = [];
   for (const [p0, p1] of edges(a)) for (const [q0, q1] of edges(b)) {
-    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L2 = Math.hypot(dx, dy);
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L2 = hypot(dx, dy);
     if (L2 < eps) continue;
     const off2 = (q) => Math.abs((q[0] - p0[0]) * dy - (q[1] - p0[1]) * dx) / L2;
     if (off2(q0) > eps || off2(q1) > eps) continue;
@@ -14977,9 +15119,9 @@ function sharedEdges(a, b, eps = 1e-6) {
 function pointAlong(pts2, d) {
   let at4 = 0, last = { x: pts2[0], y: pts2[1], angle: 0 };
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const dx = pts2[i + 2] - pts2[i], dy = pts2[i + 3] - pts2[i + 1], len3 = Math.hypot(dx, dy);
+    const dx = pts2[i + 2] - pts2[i], dy = pts2[i + 3] - pts2[i + 1], len3 = hypot(dx, dy);
     if (len3 < 1e-9) continue;
-    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+    const angle = atan2(dy, dx) * 180 / Math.PI;
     if (at4 + len3 >= d) {
       const t = Math.max(0, d - at4) / len3;
       return { x: pts2[i] + dx * t, y: pts2[i + 1] + dy * t, angle };
@@ -14993,6 +15135,7 @@ var polygonArea, cross6;
 var init_geom2 = __esm({
   "../artgen-mapgen/src/dungeon/geom.ts"() {
     "use strict";
+    init_exact();
     polygonArea = (p2) => Math.abs(area2(p2)) / 2;
     cross6 = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
   }
@@ -15009,7 +15152,7 @@ function sidePort(g, side2, offset, width) {
 }
 function junctionPort(line3, toward) {
   const j = nearestOnLine(line3, toward[0], toward[1]), i = j.seg * 2;
-  const tx = line3[i + 2] - line3[i], ty = line3[i + 3] - line3[i + 1], L2 = Math.hypot(tx, ty) || 1;
+  const tx = line3[i + 2] - line3[i], ty = line3[i + 3] - line3[i + 1], L2 = hypot(tx, ty) || 1;
   let dir = [-ty / L2, tx / L2];
   if ((toward[0] - j.x) * dir[0] + (toward[1] - j.y) * dir[1] < 0) dir = [-dir[0], -dir[1]];
   return { p: [j.x, j.y], dir };
@@ -15144,9 +15287,9 @@ function smoothLine2(pts2, perCell = 3) {
   const out = [...P2(0)];
   for (let i = 0; i < n - 1; i++) {
     const p0 = i === 0 ? [2 * P2(0)[0] - P2(1)[0], 2 * P2(0)[1] - P2(1)[1]] : P2(i - 1), p1 = P2(i), p2 = P2(i + 1), p3 = i === n - 2 ? [2 * P2(n - 1)[0] - P2(n - 2)[0], 2 * P2(n - 1)[1] - P2(n - 2)[1]] : P2(i + 2);
-    const t = (a, b) => Math.max(1e-6, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+    const t = (a, b) => Math.max(1e-6, Math.sqrt(hypot(b[0] - a[0], b[1] - a[1])));
     const t0 = 0, t1 = t0 + t(p0, p1), t2 = t1 + t(p1, p2), t3 = t2 + t(p2, p3);
-    const steps2 = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * perCell));
+    const steps2 = Math.max(2, Math.ceil(hypot(p2[0] - p1[0], p2[1] - p1[1]) * perCell));
     for (let k = 1; k <= steps2; k++) {
       const tt = t1 + (t2 - t1) * k / steps2;
       const lerp = (a, b, ta, tb) => [((tb - tt) * a[0] + (tt - ta) * b[0]) / (tb - ta), ((tb - tt) * a[1] + (tt - ta) * b[1]) / (tb - ta)];
@@ -15163,19 +15306,19 @@ function naturalOutline(pts2, width, seed, room3 = () => Infinity) {
   const s2 = [];
   let at4 = 0;
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const len3 = Math.hypot(pts2[i + 2] - pts2[i], pts2[i + 3] - pts2[i + 1]), n = Math.max(1, Math.ceil(len3 / 0.5));
+    const len3 = hypot(pts2[i + 2] - pts2[i], pts2[i + 3] - pts2[i + 1]), n = Math.max(1, Math.ceil(len3 / 0.5));
     for (let k = i ? 1 : 0; k <= n; k++) s2.push({ x: pts2[i] + (pts2[i + 2] - pts2[i]) * k / n, y: pts2[i + 1] + (pts2[i + 3] - pts2[i + 1]) * k / n, at: at4 + len3 * k / n });
     at4 += len3;
   }
   if (s2.length < 2) return [];
-  const wall2 = (a, p2, q, r) => Math.max(0.3, 0.5 + 0.16 * Math.sin(a * 0.9 + p2) + 0.11 * Math.sin(a * 2.1 + q) + 0.06 * Math.sin(a * 4.3 + r));
+  const wall2 = (a, p2, q, r) => Math.max(0.3, 0.5 + 0.16 * sin(a * 0.9 + p2) + 0.11 * sin(a * 2.1 + q) + 0.06 * sin(a * 4.3 + r));
   const RAYS = 4;
   const least = (i, side2, nx, ny) => {
     let most = i > 0 && i < s2.length - 1 ? room3(s2[i].x, s2[i].y, side2 * nx, side2 * ny) : Infinity;
     for (const j of [i - 2, i - 1, i, i + 1]) {
       const a = s2[j], b = s2[j + 1];
       if (!a || !b) continue;
-      const tx = b.x - a.x, ty = b.y - a.y, L2 = Math.hypot(tx, ty);
+      const tx = b.x - a.x, ty = b.y - a.y, L2 = hypot(tx, ty);
       if (L2 < 1e-9) continue;
       for (let k = 0; k < RAYS; k++) {
         const t = (k + 0.5) / RAYS;
@@ -15186,7 +15329,7 @@ function naturalOutline(pts2, width, seed, room3 = () => Infinity) {
   };
   const left = [], right = [];
   s2.forEach((c, i) => {
-    const a = s2[Math.max(0, i - 1)], b = s2[Math.min(s2.length - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, L2 = Math.hypot(tx, ty) || 1, nx = -ty / L2, ny = tx / L2;
+    const a = s2[Math.max(0, i - 1)], b = s2[Math.min(s2.length - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, L2 = hypot(tx, ty) || 1, nx = -ty / L2, ny = tx / L2;
     const ease2 = Math.min(1, c.at / 1.5, (at4 - c.at) / 1.5);
     const l = Math.min(width * (0.5 + (wall2(c.at, ph[0], ph[1], ph[2]) - 0.5) * ease2), least(i, 1, nx, ny)), r = Math.min(width * (0.5 + (wall2(c.at, ph[3], ph[4], ph[5]) - 0.5) * ease2), least(i, -1, nx, ny));
     left.push(c.x + nx * l, c.y + ny * l);
@@ -15200,6 +15343,7 @@ var init_corridors = __esm({
     "use strict";
     init_rng();
     init_trace();
+    init_exact();
     init_geom2();
     init_layout();
     snap = (v, w) => Math.round(w) % 2 ? Math.floor(v) + 0.5 : Math.round(v);
@@ -15212,7 +15356,7 @@ var init_corridors = __esm({
 function bandPieces(pts2, width) {
   const h = width / 2, runs = [];
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const [ax, ay, bx, by] = pts2.slice(i, i + 4), L2 = Math.hypot(bx - ax, by - ay);
+    const [ax, ay, bx, by] = pts2.slice(i, i + 4), L2 = hypot(bx - ax, by - ay);
     if (L2 >= 1e-9) runs.push({ ax, ay, bx, by, ux: (bx - ax) / L2, uy: (by - ay) / L2 });
   }
   const out = [];
@@ -15234,7 +15378,7 @@ function bandPieces(pts2, width) {
 function inConvex(p2, x, y) {
   let side2 = 0;
   for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
-    const dx = p2[i] - p2[j], dy = p2[i + 1] - p2[j + 1], off2 = (dx * (y - p2[j + 1]) - dy * (x - p2[j])) / (Math.hypot(dx, dy) || 1);
+    const dx = p2[i] - p2[j], dy = p2[i + 1] - p2[j + 1], off2 = (dx * (y - p2[j + 1]) - dy * (x - p2[j])) / (hypot(dx, dy) || 1);
     if (Math.abs(off2) <= 1e-9) continue;
     if (side2 && Math.sign(off2) !== side2) return false;
     side2 = Math.sign(off2);
@@ -15305,7 +15449,7 @@ function adjacency(g) {
   }).sort((p2, q) => p2.a - q.a || p2.b - q.b);
 }
 function doorStand(spec, l, d) {
-  const a = d.angle * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+  const a = d.angle * Math.PI / 180, ux = cos(a), uy = sin(a);
   const behind = ownersAt(l, d.x - ux * DOOR_PROBE, d.y - uy * DOOR_PROBE, true), ahead = ownersAt(l, d.x + ux * DOOR_PROBE, d.y + uy * DOOR_PROBE, true);
   let from = { room: -1 }, to = { room: -1 };
   if (d.mid) return { on: "open", behind, ahead };
@@ -15366,7 +15510,7 @@ function wanderRoom(rooms, corridors, natural, index, wall2) {
   };
 }
 function apart(l, a, b, seg) {
-  const [p2, q] = seg, L2 = Math.hypot(q[0] - p2[0], q[1] - p2[1]);
+  const [p2, q] = seg, L2 = hypot(q[0] - p2[0], q[1] - p2[1]);
   if (L2 < 1e-6) return [];
   const ux = (q[0] - p2[0]) / L2, uy = (q[1] - p2[1]) / L2, nx = -uy * 0.05, ny = ux * 0.05;
   const ok = (t) => {
@@ -15407,6 +15551,7 @@ var init_floor = __esm({
     init_geom2();
     init_layout();
     init_spec2();
+    init_exact();
     MITRE_LIMIT = 4;
     PIECES = /* @__PURE__ */ new WeakMap();
     inCorridor = (c, x, y) => c.outline ? inPolygon(c.outline, x, y) : inBand(c.pts, c.width, x, y);
@@ -15429,13 +15574,13 @@ function shipRing(pts2, bow, inset) {
   let from = -Infinity, to = Infinity;
   for (const p2 of ps) {
     const need3 = Math.min(1, (Math.abs(p2.t - mid) + pad2) / half);
-    from = Math.max(from, p2.s + pad2 - bowL * (1 - need3) ** (1 / BOW_CURVE));
+    from = Math.max(from, p2.s + pad2 - bowL * pow(1 - need3, 1 / BOW_CURVE));
     to = Math.min(to, p2.s - pad2 + sternL * Math.min(1, Math.sqrt((1 - need3) / (1 - TRANSOM))));
   }
   from = Math.max(from, to);
   const side2 = [];
-  for (let i = STEPS; i >= 0; i--) side2.push([to - sternL * i / STEPS, half * (1 - (1 - TRANSOM) * (i / STEPS) ** 2)]);
-  for (let i = from - to > 1e-9 ? 0 : 1; i <= STEPS; i++) side2.push([from + bowL * i / STEPS, half * (1 - (i / STEPS) ** BOW_CURVE)]);
+  for (let i = STEPS; i >= 0; i--) side2.push([to - sternL * i / STEPS, half * (1 - (1 - TRANSOM) * pow(i / STEPS, 2))]);
+  for (let i = from - to > 1e-9 ? 0 : 1; i <= STEPS; i++) side2.push([from + bowL * i / STEPS, half * (1 - pow(i / STEPS, BOW_CURVE))]);
   const other = side2.slice(0, -1).reverse().map(([s2, w]) => back(s2, mid - w));
   return [...side2.map(([s2, w]) => back(s2, mid + w)), ...other].flat();
 }
@@ -15471,6 +15616,7 @@ var init_hulls = __esm({
   "../artgen-mapgen/src/dungeon/hulls.ts"() {
     "use strict";
     init_layout();
+    init_exact();
     HULL_DEFAULTS = { thickness: 0.4, inset: 1, bow: "n" };
     TRANSOM = 0.7;
     BOW_CURVE = 2.2;
@@ -15503,7 +15649,7 @@ function offsetRing(ring3, d) {
   if (!d || ring3.length < 3) return ring3;
   const sign = area22(ring3) > 0 ? 1 : -1, n = ring3.length;
   const normal = (a, b) => {
-    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = hypot(dx, dy) || 1;
     return [sign * dy / l, -sign * dx / l];
   };
   return ring3.map((p2, i) => {
@@ -15515,10 +15661,10 @@ function snapToRing(ring3, at4) {
   let best = { x: ring3[0][0], y: ring3[0][1], angle: 0 }, bd = Infinity;
   ring3.forEach((a, i) => {
     const b = ring3[(i + 1) % ring3.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
-    const t = L2 ? Math.max(0, Math.min(1, ((at4[0] - a[0]) * dx + (at4[1] - a[1]) * dy) / L2)) : 0, x = a[0] + t * dx, y = a[1] + t * dy, d = Math.hypot(at4[0] - x, at4[1] - y);
+    const t = L2 ? Math.max(0, Math.min(1, ((at4[0] - a[0]) * dx + (at4[1] - a[1]) * dy) / L2)) : 0, x = a[0] + t * dx, y = a[1] + t * dy, d = hypot(at4[0] - x, at4[1] - y);
     if (d < bd) {
       bd = d;
-      best = { x, y, angle: Math.atan2(dy, dx) * 180 / Math.PI };
+      best = { x, y, angle: atan2(dy, dx) * 180 / Math.PI };
     }
   });
   return best;
@@ -15536,7 +15682,7 @@ function wallGeom(w, index, l) {
   }
   const gates = (w.gates ?? []).map((g) => {
     const s2 = snapToRing(ring3, g.at), width = g.width ?? (g.kind === "postern" ? WALL_DEFAULTS.posternWidth : WALL_DEFAULTS.gateWidth);
-    const dx = Math.cos(s2.angle * Math.PI / 180), dy = Math.sin(s2.angle * Math.PI / 180), off2 = width / 2 + size3 / 2;
+    const dx = cos(s2.angle * Math.PI / 180), dy = sin(s2.angle * Math.PI / 180), off2 = width / 2 + size3 / 2;
     const side2 = g.kind === "gate" ? [-1, 1].map((sg2) => ({ x: s2.x + sg2 * off2 * dx, y: s2.y + sg2 * off2 * dy, shape: shape2, size: size3, source: "gate" })) : [];
     towers.push(...side2);
     return { kind: g.kind, x: s2.x, y: s2.y, angle: s2.angle, width, ...g.room !== void 0 && { room: g.room }, towers: side2 };
@@ -15567,12 +15713,13 @@ var init_walls = __esm({
   "../artgen-mapgen/src/dungeon/walls.ts"() {
     "use strict";
     init_round();
+    init_exact();
     init_layout();
     WALL_DEFAULTS = { thickness: 1, inset: 1, towerSize: 3, gateWidth: 2, posternWidth: 1 };
     area22 = (r) => r.reduce((s2, p2, i) => s2 + p2[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p2[1], 0);
     onRing = (ring3, x, y) => {
       const s2 = snapToRing(ring3, [x, y]);
-      return Math.hypot(s2.x - x, s2.y - y) < 1e-6;
+      return hypot(s2.x - x, s2.y - y) < 1e-6;
     };
     r12 = (v) => roundTo(v, 0.1);
   }
@@ -15580,9 +15727,9 @@ var init_walls = __esm({
 
 // ../artgen-mapgen/src/dungeon/router.ts
 function edge(p2, a, b) {
-  const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+  const L2 = pow(b[0] - a[0], 2) + pow(b[1] - a[1], 2);
   const t = L2 ? Math.max(0, Math.min(1, ((p2[0] - a[0]) * (b[0] - a[0]) + (p2[1] - a[1]) * (b[1] - a[1])) / L2)) : 0;
-  return Math.hypot(p2[0] - a[0] - t * (b[0] - a[0]), p2[1] - a[1] - t * (b[1] - a[1]));
+  return hypot(p2[0] - a[0] - t * (b[0] - a[0]), p2[1] - a[1] - t * (b[1] - a[1]));
 }
 function kernel(poly) {
   const area3 = poly.reduce((s2, p2, i) => {
@@ -15648,7 +15795,7 @@ function sharedWall(p2, q, wantP, wantQ) {
     const runs = [];
     for (const s2 of sorted) {
       const last = runs.length ? runs[runs.length - 1][runs[runs.length - 1].length - 1] : null;
-      if (last && last.side === s2.side && Math.hypot(last.point[0] - s2.point[0], last.point[1] - s2.point[1]) <= LATTICE + 1e-6 && (s2.side === "n" || s2.side === "s" ? last.point[1] === s2.point[1] : last.point[0] === s2.point[0])) runs[runs.length - 1].push(s2);
+      if (last && last.side === s2.side && hypot(last.point[0] - s2.point[0], last.point[1] - s2.point[1]) <= LATTICE + 1e-6 && (s2.side === "n" || s2.side === "s" ? last.point[1] === s2.point[1] : last.point[0] === s2.point[0])) runs[runs.length - 1].push(s2);
       else runs.push([s2]);
     }
     const run3 = runs.reduce((a, b) => b.length > a.length ? b : a);
@@ -15663,7 +15810,7 @@ function detours(routes, rooms, limit) {
   if (limit === null || limit === void 0) return [];
   return routes.map((r) => {
     const a = rooms.get(r.a).centre, b = rooms.get(r.b).centre;
-    return [r, r.length - Math.hypot(a[0] - b[0], a[1] - b[1])];
+    return [r, r.length - hypot(a[0] - b[0], a[1] - b[1])];
   }).filter(([, x]) => x > limit);
 }
 function plan(rooms, ways, o = {}) {
@@ -15675,7 +15822,7 @@ function plan(rooms, ways, o = {}) {
     const p2 = [...w].sort((x, y) => num7(x) - num7(y) || (x < y ? -1 : 1));
     return [p2.join("|"), p2];
   })).values()];
-  const dist3 = (p2) => Math.round(Math.hypot(rooms.get(p2[0]).x - rooms.get(p2[1]).x, rooms.get(p2[0]).y - rooms.get(p2[1]).y));
+  const dist3 = (p2) => Math.round(hypot(rooms.get(p2[0]).x - rooms.get(p2[1]).x, rooms.get(p2[0]).y - rooms.get(p2[1]).y));
   pairs2.sort((p2, q) => dist3(p2) - dist3(q) || (p2.join("|") < q.join("|") ? -1 : 1));
   if (o.first?.length) {
     const rank = new Map(o.first.map((w, i) => [[...w].sort().join("|"), i]));
@@ -15690,6 +15837,7 @@ var init_router = __esm({
   "../artgen-mapgen/src/dungeon/router.ts"() {
     "use strict";
     init_layout();
+    init_exact();
     LATTICE = 10;
     TURN = 0.5;
     RUN = 4;
@@ -15703,7 +15851,7 @@ var init_router = __esm({
     TURNED = { n: "s", s: "n", e: "w", w: "e" };
     key2 = (c) => `${c[0]},${c[1]}`;
     unkey = (k) => k.split(",").map(Number);
-    bearing = (dx, dy) => (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    bearing = (dx, dy) => (atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
     off = (a, b) => Math.abs(((a - b + 180) % 360 + 360) % 360 - 180);
     flat = (pts2) => pts2.flatMap((p2) => p2);
     holds = (poly, x, y) => inPolygon(flat(poly), x, y);
@@ -15780,7 +15928,7 @@ var init_router = __esm({
         const clear = (p2) => Math.min(LATTICE / 2, ...this.outline.map((a, i) => edge(p2, a, this.outline[(i + 1) % this.outline.length])));
         let best = ok[0], bs = -Infinity;
         for (const p2 of ok) {
-          const s2 = Math.round(clear(p2) * 1e6) / 1e6 * 1e6 - Math.hypot(p2[0] - c[0], p2[1] - c[1]) * 1e-3;
+          const s2 = Math.round(clear(p2) * 1e6) / 1e6 * 1e6 - hypot(p2[0] - c[0], p2[1] - c[1]) * 1e-3;
           if (s2 > bs) {
             bs = s2;
             best = p2;
@@ -15899,7 +16047,7 @@ var init_router = __esm({
       }
       doorway(room3, want2) {
         const open = this.rooms.get(room3).allowed(want2).filter((s2) => this.inside(s2.cell) && !this.solid.has(key2(s2.cell)) && !this.doors.has(`${room3}|${key2(s2.cell)}`));
-        const taken = this.doorPts.get(room3) ?? [], spaced = open.filter((s2) => taken.every((p2) => Math.hypot(p2[0] - s2.point[0], p2[1] - s2.point[1]) >= LATTICE - 1e-6));
+        const taken = this.doorPts.get(room3) ?? [], spaced = open.filter((s2) => taken.every((p2) => hypot(p2[0] - s2.point[0], p2[1] - s2.point[1]) >= LATTICE - 1e-6));
         return spaced.length ? spaced : open;
       }
       free(c, me) {
@@ -15982,7 +16130,7 @@ var init_router = __esm({
       measure(r) {
         const pts2 = [this.rooms.get(r.a).centre, ...routePoints(r), this.rooms.get(r.b).centre];
         let s2 = 0;
-        for (let i = 1; i < pts2.length; i++) s2 += Math.hypot(pts2[i][0] - pts2[i - 1][0], pts2[i][1] - pts2[i - 1][1]);
+        for (let i = 1; i < pts2.length; i++) s2 += hypot(pts2[i][0] - pts2[i - 1][0], pts2[i][1] - pts2[i - 1][1]);
         return s2;
       }
       search(a, b, me, wantA, wantB) {
@@ -16190,15 +16338,15 @@ function roomOutline(r) {
   if (r.shape === "circle") {
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2;
-      out.push(cx + Math.cos(a) * w / 2, cy + Math.sin(a) * h / 2);
+      out.push(cx + cos(a) * w / 2, cy + sin(a) * h / 2);
     }
     return out;
   }
   const rand = rng(r.seed ?? idSeed(r.id)), ph = [rand(), rand(), rand(), rand()].map((v) => v * Math.PI * 2), amp = [0.12, 0.08, 0.05];
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2;
-    const f = 0.84 + amp[0] * Math.sin(2 * a + ph[0]) + amp[1] * Math.sin(3 * a + ph[1]) + amp[2] * Math.sin(5 * a + ph[2]) + 0.04 * (rand() - 0.5);
-    out.push(cx + Math.cos(a) * (w / 2) * Math.min(1, f + 0.08), cy + Math.sin(a) * (h / 2) * Math.min(1, f + 0.08));
+    const f = 0.84 + amp[0] * sin(2 * a + ph[0]) + amp[1] * sin(3 * a + ph[1]) + amp[2] * sin(5 * a + ph[2]) + 0.04 * (rand() - 0.5);
+    out.push(cx + cos(a) * (w / 2) * Math.min(1, f + 0.08), cy + sin(a) * (h / 2) * Math.min(1, f + 0.08));
   }
   return chaikin({ pts: out, closed: true }, 2).pts;
 }
@@ -16213,9 +16361,9 @@ function inPolygon(p2, x, y) {
 function edgeDistance(p2, x, y) {
   let d = Infinity;
   for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
-    const ax = p2[j], ay = p2[j + 1], bx = p2[i], by = p2[i + 1], L2 = (bx - ax) ** 2 + (by - ay) ** 2;
+    const ax = p2[j], ay = p2[j + 1], bx = p2[i], by = p2[i + 1], L2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
     const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2)) : 0;
-    d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+    d = Math.min(d, hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
   }
   return d;
 }
@@ -16226,7 +16374,7 @@ function roomAnchor(r, outline3) {
   let best = [cx, cy], score2 = -Infinity;
   for (let j = r.y + 0.5; j < r.y + r.h; j += 0.5) for (let i = r.x + 0.5; i < r.x + r.w; i += 0.5) {
     if (!inPolygon(outline3, i, j)) continue;
-    const s2 = Math.min(edgeDistance(outline3, i, j), 1.5) - 0.01 * Math.hypot(i - cx, j - cy);
+    const s2 = Math.min(edgeDistance(outline3, i, j), 1.5) - 0.01 * hypot(i - cx, j - cy);
     if (s2 > score2) {
       score2 = s2;
       best = [i, j];
@@ -16283,7 +16431,7 @@ function wallNormal(g, x, y) {
         ny = -(p2[i] - p2[j]);
       }
     }
-    const L2 = Math.hypot(nx, ny) || 1;
+    const L2 = hypot(nx, ny) || 1;
     nx /= L2;
     ny /= L2;
     if (inPolygon(p2, x + nx * 0.01, y + ny * 0.01)) {
@@ -16291,7 +16439,7 @@ function wallNormal(g, x, y) {
       ny = -ny;
     }
   }
-  const a = Math.atan2(ny, nx) * 180 / Math.PI;
+  const a = atan2(ny, nx) * 180 / Math.PI;
   return Math.abs(a) < 1e-9 ? 0 : a;
 }
 function exitPoint(g, pts2) {
@@ -16300,7 +16448,7 @@ function exitPoint(g, pts2) {
   for (let i = 0; i + 3 < pts2.length; i += 2) {
     const x0 = pts2[i], y0 = pts2[i + 1], x1 = pts2[i + 2], y1 = pts2[i + 3];
     if (inPolygon(outline3, x1, y1)) {
-      along3 += Math.hypot(x1 - x0, y1 - y0);
+      along3 += hypot(x1 - x0, y1 - y0);
       continue;
     }
     let lo = 0, hi = 1;
@@ -16311,16 +16459,16 @@ function exitPoint(g, pts2) {
       else hi = t;
     }
     const x = x0 + (x1 - x0) * lo, y = y0 + (y1 - y0) * lo;
-    const travel = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI, normal = wallNormal(g, x, y);
-    return { x, y, angle: Math.abs((travel - normal + 540) % 360 - 180) < 1e-6 ? travel : normal, along: along3 + Math.hypot(x1 - x0, y1 - y0) * lo };
+    const travel = atan2(y1 - y0, x1 - x0) * 180 / Math.PI, normal = wallNormal(g, x, y);
+    return { x, y, angle: Math.abs((travel - normal + 540) % 360 - 180) < 1e-6 ? travel : normal, along: along3 + hypot(x1 - x0, y1 - y0) * lo };
   }
   return null;
 }
 function onOutline(outline3, x, y) {
   let best = [outline3[0], outline3[1]], d = Infinity;
   for (let i = 0, j = outline3.length - 2; i < outline3.length; j = i, i += 2) {
-    const ax = outline3[j], ay = outline3[j + 1], bx = outline3[i], by = outline3[i + 1], L2 = (bx - ax) ** 2 + (by - ay) ** 2;
-    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2)) : 0, px = ax + t * (bx - ax), py = ay + t * (by - ay), e = Math.hypot(px - x, py - y);
+    const ax = outline3[j], ay = outline3[j + 1], bx = outline3[i], by = outline3[i + 1], L2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
+    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2)) : 0, px = ax + t * (bx - ax), py = ay + t * (by - ay), e = hypot(px - x, py - y);
     if (e < d) {
       d = e;
       best = [px, py];
@@ -16342,7 +16490,7 @@ function corridorGeom(c, index, rooms, byId2, lineOf, spec, startA, startB) {
     const port = (e2, other) => {
       if ("room" in e2 && e2.port) {
         const g = byId2.get(e2.room), p2 = onOutline(g.outline, e2.port[0], e2.port[1]), a2 = wallNormal(g, p2[0], p2[1]) * Math.PI / 180;
-        return { p: p2, dir: [Math.round(Math.cos(a2) * 1e9) / 1e9, Math.round(Math.sin(a2) * 1e9) / 1e9], room: g };
+        return { p: p2, dir: [Math.round(cos(a2) * 1e9) / 1e9, Math.round(sin(a2) * 1e9) / 1e9], room: g };
       }
       if ("room" in e2) {
         const g = byId2.get(e2.room);
@@ -16357,9 +16505,9 @@ function corridorGeom(c, index, rooms, byId2, lineOf, spec, startA, startB) {
     const mid = c.via?.length ? [...A, ...c.via, ...B] : how === "straight" ? [...A, ...B] : how === "around" ? around(A, B, a.room ?? A, b.room ?? B, width, rooms, spec) ?? portRoute(a, b, width) : how === "hv" ? [...A, B[0], A[1], ...B] : how === "vh" ? [...A, A[0], B[1], ...B] : portRoute(a, b, width);
     pts2 = tidy([...a.p, ...mid, ...b.p]);
     const NEAR = 0.05;
-    if ("room" in c.from && c.from.port && pts2.length > 4 && Math.hypot(pts2[2] - pts2[0], pts2[3] - pts2[1]) < NEAR) pts2.splice(2, 2);
+    if ("room" in c.from && c.from.port && pts2.length > 4 && hypot(pts2[2] - pts2[0], pts2[3] - pts2[1]) < NEAR) pts2.splice(2, 2);
     const e = pts2.length;
-    if ("room" in c.to && c.to.port && e > 4 && Math.hypot(pts2[e - 4] - pts2[e - 2], pts2[e - 3] - pts2[e - 1]) < NEAR) pts2.splice(e - 4, 2);
+    if ("room" in c.to && c.to.port && e > 4 && hypot(pts2[e - 4] - pts2[e - 2], pts2[e - 3] - pts2[e - 1]) < NEAR) pts2.splice(e - 4, 2);
   }
   if (c.curve === "smooth") pts2 = smoothLine2(pts2);
   const ends = [[c.from, pts2], [c.to, reversed(pts2)]].map(([e, path]) => {
@@ -16459,11 +16607,11 @@ function layoutDungeon(spec) {
   return l;
 }
 function flushEnds(outline3, p2, width) {
-  const a = p2.angle * Math.PI / 180, nx = Math.cos(a), ny = Math.sin(a), ex = -ny * width / 2, ey = nx * width / 2, n = outline3.length / 2, e = 1e-6;
+  const a = p2.angle * Math.PI / 180, nx = cos(a), ny = sin(a), ex = -ny * width / 2, ey = nx * width / 2, n = outline3.length / 2, e = 1e-6;
   const on = (x, y) => {
     for (let i = 0; i < n; i++) {
       const x0 = outline3[2 * i], y0 = outline3[2 * i + 1], x1 = outline3[(2 * i + 2) % outline3.length], y1 = outline3[(2 * i + 3) % outline3.length];
-      const L2 = Math.hypot(x1 - x0, y1 - y0);
+      const L2 = hypot(x1 - x0, y1 - y0);
       if (L2 < e || Math.abs(((x1 - x0) * ny - (y1 - y0) * nx) / L2) > 1e-3) continue;
       if (segmentDistance(x, y, [x0, y0], [x1, y1]) < 1e-3) return true;
     }
@@ -16477,17 +16625,17 @@ function openingSpan(outline3, pts2, end, p2, width) {
   let next4;
   for (let i = 1; i < n && !next4; i++) {
     const q = at4(i);
-    if (Math.hypot(q[0] - x0, q[1] - y0) > 1e-3) next4 = q;
+    if (hypot(q[0] - x0, q[1] - y0) > 1e-3) next4 = q;
   }
   if (!next4) return void 0;
-  const L2 = Math.hypot(next4[0] - x0, next4[1] - y0), a = p2.angle * Math.PI / 180;
-  if (((next4[0] - x0) * Math.cos(a) + (next4[1] - y0) * Math.sin(a)) / L2 > Math.cos(3 * Math.PI / 180)) return void 0;
+  const L2 = hypot(next4[0] - x0, next4[1] - y0), a = p2.angle * Math.PI / 180;
+  if (((next4[0] - x0) * cos(a) + (next4[1] - y0) * sin(a)) / L2 > cos(3 * Math.PI / 180)) return void 0;
   const m = outline3.length / 2, seg = [];
   let total = 0, start = 0, bestD = Infinity;
   for (let i = 0; i < m; i++) {
-    const ax = outline3[2 * i], ay = outline3[2 * i + 1], dx = outline3[(2 * i + 2) % outline3.length] - ax, dy = outline3[(2 * i + 3) % outline3.length] - ay, len3 = Math.hypot(dx, dy);
+    const ax = outline3[2 * i], ay = outline3[2 * i + 1], dx = outline3[(2 * i + 2) % outline3.length] - ax, dy = outline3[(2 * i + 3) % outline3.length] - ay, len3 = hypot(dx, dy);
     if (len3 < 1e-12) continue;
-    const t = Math.max(0, Math.min(1, ((p2.x - ax) * dx + (p2.y - ay) * dy) / (len3 * len3))), d = Math.hypot(ax + t * dx - p2.x, ay + t * dy - p2.y);
+    const t = Math.max(0, Math.min(1, ((p2.x - ax) * dx + (p2.y - ay) * dy) / (len3 * len3))), d = hypot(ax + t * dx - p2.x, ay + t * dy - p2.y);
     if (d < bestD) {
       bestD = d;
       start = total + t * len3;
@@ -16496,13 +16644,13 @@ function openingSpan(outline3, pts2, end, p2, width) {
     total += len3;
   }
   if (!seg.length || bestD > 1e-3) return void 0;
-  const point2 = (s2) => {
+  const point3 = (s2) => {
     s2 = (s2 % total + total) % total;
     const g = seg.find((g2) => s2 <= g2.s + g2.len) ?? seg[seg.length - 1], t = (s2 - g.s) / g.len;
     return [g.ax + t * g.dx, g.ay + t * g.dy];
   };
   const run3 = [x0, y0, next4[0], next4[1]], covered = (s2) => {
-    const [x, y] = point2(s2);
+    const [x, y] = point3(s2);
     return inBand(run3, width, x, y);
   };
   const reach = Math.min(total / 2, 3 * width), step = 0.02;
@@ -16516,7 +16664,7 @@ function openingSpan(outline3, pts2, end, p2, width) {
       if (covered(start + dir * mid)) lo = mid;
       else hi = mid;
     }
-    return point2(start + dir * lo);
+    return point3(start + dir * lo);
   };
   const A = edge2(-1), B = edge2(1);
   return A && B ? [A, B] : void 0;
@@ -16527,16 +16675,16 @@ function layoutConnections(spec, rooms, byId2) {
     const segs2 = sharedEdges(A.outline, B.outline);
     if (!segs2.length) {
       const [x2, y2] = c.at ?? [(A.cx + B.cx) / 2, (A.cy + B.cy) / 2];
-      return { index, a: c.a, b: c.b, kind, x: x2, y: y2, angle: Math.atan2(B.cy - A.cy, B.cx - A.cx) * 180 / Math.PI, width, wall: null };
+      return { index, a: c.a, b: c.b, kind, x: x2, y: y2, angle: atan2(B.cy - A.cy, B.cx - A.cx) * 180 / Math.PI, width, wall: null };
     }
-    const len3 = (g) => Math.hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]);
+    const len3 = (g) => hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]);
     const proj = (g, p2) => {
       const L3 = len3(g) || 1, t = ((p2[0] - g[0][0]) * (g[1][0] - g[0][0]) + (p2[1] - g[0][1]) * (g[1][1] - g[0][1])) / (L3 * L3);
       return t * L3;
     };
     const dist3 = (g, p2) => {
       const t = Math.max(0, Math.min(len3(g), proj(g, p2))) / (len3(g) || 1);
-      return Math.hypot(g[0][0] + (g[1][0] - g[0][0]) * t - p2[0], g[0][1] + (g[1][1] - g[0][1]) * t - p2[1]);
+      return hypot(g[0][0] + (g[1][0] - g[0][0]) * t - p2[0], g[0][1] + (g[1][1] - g[0][1]) * t - p2[1]);
     };
     const seg = c.at ? segs2.reduce((m, g) => dist3(g, c.at) < dist3(m, c.at) ? g : m) : segs2.reduce((m, g) => len3(g) > len3(m) ? g : m);
     const L2 = len3(seg), ux = (seg[1][0] - seg[0][0]) / L2, uy = (seg[1][1] - seg[0][1]) / L2;
@@ -16552,7 +16700,7 @@ function layoutConnections(spec, rooms, byId2) {
       nx = -nx;
       ny = -ny;
     }
-    return { index, a: c.a, b: c.b, kind, x, y, angle: Math.atan2(ny, nx) * 180 / Math.PI, width, wall: seg };
+    return { index, a: c.a, b: c.b, kind, x, y, angle: atan2(ny, nx) * 180 / Math.PI, width, wall: seg };
   });
   const partitions = [], partitionStyle = [], floors = sharedWallsOn(spec) ? rooms.filter((g) => isFloor(g.room)) : [];
   for (let i = 0; i < floors.length; i++) for (let j = i + 1; j < floors.length; j++) {
@@ -16566,7 +16714,7 @@ function layoutConnections(spec, rooms, byId2) {
     if (line3 === "none") continue;
     const style3 = weight !== void 0 || line3 === "dashed" ? { ...weight !== void 0 && { weight }, ...line3 === "dashed" && { dashed: true } } : null;
     for (const seg of sharedEdges(A.outline, B.outline)) {
-      const L2 = Math.hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]), ux = (seg[1][0] - seg[0][0]) / L2, uy = (seg[1][1] - seg[0][1]) / L2;
+      const L2 = hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]), ux = (seg[1][0] - seg[0][0]) / L2, uy = (seg[1][1] - seg[0][1]) / L2;
       const cuts = gaps.map((c) => {
         const t = (c.x - seg[0][0]) * ux + (c.y - seg[0][1]) * uy, off2 = Math.abs((c.x - seg[0][0]) * uy - (c.y - seg[0][1]) * ux);
         return off2 < 1e-6 ? [t - c.width / 2, t + c.width / 2] : null;
@@ -16660,11 +16808,11 @@ function fitDungeon(spec, margin = 2) {
 function stretch(path, from, to) {
   const out = [];
   let at4 = 0;
-  const point2 = (i, t) => [path[i] + (path[i + 2] - path[i]) * t, path[i + 1] + (path[i + 3] - path[i + 1]) * t];
+  const point3 = (i, t) => [path[i] + (path[i + 2] - path[i]) * t, path[i + 1] + (path[i + 3] - path[i + 1]) * t];
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const len3 = Math.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
+    const len3 = hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
     if (len3 > 0 && at4 + len3 > from && at4 < to) {
-      out.push(...point2(i, Math.max(0, (from - at4) / len3)), ...point2(i, Math.min(1, (to - at4) / len3)));
+      out.push(...point3(i, Math.max(0, (from - at4) / len3)), ...point3(i, Math.min(1, (to - at4) / len3)));
     }
     at4 += len3;
   }
@@ -16706,6 +16854,7 @@ var init_layout = __esm({
     "use strict";
     init_rng();
     init_trace();
+    init_exact();
     init_corridors();
     init_geom2();
     init_floor();
@@ -16719,7 +16868,7 @@ var init_layout = __esm({
       for (let i = p2.length - 2; i >= 0; i -= 2) out.push(p2[i], p2[i + 1]);
       return out;
     };
-    pointEnd = (path) => ({ x: path[0], y: path[1], angle: Math.atan2(path[1] - path[3], path[0] - path[2]) * 180 / Math.PI, along: 0 });
+    pointEnd = (path) => ({ x: path[0], y: path[1], angle: atan2(path[1] - path[3], path[0] - path[2]) * 180 / Math.PI, along: 0 });
     near2 = (a, b, e = 1e-6) => a.x <= b.x + b.w + e && b.x <= a.x + a.w + e && a.y <= b.y + b.h + e && b.y <= a.y + a.h + e;
   }
 });
@@ -16823,7 +16972,7 @@ function splitBlock(b) {
   }
   const outlines = rooms.map((r) => roomOutline(r)), pairs2 = [];
   for (let i = 0; i < rooms.length; i++) for (let j = i + 1; j < rooms.length; j++)
-    if (sharedEdges(outlines[i], outlines[j]).some(([p2, q]) => Math.hypot(q[0] - p2[0], q[1] - p2[1]) >= 1 - 1e-6)) pairs2.push([i, j]);
+    if (sharedEdges(outlines[i], outlines[j]).some(([p2, q]) => hypot(q[0] - p2[0], q[1] - p2[1]) >= 1 - 1e-6)) pairs2.push([i, j]);
   for (let i = pairs2.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [pairs2[i], pairs2[j]] = [pairs2[j], pairs2[i]];
@@ -16890,12 +17039,13 @@ function removeBlock(spec, id2) {
 function blockRoomNear(spec, id2, x, y) {
   const own = spec.rooms.filter((r) => r.origin === `block:${id2}`);
   if (!own.length) return null;
-  return own.reduce((m, r) => Math.hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y) < Math.hypot(m.x + m.w / 2 - x, m.y + m.h / 2 - y) ? r : m).id;
+  return own.reduce((m, r) => hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y) < hypot(m.x + m.w / 2 - x, m.y + m.h / 2 - y) ? r : m).id;
 }
 var init_blocks = __esm({
   "../artgen-mapgen/src/dungeon/blocks.ts"() {
     "use strict";
     init_rng();
+    init_exact();
     init_geom2();
     init_layout();
     init_spec2();
@@ -16952,7 +17102,7 @@ function generateDungeon(spec) {
     p2.id = `r${i + 1}`;
   });
   const c = (p2) => [p2.x + p2.w / 2, p2.y + p2.h / 2];
-  const dist3 = (a, b) => Math.hypot(c(a)[0] - c(b)[0], c(a)[1] - c(b)[1]);
+  const dist3 = (a, b) => hypot(c(a)[0] - c(b)[0], c(a)[1] - c(b)[1]);
   const links = [], inTree = new Set(placed.length ? [0] : []);
   while (inTree.size < placed.length) {
     let best = [0, 0], bd = Infinity;
@@ -17014,7 +17164,7 @@ function readingOrder(rooms) {
 function joinTouching(rooms, r, loops, doors) {
   const outlines = rooms.map(roomOutline), pairs2 = [];
   for (let i = 0; i < rooms.length; i++) for (let j = i + 1; j < rooms.length; j++)
-    if (sharedEdges(outlines[i], outlines[j]).some(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) >= 2 - 1e-6)) pairs2.push([i, j]);
+    if (sharedEdges(outlines[i], outlines[j]).some(([a, b]) => hypot(b[0] - a[0], b[1] - a[1]) >= 2 - 1e-6)) pairs2.push([i, j]);
   for (let i = pairs2.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
     [pairs2[i], pairs2[j]] = [pairs2[j], pairs2[i]];
@@ -17093,7 +17243,7 @@ function generateBlocks(spec) {
   while (inTree.size < bs.length) {
     let best = [0, 0], bd = Infinity;
     for (const i of inTree) for (let j = 0; j < bs.length; j++) if (!inTree.has(j)) {
-      const d = Math.hypot(c(bs[i])[0] - c(bs[j])[0], c(bs[i])[1] - c(bs[j])[1]);
+      const d = hypot(c(bs[i])[0] - c(bs[j])[0], c(bs[i])[1] - c(bs[j])[1]);
       if (d < bd) {
         bd = d;
         best = [i, j];
@@ -17109,7 +17259,7 @@ function generateBlocks(spec) {
   const port = (b, other) => {
     const side3 = facing(b, other), own = out.rooms.filter((r5) => r5.origin === `block:${b.id}` && r5.shape === "rect");
     const edge2 = (r5) => side3 === "e" ? r5.x + r5.w === Math.ceil(b.x + b.w) : side3 === "w" ? r5.x === Math.floor(b.x) : side3 === "s" ? r5.y + r5.h === Math.ceil(b.y + b.h) : r5.y === Math.floor(b.y);
-    const on = own.filter(edge2), o = c(other), d = (r5) => Math.hypot(r5.x + r5.w / 2 - o[0], r5.y + r5.h / 2 - o[1]);
+    const on = own.filter(edge2), o = c(other), d = (r5) => hypot(r5.x + r5.w / 2 - o[0], r5.y + r5.h / 2 - o[1]);
     if (!on.length) return { room: blockRoomNear(out, b.id, o[0], o[1]) };
     return { room: on.reduce((m, r5) => d(r5) < d(m) ? r5 : m).id, side: side3 };
   };
@@ -17122,6 +17272,7 @@ var init_generate2 = __esm({
   "../artgen-mapgen/src/dungeon/generate.ts"() {
     "use strict";
     init_rng();
+    init_exact();
     init_blocks();
     init_geom2();
     init_layout();
@@ -17136,7 +17287,7 @@ function archStair() {
   let g = `<path d="M${-R3} 0A${R3} ${R3} 0 0 1 ${R3} 0L${r} 0A${r} ${r} 0 0 0 ${-r} 0Z" fill="{fill}" stroke="{ink}" stroke-width="1.4" stroke-linejoin="round"/>`;
   let d = "";
   for (let k = 1; k < steps2; k++) {
-    const a = Math.PI + k / steps2 * Math.PI, c = Math.cos(a), s2 = Math.sin(a);
+    const a = Math.PI + k / steps2 * Math.PI, c = cos(a), s2 = sin(a);
     d += `M${(r * c).toFixed(2)} ${(r * s2).toFixed(2)}L${(R3 * c).toFixed(2)} ${(R3 * s2).toFixed(2)}`;
   }
   g += `<path d="${d}" stroke="{ink}" stroke-width="1.1"/><circle r="1.8" fill="{ink}"/>`;
@@ -17144,13 +17295,13 @@ function archStair() {
 }
 function curvedArrow(sweep2) {
   const R3 = 7, half = sweep2 / 2 * (Math.PI / 180), sign = sweep2 < 0 ? -1 : 1, th0 = -half, th1 = half;
-  const at4 = (th) => [R3 * Math.sin(th), R3 - R3 * Math.cos(th)];
+  const at4 = (th) => [R3 * sin(th), R3 - R3 * cos(th)];
   const [x0, y0] = at4(th0), [x1, y1] = at4(th1);
-  const dx = sign * Math.cos(th1), dy = sign * Math.sin(th1), nx = -dy, ny = dx, back = 4.2, wing = 3.4;
+  const dx = sign * cos(th1), dy = sign * sin(th1), nx = -dy, ny = dx, back = 4.2, wing = 3.4;
   const f = (v) => v.toFixed(2);
   const head2 = `M${f(x1 - dx * back + nx * wing)} ${f(y1 - dy * back + ny * wing)}L${f(x1)} ${f(y1)}L${f(x1 - dx * back - nx * wing)} ${f(y1 - dy * back - ny * wing)}`;
   const arc = `M${f(x0)} ${f(y0)}A${R3} ${R3} 0 ${Math.abs(sweep2) > 180 ? 1 : 0} ${sign > 0 ? 1 : 0} ${f(x1)} ${f(y1)}`;
-  return `<g transform="translate(0 ${f(-(R3 - R3 * Math.cos(half)) / 2)})"><path d="${arc}${head2}" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  return `<g transform="translate(0 ${f(-(R3 - R3 * cos(half)) / 2)})"><path d="${arc}${head2}" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
 }
 function symbolSvg2(s2, ink, fill3) {
   const svg4 = s2.kind === "curved-arrow" && s2.sweep !== void 0 ? curvedArrow(s2.sweep) : (SYMBOLS2[s2.kind] ?? SYMBOLS2.trap).svg;
@@ -17161,6 +17312,7 @@ var init_symbols2 = __esm({
   "../artgen-mapgen/src/dungeon/symbols.ts"() {
     "use strict";
     init_symbols();
+    init_exact();
     SHAFT = '<circle r="8.8" fill="{fill}" stroke="{ink}" stroke-width="1.5"/><path d="M-5.2 -6.2V6.2M-1.4 -7.6V7.6M-5.2 -3.6H-1.4M-5.2 0H-1.4M-5.2 3.6H-1.4" stroke="{ink}" stroke-width="1.2" stroke-linecap="round"/>';
     SYMBOLS2 = {
       stairs: { name: "Stairs (rise to the right)", svg: '<rect x="-9" y="-9" width="18" height="18" fill="{fill}" stroke="{ink}" stroke-width="1.4"/><path d="M-5.5 -9V9M-2 -9V9M1.5 -9V9M5 -9V9" stroke="{ink}" stroke-width="1.2"/>' },
@@ -17220,7 +17372,7 @@ function wavyEdges(room3, outline3) {
     return [outline3[2 * k], outline3[2 * k + 1]];
   };
   const normal = (i) => {
-    const [ax, ay] = v(i - 1), [bx, by] = v(i), len3 = Math.hypot(bx - ax, by - ay) || 1;
+    const [ax, ay] = v(i - 1), [bx, by] = v(i), len3 = hypot(bx - ax, by - ay) || 1;
     return [flip * (by - ay) / len3, -flip * (bx - ax) / len3];
   };
   const side2 = (i) => wallSide(...normal(i));
@@ -17243,7 +17395,7 @@ function wavyEdges(room3, outline3) {
     if (!sides.has(s2)) continue;
     const pts2 = [];
     for (let i = first - 1; i <= first + m - 1; i++) pts2.push(pulled(i));
-    const segLen = pts2.slice(1).map((p2, i) => Math.hypot(p2[0] - pts2[i][0], p2[1] - pts2[i][1])), total = segLen.reduce((a, b) => a + b, 0);
+    const segLen = pts2.slice(1).map((p2, i) => hypot(p2[0] - pts2[i][0], p2[1] - pts2[i][1])), total = segLen.reduce((a, b) => a + b, 0);
     const from = EDGING.inset, to = total - EDGING.inset;
     if (to - from < EDGING.wavelength / 2) continue;
     const steps2 = Math.max(4, Math.ceil((to - from) / EDGING.wavelength * 8)), line3 = [];
@@ -17251,8 +17403,8 @@ function wavyEdges(room3, outline3) {
       const d = from + (to - from) * k / steps2;
       let at4 = 0, j = 0;
       while (j < segLen.length - 1 && at4 + segLen[j] < d) at4 += segLen[j++];
-      const t = segLen[j] ? (d - at4) / segLen[j] : 0, [nx, ny] = normal(first + j), wave = Math.sin((d - from) / EDGING.wavelength * Math.PI * 2) * EDGING.amplitude;
-      line3.push(pts2[j][0] + (pts2[j + 1][0] - pts2[j][0]) * t + nx * wave, pts2[j][1] + (pts2[j + 1][1] - pts2[j][1]) * t + ny * wave);
+      const t = segLen[j] ? (d - at4) / segLen[j] : 0, [nx, ny] = normal(first + j), wave2 = sin((d - from) / EDGING.wavelength * Math.PI * 2) * EDGING.amplitude;
+      line3.push(pts2[j][0] + (pts2[j + 1][0] - pts2[j][0]) * t + nx * wave2, pts2[j][1] + (pts2[j + 1][1] - pts2[j][1]) * t + ny * wave2);
     }
     out.push(line3);
   }
@@ -17263,6 +17415,7 @@ var init_edging = __esm({
   "../artgen-mapgen/src/dungeon/edging.ts"() {
     "use strict";
     init_geom2();
+    init_exact();
     EDGING = { inset: 0.24, amplitude: 0.1, wavelength: 0.5 };
   }
 });
@@ -17271,7 +17424,7 @@ var init_edging = __esm({
 function pointAt(path, d) {
   let at4 = 0;
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const len3 = Math.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
+    const len3 = hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
     if (at4 + len3 >= d && len3 > 0) {
       const t = (d - at4) / len3;
       return [path[i] + (path[i + 2] - path[i]) * t, path[i + 1] + (path[i + 3] - path[i + 1]) * t];
@@ -17285,7 +17438,7 @@ function onSheet(path, cols, rows3) {
   if (inside3(path[0], path[1])) return 0;
   let at4 = 0;
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const x0 = path[i], y0 = path[i + 1], x1 = path[i + 2], y1 = path[i + 3], len3 = Math.hypot(x1 - x0, y1 - y0);
+    const x0 = path[i], y0 = path[i + 1], x1 = path[i + 2], y1 = path[i + 3], len3 = hypot(x1 - x0, y1 - y0);
     if (inside3(x1, y1)) {
       const dx = x1 - x0, dy = y1 - y0;
       let t = 0;
@@ -17308,7 +17461,7 @@ function layoutExits(spec, l) {
       const s0 = onSheet(path, spec.cols, spec.rows);
       if (s0 === null) return;
       const fade = e.exit.fade ?? EXIT_FADE, edge2 = pointAt(path, s0), from = pointAt(path, s0 + fade), back = pointAt(path, s0 + Math.max(0.5, fade));
-      const dx = edge2[0] - back[0], dy = edge2[1] - back[1], L2 = Math.hypot(dx, dy) || 1;
+      const dx = edge2[0] - back[0], dy = edge2[1] - back[1], L2 = hypot(dx, dy) || 1;
       out.push({ corridor: index, end, exit: e.exit, edge: edge2, from, dir: [dx / L2, dy / L2], off: s0 > 0, width: g.width });
     });
   });
@@ -17318,6 +17471,7 @@ var EXIT_FADE;
 var init_exits = __esm({
   "../artgen-mapgen/src/dungeon/exits.ts"() {
     "use strict";
+    init_exact();
     EXIT_FADE = 3;
   }
 });
@@ -17650,7 +17804,7 @@ function inRoom(g, block2) {
   const r = g.room, spots = [];
   const whole = (x, y) => [0, 0.5, 1].every((fx2) => [0, 0.5, 1].every((fy) => inPolygon(g.outline, x + block2.x - PAD2 + fx2 * (block2.w + 2 * PAD2), y + block2.y - PAD2 + fy * (block2.h + 2 * PAD2))));
   for (let i = -Math.ceil(r.w / STEP2); i <= r.w / STEP2; i++) for (let j = -Math.ceil(r.h / STEP2); j <= r.h / STEP2; j++) if (whole(g.cx + i * STEP2, g.cy + j * STEP2)) spots.push([g.cx + i * STEP2, g.cy + j * STEP2]);
-  const far = ([x, y]) => Math.hypot(x - g.cx, y - g.cy);
+  const far = ([x, y]) => hypot(x - g.cx, y - g.cy);
   return spots.sort((a, b) => far(a) - far(b));
 }
 function besideRoom(spec, l, g, block2, clear) {
@@ -17661,7 +17815,7 @@ function besideRoom(spec, l, g, block2, clear) {
     return true;
   };
   const leaderOf = (b) => {
-    const cx = b.x + w / 2, cy = b.y + h / 2, L2 = Math.hypot(g.cx - cx, g.cy - cy) || 1, dx = (g.cx - cx) / L2, dy = (g.cy - cy) / L2;
+    const cx = b.x + w / 2, cy = b.y + h / 2, L2 = hypot(g.cx - cx, g.cy - cy) || 1, dx = (g.cx - cx) / L2, dy = (g.cy - cy) / L2;
     const from = Math.min(Math.abs(dx) > 1e-9 ? w / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-9 ? h / 2 / Math.abs(dy) : Infinity);
     for (let t = from; t <= L2; t += 0.05) {
       const x = cx + dx * t, y = cy + dy * t;
@@ -17687,6 +17841,7 @@ var init_roomlabels = __esm({
   "../artgen-mapgen/src/dungeon/roomlabels.ts"() {
     "use strict";
     init_page();
+    init_exact();
     init_floor();
     init_layout();
     init_marks();
@@ -17714,7 +17869,7 @@ function turnedGrids(spec, l) {
     const between = l.corridors.filter((c) => [spec.corridors[c.index].from, spec.corridors[c.index].to].every((e) => "room" in e && own.has(e.room)));
     const floor4 = [...rooms.map((g) => g.outline), ...between.flatMap(corridorPieces)];
     const first = rooms.find((g) => g.room.id === grid5.rooms[0]).outline, [ax, ay] = grid5.at ?? [first[0], first[1]];
-    const a = grid5.angle * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+    const a = grid5.angle * Math.PI / 180, ux = cos(a), uy = sin(a);
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
     for (const p2 of floor4) for (let i = 0; i < p2.length; i += 2) {
       const dx = p2[i] - ax, dy = p2[i + 1] - ay, u = dx * ux + dy * uy, v = dy * ux - dx * uy;
@@ -17739,6 +17894,7 @@ var init_grids = __esm({
   "../artgen-mapgen/src/dungeon/grids.ts"() {
     "use strict";
     init_floor();
+    init_exact();
   }
 });
 
@@ -18281,7 +18437,7 @@ function dungeonFacts(spec, layout4 = layoutDungeon(spec)) {
   spec.corridors.forEach((c, index) => {
     const geom = layout4.corridors[index], doors = [c.doors?.[0] ?? null, c.doors?.[1] ?? null];
     let run3 = 0;
-    for (let i = 2; i < geom.pts.length; i += 2) run3 += Math.hypot(geom.pts[i] - geom.pts[i - 2], geom.pts[i + 1] - geom.pts[i - 1]);
+    for (let i = 2; i < geom.pts.length; i += 2) run3 += hypot(geom.pts[i] - geom.pts[i - 2], geom.pts[i + 1] - geom.pts[i - 1]);
     run3 = Math.max(0, run3 - (geom.ends[0]?.along ?? 0) - (geom.ends[1]?.along ?? 0));
     const joins = ends.flatMap((side2, k) => {
       const e = c[side2];
@@ -18354,6 +18510,7 @@ var init_facts2 = __esm({
   "../artgen-mapgen/src/dungeon/facts.ts"() {
     "use strict";
     init_round();
+    init_exact();
     init_floor();
     init_marks();
     init_layout();
@@ -18468,9 +18625,9 @@ function openingsMeet(a, b) {
 function edgeDistance2(p2, x, y) {
   let d = Infinity;
   for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
-    const ax = p2[j], ay = p2[j + 1], bx = p2[i], by = p2[i + 1], L2 = (bx - ax) ** 2 + (by - ay) ** 2;
+    const ax = p2[j], ay = p2[j + 1], bx = p2[i], by = p2[i + 1], L2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
     const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2)) : 0;
-    d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+    d = Math.min(d, hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
   }
   return d;
 }
@@ -18478,7 +18635,7 @@ function alongOf(pts2, x, y) {
   let at4 = 0, best = Infinity, out = 0;
   for (let i = 0; i + 3 < pts2.length; i += 2) {
     const ax = pts2[i], ay = pts2[i + 1], dx = pts2[i + 2] - ax, dy = pts2[i + 3] - ay, L2 = dx * dx + dy * dy, len3 = Math.sqrt(L2);
-    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = hypot(x - ax - t * dx, y - ay - t * dy);
     if (d < best - 1e-9) {
       best = d;
       out = at4 + t * len3;
@@ -18498,7 +18655,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
       const pts2 = p2.length / 2;
       for (let k = 0; k < pts2; k++) {
         const j = (k + 1) % pts2;
-        if (Math.hypot(p2[2 * j] - p2[2 * k], p2[2 * j + 1] - p2[2 * k + 1]) < 1e-9) {
+        if (hypot(p2[2 * j] - p2[2 * k], p2[2 * j + 1] - p2[2 * k + 1]) < 1e-9) {
           add2("zero-wall", "warning", `${at4}.points`, `corner ${j} repeats corner ${k} (a zero-length wall)`);
           break;
         }
@@ -18530,7 +18687,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
   if (!sharedWallsOn(spec)) {
     const floors = l.rooms.filter((g) => isFloor(g.room));
     for (let a = 0; a < floors.length; a++) for (let b = a + 1; b < floors.length; b++) {
-      const A = floors[a], B = floors[b], along4 = sharedEdges(A.outline, B.outline).reduce((s2, [p2, q]) => s2 + Math.hypot(q[0] - p2[0], q[1] - p2[1]), 0);
+      const A = floors[a], B = floors[b], along4 = sharedEdges(A.outline, B.outline).reduce((s2, [p2, q]) => s2 + hypot(q[0] - p2[0], q[1] - p2[1]), 0);
       if (along4 > 1e-6) add2("rooms-merge", "warning", `rooms[${B.index}]`, `${B.room.id} touches ${A.room.id} along ${along4.toFixed(1)} cells and shared walls are off, so their floors run together; leave style.sharedWalls unset (or true)`);
     }
   }
@@ -18560,7 +18717,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
         const target = spec.corridors.findIndex((t) => t.id === e.corridor), n = c.pts.length, [x, y] = k === 0 ? [c.pts[0], c.pts[1]] : [c.pts[n - 2], c.pts[n - 1]];
         const line3 = l.corridors[target]?.pts;
         if (line3 && line3.length >= 6) {
-          for (let v2 = 0; v2 < line3.length; v2 += 2) if (Math.hypot(line3[v2] - x, line3[v2 + 1] - y) < 0.01) {
+          for (let v2 = 0; v2 < line3.length; v2 += 2) if (hypot(line3[v2] - x, line3[v2 + 1] - y) < 0.01) {
             add2("junction-at-bend", "warning", `${at4}.${side2}`, `joins ${e.corridor} at ${x.toFixed(1)},${y.toFixed(1)}, ${v2 === 0 || v2 === line3.length - 2 ? "an end" : "a corner"} of it: with no \`near\` the junction is the point of ${e.corridor} nearest the other end; set \`near\` ([x, y]) to meet it along a run`);
             break;
           }
@@ -18576,7 +18733,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
     });
     if (c.unrouted) add2("maze-no-route", "warning", at4, `no passage fits between its rooms on the lattice${"room" in sc.from && "room" in sc.to ? ` (if ${sc.from.room} and ${sc.to.room} touch, join them with a connection)` : ""}; it is drawn as an elbow`);
     if (lineLength2(c.pts) < 1e-9) add2("no-length", "warning", at4, "the corridor has no length (both ends at one point), so nothing is drawn");
-    else if ("room" in sc.from && "room" in sc.to && c.ends[0] && c.ends[1] && Math.hypot(c.ends[0].x - c.ends[1].x, c.ends[0].y - c.ends[1].y) < 0.05)
+    else if ("room" in sc.from && "room" in sc.to && c.ends[0] && c.ends[1] && hypot(c.ends[0].x - c.ends[1].x, c.ends[0].y - c.ends[1].y) < 0.05)
       add2("way-no-passage", "warning", at4, `${sc.from.room} and ${sc.to.room} touch where it runs, so it draws no passage${sharedWallsOn(spec) ? " and no opening in their wall" : ""}; join them with a connection`);
     const hit = /* @__PURE__ */ new Set();
     for (const [x, y] of samples(c.pts, 0.25)) for (const g of l.rooms) {
@@ -18630,7 +18787,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
   for (const b of corridorWallsOn(spec) ? [] : corridorBoundaries(l)) {
     if (!("room" in b.a) || !("corridor" in b.b)) continue;
     const k = `${b.b.corridor},${b.a.room}`;
-    along3.set(k, (along3.get(k) ?? 0) + Math.hypot(b.seg[1][0] - b.seg[0][0], b.seg[1][1] - b.seg[0][1]));
+    along3.set(k, (along3.get(k) ?? 0) + hypot(b.seg[1][0] - b.seg[0][0], b.seg[1][1] - b.seg[0][1]));
   }
   if (!corridorWallsOn(spec)) l.corridors.forEach((c, i) => {
     if (!c.outline) return;
@@ -18658,10 +18815,10 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
       add2("way-no-passage", "warning", at4, `${c.a} and ${c.b} share no wall, so the ${c.kind === "open" ? "opening" : c.kind} is not drawn; move one room against the other, or link them with a corridor`);
       return;
     }
-    const len3 = Math.hypot(c.wall[1][0] - c.wall[0][0], c.wall[1][1] - c.wall[0][1]);
+    const len3 = hypot(c.wall[1][0] - c.wall[0][0], c.wall[1][1] - c.wall[0][1]);
     if (len3 < c.width - 1e-6) add2("wall-too-short", "warning", at4, `the wall ${c.a} and ${c.b} share is ${len3.toFixed(1)} cells, narrower than the ${c.width}-cell ${c.kind === "open" ? "opening" : c.kind}`);
     const sc = spec.connections[i];
-    if (sc.at && Math.hypot(sc.at[0] - c.x, sc.at[1] - c.y) > 0.75) add2("connection-off-wall", "warning", `${at4}.at`, `${sc.at.join(",")} is not on the wall ${c.a} and ${c.b} share; the ${c.kind === "open" ? "opening" : c.kind} is at ${c.x.toFixed(1)},${c.y.toFixed(1)}`);
+    if (sc.at && hypot(sc.at[0] - c.x, sc.at[1] - c.y) > 0.75) add2("connection-off-wall", "warning", `${at4}.at`, `${sc.at.join(",")} is not on the wall ${c.a} and ${c.b} share; the ${c.kind === "open" ? "opening" : c.kind} is at ${c.x.toFixed(1)},${c.y.toFixed(1)}`);
   });
   const keepOut = (spec.areas ?? []).map((a, i) => ({ a, i }));
   if (spec.bounds || keepOut.length) {
@@ -18708,7 +18865,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
     }
   });
   own.symbols.forEach(({ mark: a, source }, i) => {
-    const hit = own.symbols.findIndex(({ mark: b }, j) => j < i && Math.hypot(a.x - b.x, a.y - b.y) < 0.6);
+    const hit = own.symbols.findIndex(({ mark: b }, j) => j < i && hypot(a.x - b.x, a.y - b.y) < 0.6);
     if (hit >= 0) add2("marks-overlap", "warning", source, `${a.kind} at ${a.x.toFixed(1)},${a.y.toFixed(1)} is drawn on ${own.symbols[hit].source}'s mark; give the exits different sides, or set \`at\``);
   });
   marks.symbols.forEach((s2, i) => {
@@ -18734,6 +18891,7 @@ var init_lint = __esm({
   "../artgen-mapgen/src/dungeon/lint.ts"() {
     "use strict";
     init_page();
+    init_exact();
     init_floor();
     init_marks();
     init_roomlabels();
@@ -18781,7 +18939,7 @@ var init_lint = __esm({
     NUMBER_CELLS = 19 / 40;
     passable = (g) => g.room.fill === "cellar" || g.room.fill === "yard";
     opening = (d) => {
-      const a = d.angle * Math.PI / 180, tx = -Math.sin(a) * d.width / 2, ty = Math.cos(a) * d.width / 2;
+      const a = d.angle * Math.PI / 180, tx = -sin(a) * d.width / 2, ty = cos(a) * d.width / 2;
       return [[d.x - tx, d.y - ty], [d.x + tx, d.y + ty]];
     };
     reversedPts = (p2) => {
@@ -19120,7 +19278,7 @@ var init_edit = __esm({
 // ../artgen-mapgen/src/dungeon/graph.ts
 function outlineOf(shape2, w, h, points2) {
   const a = w / 2, b = h / 2;
-  if (shape2 === "round") return Array.from({ length: CIRCLE }, (_, i) => [a * Math.cos(2 * Math.PI * i / CIRCLE), b * Math.sin(2 * Math.PI * i / CIRCLE)]);
+  if (shape2 === "round") return Array.from({ length: CIRCLE }, (_, i) => [a * cos(2 * Math.PI * i / CIRCLE), b * sin(2 * Math.PI * i / CIRCLE)]);
   if (shape2 === "octagon") {
     const c = Math.min(w, h) / (2 + Math.SQRT2);
     return [[-a + c, -b], [a - c, -b], [a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c]];
@@ -19276,7 +19434,7 @@ function validateGraph(g) {
 function lineCells(pts2) {
   const out = /* @__PURE__ */ new Set();
   for (let i = 0; i + 1 < pts2.length; i++) {
-    const [a, b] = [pts2[i], pts2[i + 1]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / LATTICE * 4));
+    const [a, b] = [pts2[i], pts2[i + 1]], n = Math.max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / LATTICE * 4));
     for (let k = 0; k <= n; k++) out.add(`${Math.floor((a[0] + (b[0] - a[0]) * k / n) / LATTICE)},${Math.floor((a[1] + (b[1] - a[1]) * k / n) / LATTICE)}`);
   }
   return [...out];
@@ -19470,6 +19628,7 @@ var init_graph = __esm({
   "../artgen-mapgen/src/dungeon/graph.ts"() {
     "use strict";
     init_rng();
+    init_exact();
     init_router();
     init_layout();
     init_spec2();
@@ -19505,7 +19664,7 @@ var init_graph = __esm({
     footprintAt = (shape2, x, y, w, h, pts2) => new Footprint(x, y, w, h, outlineOf(shape2, w, h, pts2).map(([u, v]) => [x + w / 2 + u, y + h / 2 + v]), isSquare(shape2));
     cellKey = (u, v) => (u + 512) * 2048 + (v + 512);
     idOf = (code) => code.replace(/[^\w-]+/g, "-");
-    compass = (b) => [Math.sin(b * Math.PI / 180), -Math.cos(b * Math.PI / 180)];
+    compass = (b) => [sin(b * Math.PI / 180), -cos(b * Math.PI / 180)];
     share = (s2) => {
       let h = 2166136261;
       for (let i = 0; i < s2.length; i++) h = Math.imul(h ^ s2.charCodeAt(i), 16777619) >>> 0;
@@ -19737,14 +19896,14 @@ var init_graph = __esm({
         if (link2 === 2) {
           e = gap < 2 * GRID ? CLOSE : 0;
           e += f && gap > 0 ? STRAIGHT : 0;
-          e += Math.hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
-        } else e = f ? gap / 80 : CORNER + gap / 80 + Math.hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
+          e += hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
+        } else e = f ? gap / 80 : CORNER + gap / 80 + hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
         if ((this.round[i] || this.round[j]) && gap < GRID) e += ROUND;
         if (gap > this.far) e += 3 * (gap - this.far) / GRID;
         const want2 = this.keepDir[k];
         if (want2) {
           const s2 = i < j ? 1 : -1, dx = (this.x[j] - (xi ?? this.x[i])) * s2, dy = (this.y[j] - (yi ?? this.y[i])) * s2;
-          e += (this.held[k] ? HOLD : 1.2) * (1 - (dx * want2[0] + dy * want2[1]) / (Math.hypot(dx, dy) || 1));
+          e += (this.held[k] ? HOLD : 1.2) * (1 - (dx * want2[0] + dy * want2[1]) / (hypot(dx, dy) || 1));
         }
         const mode = this.fix[k];
         if (mode === 1 && !(f && gap === 0) || mode === 2 && !(f && 2 * GRID <= gap && gap <= 4 * GRID)) e += REPAIR;
@@ -19765,7 +19924,7 @@ var init_graph = __esm({
       }
       pin(i, x, y) {
         const p2 = this.pins.get(i);
-        return p2 ? PIN * Math.hypot((x ?? this.x[i]) - p2[0], (y ?? this.y[i]) - p2[1]) / GRID : 0;
+        return p2 ? PIN * hypot((x ?? this.x[i]) - p2[0], (y ?? this.y[i]) - p2[1]) / GRID : 0;
       }
       over() {
         for (const [i, [tx, ty, w, h]] of this.pins) if (!(Math.abs(this.x[i] - tx) < (this.w[i] + w) / 2 && Math.abs(this.y[i] - ty) < (this.h[i] + h) / 2)) return false;
@@ -19779,7 +19938,7 @@ var init_graph = __esm({
       }
       local(i, x, y) {
         const cx = (x ?? this.x[i]) - this.side / 2, cy = (y ?? this.y[i]) - this.side / 2;
-        let e = this.inside(i, x, y) + this.pin(i, x, y) + PULL * (cx * cx + cy * cy) / GRID ** 2 * 100;
+        let e = this.inside(i, x, y) + this.pin(i, x, y) + PULL * (cx * cx + cy * cy) / (GRID * GRID) * 100;
         const n = this.w.length, X = x ?? this.x[i], Y = y ?? this.y[i], hw = this.w[i] / 2, hh = this.h[i] / 2;
         for (let j = 0; j < n; j++) {
           if (j === i) continue;
@@ -19802,7 +19961,7 @@ var init_graph = __esm({
       total() {
         const n = this.w.length;
         let e = 0;
-        for (let i = 0; i < n; i++) e += this.inside(i) + this.pin(i) + PULL * 100 * ((this.x[i] - this.side / 2) ** 2 + (this.y[i] - this.side / 2) ** 2) / GRID ** 2;
+        for (let i = 0; i < n; i++) e += this.inside(i) + this.pin(i) + PULL * 100 * (pow(this.x[i] - this.side / 2, 2) + pow(this.y[i] - this.side / 2, 2)) / (GRID * GRID);
         for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) e += this.pair(i, j);
         for (let t = 0; t < this.tri.length; t++) e += this.mirror(t);
         return e;
@@ -19835,7 +19994,7 @@ var init_graph = __esm({
         return this.snap(i, x, this.y[j] + this.randint(-s2, s2));
       }
       anneal(steps2 = STEPS_N, t0 = 3, again = false) {
-        const n = this.w.length, t1 = 0.04, accept = (d, t) => d <= 0 || this.rand() < Math.exp(-d / t);
+        const n = this.w.length, t1 = 0.04, accept = (d, t) => d <= 0 || this.rand() < exp(-d / t);
         if (!again) this.place();
         if (!this.free.length) return this.total();
         let cur = this.total(), best = cur, bestAt = [this.x.slice(), this.y.slice(), this.o.slice()];
@@ -19846,7 +20005,7 @@ var init_graph = __esm({
           }
         };
         for (let s2 = 0; s2 < steps2; s2++) {
-          const t = t0 * (t1 / t0) ** (s2 / steps2);
+          const t = t0 * pow(t1 / t0, s2 / steps2);
           if (this.turners.length && this.rand() < TURN_SHARE) {
             const i2 = this.choice(this.turners), old = [this.o[i2], this.x[i2], this.y[i2]], before = this.local(i2);
             this.lie(i2, this.choice(this.lies[i2].map((_, k) => k).filter((k) => k !== old[0])));
@@ -19937,7 +20096,7 @@ var init_graph = __esm({
         for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
           const k = i * n + j, want2 = this.keepDir[k];
           if (!this.held[k] || !want2) continue;
-          const dx = this.x[j] - this.x[i], dy = this.y[j] - this.y[i], cos2 = (dx * want2[0] + dy * want2[1]) / (Math.hypot(dx, dy) || 1), off2 = Math.acos(Math.max(-1, Math.min(1, cos2))) * 180 / Math.PI;
+          const dx = this.x[j] - this.x[i], dy = this.y[j] - this.y[i], cos3 = (dx * want2[0] + dy * want2[1]) / (hypot(dx, dy) || 1), off2 = acos(Math.max(-1, Math.min(1, cos3))) * 180 / Math.PI;
           if (off2 > HELD_OFF) out.push([i, j, Math.round(off2)]);
         }
         return out;
@@ -20141,7 +20300,7 @@ function expandDesign(d, library = []) {
         warnings.push(`uses ${u.id}: ${p2.role} touches ${p2.at.part} only with one room each; it keeps the bearing instead`);
         continue;
       }
-      const [w, h] = size3.get(p2.role), [W4, H] = size3.get(p2.at.part), rad = bearingOf(p2.at.side) * Math.PI / 180, sx = Math.round(Math.sin(rad)), sy = Math.round(-Math.cos(rad));
+      const [w, h] = size3.get(p2.role), [W4, H] = size3.get(p2.at.part), rad = bearingOf(p2.at.side) * Math.PI / 180, sx = Math.round(sin(rad)), sy = Math.round(-cos(rad));
       rooms.find((x) => x.id === mine[0]).against = { room: theirs[0], dx: sx ? sx * (w + W4) / 2 : (w - W4) / 2, dy: sy ? sy * (h + H) / 2 : (h - H) / 2 };
     }
     for (const p2 of l.parts) {
@@ -20314,6 +20473,7 @@ var init_design = __esm({
     init_graph();
     init_layout();
     init_spec2();
+    init_exact();
     COMPASS = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 };
     bearingOf = (b) => typeof b === "number" ? (b % 360 + 360) % 360 : COMPASS[b];
     isBearing = (b) => typeof b === "number" && Number.isFinite(b) || typeof b === "string" && b in COMPASS;
@@ -20321,7 +20481,7 @@ var init_design = __esm({
     SIZE_PARAM = /^\$([\w-]+)(?:\*(\d+(?:\.\d+)?))?(?:\+(-?\d+(?:\.\d+)?))?$/;
     COMPASS_POINTS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
     compassOf = (deg) => COMPASS_POINTS[Math.round((deg % 360 + 360) % 360 / 45) % 8];
-    degFrom = (dx, dy) => (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    degFrom = (dx, dy) => (atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
   }
 });
 
@@ -20372,7 +20532,7 @@ function walledIn(p2, need3, width) {
   const cell3 = (x, y) => (Math.floor(y / width) + 1) * W4 + Math.floor(x / width) + 1;
   for (const r of p2.rooms.values()) for (let y = r.y; y < r.y + r.h - 1e-6; y += width) for (let x = r.x; x < r.x + r.w - 1e-6; x += width) blocked[cell3(x, y)] = 1;
   for (const v of p2.vias) for (let k = 0; k + 3 < v.via.length; k += 2) {
-    const [ax, ay, bx, by] = v.via.slice(k, k + 4), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (width / 2)));
+    const [ax, ay, bx, by] = v.via.slice(k, k + 4), n = Math.max(1, Math.ceil(hypot(bx - ax, by - ay) / (width / 2)));
     for (let t = 0; t <= n; t++) blocked[cell3(ax + (bx - ax) * t / n, ay + (by - ay) * t / n)] = 1;
   }
   const stack = [];
@@ -20553,7 +20713,7 @@ function layoutNested(d, library = []) {
     const cross7 = g.ways.filter((w) => owner.has(w.a) && owner.has(w.b) && owner.get(w.a) !== owner.get(w.b));
     const toward = (p2, room3) => {
       const r = p2.rooms.get(room3), dx = r.x + r.w / 2 - p2.w / 2, dy = r.y + r.h / 2 - p2.h / 2;
-      return Math.hypot(dx, dy) < width ? void 0 : bearingTo(dx, dy);
+      return hypot(dx, dy) < width ? void 0 : bearingTo(dx, dy);
     };
     const mine = new Set(owner.keys());
     let best = null;
@@ -20604,7 +20764,7 @@ function layoutNested(d, library = []) {
               const r = [...q.rooms].find(([id2]) => key3.split("|").includes(id2))[1];
               return bearingTo(r.x + r.w / 2 - q.w / 2, r.y + r.h / 2 - q.h / 2);
             })();
-            sc += Math.cos((e - want2) * Math.PI / 180);
+            sc += cos((e - want2) * Math.PI / 180);
           }
           if (sc > bestS + 1e-6) {
             bestS = sc;
@@ -20674,6 +20834,7 @@ var init_nested = __esm({
     "use strict";
     init_graph();
     init_design();
+    init_exact();
     idOf2 = (code) => code.replace(/[^\w-]+/g, "-");
     SETTINGS = ["width", "scale", "pad", "passages", "spokes", "clearance", "detour", "seed", "tries", "reach", "style", "legend", "title", "margin", "fill"];
     GROWS = 4;
@@ -20681,8 +20842,8 @@ var init_nested = __esm({
     PACKINGS = 3;
     LEAF_SEEDS = 6;
     REVISIONS = 2;
-    bearingTo = (dx, dy) => (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-    meanBearing = (a, b) => (bearingTo(Math.sin(a * Math.PI / 180) + Math.sin(b * Math.PI / 180), -(Math.cos(a * Math.PI / 180) + Math.cos(b * Math.PI / 180))) + 360) % 360;
+    bearingTo = (dx, dy) => (atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    meanBearing = (a, b) => (bearingTo(sin(a * Math.PI / 180) + sin(b * Math.PI / 180), -(cos(a * Math.PI / 180) + cos(b * Math.PI / 180))) + 360) % 360;
     keyOf = (a, b) => [a, b].sort().join("|");
   }
 });
@@ -20964,7 +21125,7 @@ function refine(peaks, q) {
     }
   }
   if (xs.length < 2) return { pitch: q, origin: ph, clarity: Math.max(0, Math.round(f * 1e3) / 1e3) };
-  const km2 = ks.reduce((a, b) => a + b, 0) / ks.length, xm = xs.reduce((a, b) => a + b, 0) / xs.length, den = ks.reduce((a, k) => a + (k - km2) ** 2, 0);
+  const km2 = ks.reduce((a, b) => a + b, 0) / ks.length, xm = xs.reduce((a, b) => a + b, 0) / xs.length, den = ks.reduce((a, k) => a + (k - km2) * (k - km2), 0);
   const pitch = den ? ks.reduce((a, k, i) => a + (k - km2) * (xs[i] - xm), 0) / den : q, origin2 = ((xm - pitch * km2) % pitch + pitch) % pitch;
   return { pitch: Math.round(pitch * 1e3) / 1e3, origin: Math.round(origin2 * 1e3) / 1e3, clarity: Math.round(f * 1e3) / 1e3 };
 }
@@ -25690,7 +25851,7 @@ function dungeonTiles(spec) {
     cells[y * W4 + x] = v;
   }
   for (const d of l.doors) {
-    const a = d.angle * Math.PI / 180, x = Math.floor(d.x + Math.cos(a) * 0.5), y = Math.floor(d.y + Math.sin(a) * 0.5);
+    const a = d.angle * Math.PI / 180, x = Math.floor(d.x + cos(a) * 0.5), y = Math.floor(d.y + sin(a) * 0.5);
     if (x >= 0 && y >= 0 && x < W4 && y < H && cells[y * W4 + x] === FLOOR2) cells[y * W4 + x] = DOOR2;
   }
   const walls = layoutWalls(spec, l);
@@ -25775,13 +25936,13 @@ function mapTiles(spec, field = generateMap(spec), o = {}) {
   };
   let cols, rows3, cells;
   if (hex) {
-    const h3 = hexLayout(spec), r26 = (h3.s / 2) ** 2;
+    const h3 = hexLayout(spec), r26 = h3.s / 2 * (h3.s / 2);
     cols = h3.cols;
     rows3 = h3.rows;
     cells = new Uint8Array(cols * rows3);
     for (let r = 0; r < rows3; r++) for (let c = 0; c < cols; c++) {
       const [cx, cy] = h3.centre(c, r);
-      cells[r * cols + c] = majority(cx - h3.R, cy - h3.s / 2, cx + h3.R, cy + h3.s / 2, (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r26);
+      cells[r * cols + c] = majority(cx - h3.R, cy - h3.s / 2, cx + h3.R, cy + h3.s / 2, (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r26);
     }
   } else {
     cols = Math.max(1, Math.ceil(spec.cols / unit5 - 1e-9));
@@ -25846,7 +26007,7 @@ function settlementTiles(spec) {
       break;
     }
     for (const w of l.walls) if (onLine(w.pts, w.closed, px, py, Math.max(0.5, w.thickness / 2))) {
-      const gate = w.gates.some((g) => Math.hypot(g.x - px, g.y - py) < g.width / 2 + 0.5);
+      const gate = w.gates.some((g) => hypot(g.x - px, g.y - py) < g.width / 2 + 0.5);
       v = gate ? at4.road : at4.wall;
       break;
     }
@@ -25891,7 +26052,7 @@ function tilesetTiles(id2, cls, o = {}) {
   const n = o.size ?? 10, seed = o.seed ?? 3, cells = new Uint8Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const dx = x - (n - 1) / 2, dy = y - (n - 1) / 2;
-    cells[y * n + x] = !o.island || Math.hypot(dx * 1.1, dy) < n * 0.36 + Math.sin(x * 1.7 + y * 2.3 + seed) * 0.9 ? 1 : 0;
+    cells[y * n + x] = !o.island || hypot(dx * 1.1, dy) < n * 0.36 + sin(x * 1.7 + y * 2.3 + seed) * 0.9 ? 1 : 0;
   }
   return { source: "tileset", id: id2, format: 1, cols: n, rows: n, cell: { size: 1, unit: "cell" }, grid: "square", classes: [cls], cells, objects: [] };
 }
@@ -25910,6 +26071,7 @@ var init_grid2 = __esm({
     init_spec3();
     init_layout2();
     init_theme2();
+    init_exact();
     rel = (pts2, x, y) => pts2.map((v, i) => +(v - (i % 2 ? y : x)).toFixed(4));
     r4 = (v) => +v.toFixed(4);
     bboxOf = (pts2) => {
@@ -27002,7 +27164,7 @@ function schemaKeys(s2, at4 = "") {
   const seen = /* @__PURE__ */ new Set();
   return out.filter(([p2]) => seen.has(p2) ? false : (seen.add(p2), true));
 }
-var num4, int2, str3, bool, oneOf2, arr2, obj2, anyOf, point, points, line2, origin, href, furniture2, side, doorPair2, corridorEnd2, DUNGEON_SCHEMA, DUNGEON_CHECKS, GRAPH_SCHEMA, bearing2, layoutSize, pick4, LAYOUT_SCHEMA, _g, _t, graphBody, DESIGN_SCHEMA, shape, MAP_SCHEMA, fixture, floor2, SETTLEMENT_SCHEMA, streetEnd, graphBuildings, graphStreets, graphGates, graphTies, graphWall, SETTLEMENT_GRAPH_SCHEMA, SCHEMAS;
+var num4, int2, str3, bool, oneOf2, arr2, obj2, anyOf, point2, points, line2, origin, href, furniture2, side, doorPair2, corridorEnd2, DUNGEON_SCHEMA, DUNGEON_CHECKS, GRAPH_SCHEMA, bearing2, layoutSize, pick4, LAYOUT_SCHEMA, _g, _t, graphBody, DESIGN_SCHEMA, shape, MAP_SCHEMA, fixture, floor2, SETTLEMENT_SCHEMA, streetEnd, graphBuildings, graphStreets, graphGates, graphTies, graphWall, SETTLEMENT_GRAPH_SCHEMA, SCHEMAS;
 var init_schema = __esm({
   "../artgen-mapgen/src/schema.ts"() {
     "use strict";
@@ -27021,7 +27183,7 @@ var init_schema = __esm({
     arr2 = (description, items, o = {}) => ({ type: "array", description, items, ...o });
     obj2 = (description, properties, required = []) => ({ type: "object", description, properties, ...required.length && { required }, additionalProperties: false });
     anyOf = (description, ...options) => ({ description, anyOf: options });
-    point = (description) => arr2(description, { type: "number" }, { minItems: 2, maxItems: 2 });
+    point2 = (description) => arr2(description, { type: "number" }, { minItems: 2, maxItems: 2 });
     points = (description) => arr2(`${description} (x,y pairs)`, { type: "number" }, { minItems: 6 });
     line2 = (description) => arr2(`${description} (x,y pairs)`, { type: "number" }, { minItems: 4 });
     origin = str3("who wrote the entry; a sync replaces its own origin's entries and keeps the rest (none: a hand entry)");
@@ -27038,13 +27200,13 @@ var init_schema = __esm({
         room: str3("the room's id"),
         side,
         offset: num4("cells along the side wall from the room's top or left edge (goes with side)", { minimum: 0 }),
-        port: point("a point on the room's wall the corridor leaves from, its door set along the wall (moved onto the outline when off it)")
+        port: point2("a point on the room's wall the corridor leaves from, its door set along the wall (moved onto the outline when off it)")
       }, ["room"]),
       obj2("a point: a dead end, or the way off the map", {
-        at: point("the point (cells)"),
+        at: point2("the point (cells)"),
         exit: obj2("where it leads: the corridor fades out over `fade` cells and a boxed note says so", { text: str3("the note"), href, fade: num4("cells it fades over (default 3)", { minimum: 0, maximum: 20 }) }, ["text"])
       }, ["at"]),
-      obj2("a junction on another corridor's centre line, nearest the other end (or `near`)", { corridor: str3("the joined corridor's id"), near: point("the point on it to meet nearest") }, ["corridor"])
+      obj2("a junction on another corridor's centre line, nearest the other end (or `near`)", { corridor: str3("the joined corridor's id"), near: point2("the point on it to meet nearest") }, ["corridor"])
     );
     DUNGEON_SCHEMA = {
       $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -27114,14 +27276,14 @@ var init_schema = __esm({
           href,
           origin,
           hand: arr2("fields a hand edit changed on an entry of some origin; a sync reports them", { type: "string" }),
-          anchor: point("where its {room} corridors start and its badge sits (default: the centre, or a poly's deepest point)"),
-          labelAt: anyOf("where its number and name stand: by a wall, at the anchor (c), or [dx, dy] from it; unset, they move off what they would lie on", oneOf2("", ["c", "n", "s", "w", "e"]), point("")),
+          anchor: point2("where its {room} corridors start and its badge sits (default: the centre, or a poly's deepest point)"),
+          labelAt: anyOf("where its number and name stand: by a wall, at the anchor (c), or [dx, dy] from it; unset, they move off what they would lie on", oneOf2("", ["c", "n", "s", "w", "e"]), point2("")),
           cut: num4("an octagon's corner cut, a share of its shorter side, exactly (default: 0.3 of it to the half cell)", { exclusiveMinimum: 0, exclusiveMaximum: 0.5 }),
           orient: oneOf2("a hexagon: flat (points east and west; default) or pointy", ["flat", "pointy"]),
           edge: oneOf2("wavy: a wavy line along its walls (a curtain, drapery, a rubble margin)", ["wavy"]),
           edgeSides: arr2("the walls edge runs along, by the side each faces (default: all)", side),
           partition: num4("the weight of the walls it shares with other rooms, like style.partition (a connection's weight wins; the thinner of two rooms), 0.2..4"),
-          exits: arr2("ways out of the map inside the room", obj2("a stair, a shaft or an arrow by a wall or at a point, and its note", { kind: oneOf2("the mark", ROOM_EXIT_KINDS), side, at: point("the mark's point"), angle: num4("degrees, 0 east, clockwise (default: toward its wall; a shaft stands upright)"), text: str3("the note under it") }, ["kind"]))
+          exits: arr2("ways out of the map inside the room", obj2("a stair, a shaft or an arrow by a wall or at a point, and its note", { kind: oneOf2("the mark", ROOM_EXIT_KINDS), side, at: point2("the mark's point"), angle: num4("degrees, 0 east, clockwise (default: toward its wall; a shaft stands upright)"), text: str3("the note under it") }, ["kind"]))
         }, ["id", "shape", "x", "y", "w", "h"])),
         corridors: arr2("the corridors", obj2("a corridor", {
           id: str3("a name other corridors can join"),
@@ -27136,13 +27298,13 @@ var init_schema = __esm({
           style: oneOf2("built (default) or natural (rough walls)", CORRIDOR_STYLES),
           seed: num4("a natural passage's seed"),
           doors: doorPair2,
-          midDoors: arr2("doors standing in the run itself", obj2("a door in the run", { at: anyOf("the distance from the corridor's start along its centre line (cells), or a point (the nearest point on the line)", { type: "number" }, point("")), kind: oneOf2("the door kind", DOOR_KINDS) }, ["at", "kind"])),
+          midDoors: arr2("doors standing in the run itself", obj2("a door in the run", { at: anyOf("the distance from the corridor's start along its centre line (cells), or a point (the nearest point on the line)", { type: "number" }, point2("")), kind: oneOf2("the door kind", DOOR_KINDS) }, ["at", "kind"])),
           origin
         }, ["from", "to"])),
         connections: arr2("doors and openings in the walls rooms share", obj2("a connection", {
           a: str3("a room"),
           b: str3("the room it touches"),
-          at: point("a point on their shared wall (default: the middle of its longest stretch)"),
+          at: point2("a point on their shared wall (default: the middle of its longest stretch)"),
           kind: oneOf2("a door kind or open", [...DOOR_KINDS, "open"]),
           width: num4("the opening, cells (default 1)"),
           weight: num4("the stroke of the wall these rooms share, like style.partition, 0.2..4 (a thin gap or a heavy wall)"),
@@ -27152,7 +27314,7 @@ var init_schema = __esm({
         rings: arr2("lines over the rock with no floor: a ring of dashes, an illusory wall", obj2("a ring", {
           id: str3("its id"),
           shape: oneOf2("a circle (at, r) or a poly (points, closed)", ["circle", "poly"]),
-          at: point("a circle's centre"),
+          at: point2("a circle's centre"),
           r: num4("a circle's radius, cells"),
           points: points("a poly's outline"),
           line: oneOf2("dashed (default) or solid", ["dashed", "solid"]),
@@ -27176,7 +27338,7 @@ var init_schema = __esm({
           labels: arr2("labels", obj2("a label", { text: str3("the text"), x: num4("x"), y: num4("y"), kind: oneOf2("name (bold), note (italic) or area (spaced capitals)", LABEL_KINDS2), size: num4("a factor on its size"), angle: num4("degrees"), href, origin }, ["text", "x", "y", "kind"])),
           symbols: arr2("symbols", obj2("a symbol", { kind: str3("a symbol kind (`artgen dungeon symbols`)"), x: num4("x"), y: num4("y"), scale: num4("a factor on its size"), scaleX: num4("a factor on its width, on top of scale (a stair run 0.8 wide: scaleX 0.8, scaleY 4)"), scaleY: num4("a factor on its length, on top of scale"), sweep: num4("curved-arrow: how far it turns, degrees (default 120; negative: anticlockwise)"), angle: num4("degrees, 0 east, clockwise on the page"), origin }, ["kind", "x", "y"]))
         }, ["labels", "symbols"]),
-        underlay: obj2("a terrain map under the rooms", { map: str3("the map file's path, from this file's folder"), origin: point("the map unit at the dungeon's top-left"), scale: num4("map units in one cell"), theme: oneOf2("color or bw", ["color", "bw"]), layers: obj2("which of the map's layers are drawn: one set false is left out", { terrain: bool(""), rivers: bool(""), roads: bool(""), contours: bool("") }) }, ["map", "origin", "scale"]),
+        underlay: obj2("a terrain map under the rooms", { map: str3("the map file's path, from this file's folder"), origin: point2("the map unit at the dungeon's top-left"), scale: num4("map units in one cell"), theme: oneOf2("color or bw", ["color", "bw"]), layers: obj2("which of the map's layers are drawn: one set false is left out", { terrain: bool(""), rivers: bool(""), roads: bool(""), contours: bool("") }) }, ["map", "origin", "scale"]),
         walls: arr2("enclosing walls with towers and gates", obj2("a wall", {
           id: str3("its id"),
           rooms: arr2("the rooms it goes round (their hull plus inset)", { type: "string" }),
@@ -27184,13 +27346,13 @@ var init_schema = __esm({
           thickness: num4("cells, at most 4"),
           inset: num4("cells round the rooms (default 1)"),
           towers: obj2("towers", { shape: oneOf2("round or square", ["round", "square"]), size: num4("cells across (default 3)"), at: anyOf("at the corners or at these vertices", { const: "corners" }, arr2("", { type: "integer" })) }, ["shape"]),
-          gates: arr2("gates", obj2("a gate", { at: point("near the wall"), kind: oneOf2("gate or postern", ["gate", "postern"]), room: str3("the room it opens into"), width: num4("cells") }, ["at", "kind"])),
+          gates: arr2("gates", obj2("a gate", { at: point2("near the wall"), kind: oneOf2("gate or postern", ["gate", "postern"]), room: str3("the room it opens into"), width: num4("cells") }, ["at", "kind"])),
           origin
         })),
         grids: arr2("rooms whose grid is turned with them; the rest of the map keeps its square grid", obj2("a turned grid", {
           rooms: arr2("the rooms it is drawn in, and in the corridors between two of them", { type: "string" }),
           angle: num4("degrees, clockwise on the page, -180..180"),
-          at: point("where two main lines cross (default: the first corner of the first room)"),
+          at: point2("where two main lines cross (default: the first corner of the first room)"),
           origin
         }, ["rooms", "angle"])),
         hulls: arr2("ship hulls the rooms stand inside: solid in the rock's colour between the outline and the rooms", obj2("a hull", {
@@ -27387,8 +27549,8 @@ var init_schema = __esm({
       name: str3(""),
       rooms: DUNGEON_SCHEMA.properties.rooms,
       connections: DUNGEON_SCHEMA.properties.connections,
-      doors: arr2("doors in the outer wall", obj2("a door", { at: point(""), kind: oneOf2("", [...DOOR_KINDS, "open"]), width: num4("") }, ["at"])),
-      windows: arr2("windows", obj2("a window", { at: point(""), width: num4("") }, ["at"])),
+      doors: arr2("doors in the outer wall", obj2("a door", { at: point2(""), kind: oneOf2("", [...DOOR_KINDS, "open"]), width: num4("") }, ["at"])),
+      windows: arr2("windows", obj2("a window", { at: point2(""), width: num4("") }, ["at"])),
       fixtures: arr2("furniture", fixture),
       origin
     }, ["level", "rooms"]);
@@ -27422,7 +27584,7 @@ var init_schema = __esm({
           closed: bool(""),
           thickness: num4(""),
           towers: obj2("towers", { shape: oneOf2("", TOWER_SHAPES), size: num4(""), at: anyOf("", { const: "corners" }, arr2("", { type: "integer" })), every: num4("") }, ["shape"]),
-          gates: arr2("gates", obj2("a gate", { at: point(""), kind: oneOf2("", GATE_KINDS2), width: num4(""), drawbridge: bool(""), label: str3("") }, ["at", "kind"])),
+          gates: arr2("gates", obj2("a gate", { at: point2(""), kind: oneOf2("", GATE_KINDS2), width: num4(""), drawbridge: bool(""), label: str3("") }, ["at", "kind"])),
           origin
         }, ["kind", "points"])),
         buildings: arr2("buildings", obj2("a building", {
@@ -27434,7 +27596,7 @@ var init_schema = __esm({
           w: num4(""),
           h: num4(""),
           points: points(""),
-          wing: point("an L's or T's wing, cells"),
+          wing: point2("an L's or T's wing, cells"),
           angle: num4("degrees about the box's centre"),
           roof: oneOf2("", ROOFS),
           stories: num4(""),
@@ -27447,7 +27609,7 @@ var init_schema = __esm({
         areas: arr2("areas", obj2("an area", { id: str3(""), kind: oneOf2("", AREA_KINDS2), points: points(""), label: str3(""), origin }, ["kind", "points"])),
         trees: arr2("trees and rocks", obj2("a tree", { kind: oneOf2("", TREE_KINDS), x: num4(""), y: num4(""), size: num4(""), origin }, ["kind", "x", "y"])),
         props: arr2("site props", fixture),
-        underlay: obj2("a terrain map under it", { map: str3(""), origin: point(""), scale: num4(""), theme: oneOf2("", ["color", "bw"]), layers: obj2("which of the map's layers are drawn: one set false is left out", { terrain: bool(""), rivers: bool(""), roads: bool(""), contours: bool("") }) }, ["map", "origin", "scale"]),
+        underlay: obj2("a terrain map under it", { map: str3(""), origin: point2(""), scale: num4(""), theme: oneOf2("", ["color", "bw"]), layers: obj2("which of the map's layers are drawn: one set false is left out", { terrain: bool(""), rivers: bool(""), roads: bool(""), contours: bool("") }) }, ["map", "origin", "scale"]),
         overlay: obj2("labels and symbols", {
           labels: arr2("labels", obj2("a label", { text: str3(""), x: num4(""), y: num4(""), kind: oneOf2("", LABEL_KINDS3), size: num4(""), angle: num4(""), href, origin }, ["text", "x", "y", "kind"])),
           symbols: arr2("symbols", obj2("a symbol", { kind: str3(""), x: num4(""), y: num4(""), scale: num4(""), angle: num4(""), origin }, ["kind", "x", "y"]))
@@ -29202,7 +29364,7 @@ function canonicalJson(x) {
   if (x && typeof x === "object") return `{${Object.entries(x).filter(([, v]) => v !== void 0).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
   return JSON.stringify(x) ?? "null";
 }
-function shapeMask(g, dir) {
+function lineColours(dir) {
   const line3 = /* @__PURE__ */ new Set();
   if (dir.line.outer !== "none") {
     line3.add(normHex(dir.palette.outline));
@@ -29210,6 +29372,10 @@ function shapeMask(g, dir) {
       for (const r of Object.values(dir.palette.ramps)) if (r.length) line3.add(normHex(r[r.length - 1]));
     }
   }
+  return line3;
+}
+function shapeMask(g, dir) {
+  const line3 = lineColours(dir);
   const { w, h } = g, m = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (g.alpha(x, y) !== 255) continue;
@@ -29445,6 +29611,30 @@ function rotationChecks(r) {
     pieces2.v > 0 ? mk("rotation-pieces", "flag", `${pieces2.id} has ${pieces2.v} more piece${pieces2.v > 1 ? "s" : ""} than the drawn facing (${pieces2.from}): a thin part broke apart`) : mk("rotation-pieces", "pass", "no rotated facing has more pieces than the drawn one")
   ];
 }
+function frameEdgeChecks(r, dir) {
+  if (REACHES_EDGE.has(r.brief.kind)) return [];
+  const line3 = r.blockout ? /* @__PURE__ */ new Set() : lineColours(dir);
+  const hits2 = [];
+  for (const c of r.cells) {
+    const g = c.grid, px = { top: 0, left: 0, right: 0 };
+    const cut2 = (x, y) => g.alpha(x, y) === 255 && !line3.has(g.get(x, y));
+    for (let x = 0; x < g.w; x++) if (cut2(x, 0)) px.top++;
+    for (let y = 0; y < g.h - 1; y++) {
+      if (cut2(0, y)) px.left++;
+      if (cut2(g.w - 1, y)) px.right++;
+    }
+    const sides = Object.keys(px).filter((k) => px[k]).sort((a, b) => px[b] - px[a]);
+    if (sides.length) hits2.push({ id: cellId(c), side: sides.join(" and "), px: sides.reduce((n, k) => n + px[k], 0) });
+  }
+  if (!hits2.length) return [];
+  const worst2 = [...hits2].sort((a, b) => b.px - a.px), more = hits2.length - 3;
+  return [{
+    id: "frame-edge",
+    status: "flag",
+    stage: "shape",
+    detail: `${worst2.slice(0, 3).map((x) => `${x.id} meets the ${x.side} edge${x.side.includes(" ") ? "s" : ""} (${x.px} px)`).join("; ")}${more > 0 ? `; +${more} more` : ""}: probably cut off there, so draw it smaller or nearer the centre, or make the frame larger`
+  }];
+}
 function compactness(m, w, h) {
   let area3 = 0, perim = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -29528,7 +29718,7 @@ function stageReport(r, dir, o) {
   const ph = o.placeholder ?? safeDefault(o.brief, dir);
   return {
     keys: stageKeys(r, dir, { placeholder: ph, rotate: o.rotate }),
-    checks: [...o.placeholder ? placeholderChecks(o.placeholder, o.brief, dir) : [], ...shapeChecks(r, dir, { brief: o.brief, placeholder: ph }), ...rigChecks(r), ...decalChecks(r), ...rotationChecks(r)]
+    checks: [...o.placeholder ? placeholderChecks(o.placeholder, o.brief, dir) : [], ...shapeChecks(r, dir, { brief: o.brief, placeholder: ph }), ...rigChecks(r), ...decalChecks(r), ...rotationChecks(r), ...frameEdgeChecks(r, dir)]
   };
 }
 function shapeSheet(r, dir, o) {
@@ -29575,7 +29765,7 @@ function shapeSheet(r, dir, o) {
   }
   return g;
 }
-var Digest, N46, cellId, r25, PIECE_MIN_SHARE, bigPieces, RIG_LENGTH_TOL, ROTATION_CLIP_MAX, ROTATION_AREA_MAX, countOpaque, SHAPE_READ_MAX, FILLS, stageCheckLabels, placeholderKey, SHAPE_BG, SHAPE_INK, GUIDE, SHEET_BG, SHEET_FG;
+var Digest, N46, cellId, r25, PIECE_MIN_SHARE, bigPieces, RIG_LENGTH_TOL, ROTATION_CLIP_MAX, ROTATION_AREA_MAX, countOpaque, REACHES_EDGE, SHAPE_READ_MAX, FILLS, stageCheckLabels, placeholderKey, SHAPE_BG, SHAPE_INK, GUIDE, SHEET_BG, SHEET_FG;
 var init_stages2 = __esm({
   "../artgen-core/src/qa/stages.ts"() {
     "use strict";
@@ -29625,6 +29815,7 @@ var init_stages2 = __esm({
       for (let i = 3; i < g.d.length; i += 4) if (g.d[i]) n++;
       return n;
     };
+    REACHES_EDGE = /* @__PURE__ */ new Set(["tile", "tileset", "texture", "layer", "effect"]);
     SHAPE_READ_MAX = 0.7;
     FILLS = /* @__PURE__ */ new Set(["tile", "tileset", "texture", "layer"]);
     stageCheckLabels = (checks) => checks.filter((x) => x.status === "fail" || x.status === "flag").map((x) => `${x.id}:${x.status}`);
@@ -32568,7 +32759,7 @@ var require_merge = __commonJS({
 var require_addPairToJSMap = __commonJS({
   "../../node_modules/yaml/dist/nodes/addPairToJSMap.js"(exports) {
     "use strict";
-    var log = require_log();
+    var log2 = require_log();
     var merge2 = require_merge();
     var stringify2 = require_stringify();
     var identity = require_identity();
@@ -32617,7 +32808,7 @@ var require_addPairToJSMap = __commonJS({
           let jsonStr = JSON.stringify(strKey);
           if (jsonStr.length > 40)
             jsonStr = jsonStr.substring(0, 36) + '..."';
-          log.warn(ctx.doc.options.logLevel, `Keys with collection values will be stringified due to JS Object restrictions: ${jsonStr}. Set mapAsMap: true to use object keys.`);
+          log2.warn(ctx.doc.options.logLevel, `Keys with collection values will be stringified due to JS Object restrictions: ${jsonStr}. Set mapAsMap: true to use object keys.`);
           ctx.mapKeyWarned = true;
         }
         return strKey;
@@ -38034,7 +38225,7 @@ var require_public_api = __commonJS({
     var composer = require_composer();
     var Document = require_Document();
     var errors = require_errors();
-    var log = require_log();
+    var log2 = require_log();
     var identity = require_identity();
     var lineCounter = require_line_counter();
     var parser = require_parser();
@@ -38086,7 +38277,7 @@ var require_public_api = __commonJS({
       const doc2 = parseDocument2(src, options);
       if (!doc2)
         return null;
-      doc2.warnings.forEach((warning) => log.warn(doc2.options.logLevel, warning));
+      doc2.warnings.forEach((warning) => log2.warn(doc2.options.logLevel, warning));
       if (doc2.errors.length > 0) {
         if (doc2.options.logLevel !== "silent")
           throw doc2.errors[0];
@@ -40028,7 +40219,7 @@ var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
     VERSION = true ? "0.16.0" : "dev";
-    BUILD_SHA = true ? "575a6cc" : void 0;
+    BUILD_SHA = true ? "f6f62a7" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -41736,11 +41927,12 @@ async function sweepAsset(a, o = {}) {
   const h0 = resolveParams(declared, 0, {}).height;
   const runs = [];
   for (const q of plan2) {
-    let grid5;
+    let grid5, edge2;
     const failures2 = [];
     try {
       const r = await renderVersion(a, v.version, { variant: q.variant, ...q.params && { params: q.params } });
       grid5 = r.render.cells[0]?.grid;
+      edge2 = r.stages.checks.find((c) => c.id === "frame-edge")?.detail;
       failures2.push(...r.report.checks.filter((c) => c.status === "fail").map((c) => ({ what: "sprites", id: c.id, detail: c.detail ?? "" })));
     } catch (e) {
       failures2.push({ what: "sprites", id: "error", detail: e.message.split("\n")[0] });
@@ -41753,7 +41945,7 @@ async function sweepAsset(a, o = {}) {
       if (drift.length) out.push({ what: "model", id: "game-drift", detail: drift.join("; ") });
       return out;
     }));
-    runs.push({ variant: q.variant, ...q.params && { params: q.params }, values: Object.fromEntries(Object.keys(schema2).concat(Object.keys(q.params ?? {})).map((k) => [k, values[k]])), failures: failures2, grid: grid5 });
+    runs.push({ variant: q.variant, ...q.params && { params: q.params }, values: Object.fromEntries(Object.keys(schema2).concat(Object.keys(q.params ?? {})).map((k) => [k, values[k]])), failures: failures2, ...edge2 && { edge: edge2 }, grid: grid5 });
   }
   const sample3 = Math.max(1, o.sample ?? 16), plain2 = runs.filter((r) => !r.params), picked2 = [], notes = /* @__PURE__ */ new Map();
   const fmt2 = (x) => typeof x === "number" ? String(Math.round(x * 1e3) / 1e3) : JSON.stringify(x);
@@ -41763,6 +41955,8 @@ async function sweepAsset(a, o = {}) {
     if (!picked2.includes(r)) picked2.push(r);
   };
   for (const r of runs.filter((x) => x.failures.length).slice(0, sample3)) add2(r);
+  const cut2 = runs.filter((x) => x.edge && !x.failures.length);
+  if (cut2.length < runs.length / 2) for (const r of cut2.slice(0, Math.ceil(sample3 / 4))) add2(r);
   for (const [k, s2] of Object.entries(schema2)) if (isRange(s2)) {
     const by = plain2.filter((r) => typeof r.values[k] === "number").sort((x, y) => x.values[k] - y.values[k]);
     if (by.length) {
@@ -41783,12 +41977,12 @@ async function sweepAsset(a, o = {}) {
     add2(r);
   }
   const items = picked2.map((r) => ({
-    label: `v${r.variant}${r.params ? " " + Object.entries(r.params).map(([k, x]) => `${k}=${fmt2(x)}`).join(" ") : ""}${notes.has(r) ? ` (${notes.get(r).join(", ")})` : ""}${r.failures.length ? " FAIL" : ""}`,
+    label: `v${r.variant}${r.params ? " " + Object.entries(r.params).map(([k, x]) => `${k}=${fmt2(x)}`).join(" ") : ""}${notes.has(r) ? ` (${notes.get(r).join(", ")})` : ""}${r.failures.length ? " FAIL" : ""}${r.edge ? " EDGE" : ""}`,
     grid: r.grid,
     bg: a.brief.review?.bg ?? a.dir.background,
     context: contextFor(a, r.grid)
   }));
-  const failures = runs.filter((r) => r.failures.length).map(({ grid: _, ...r }) => r), pass = !failures.length;
+  const bare = runs.map(({ grid: _, ...r }) => r), failures = bare.filter((r) => r.failures.length), edges2 = bare.filter((r) => r.edge), pass = !failures.length;
   const title = `${id2} ${v.version}: ${numbers3.length}${numbers3.length < vary.variants ? ` of ${vary.variants}` : ""} variants${Object.keys(open).length ? ` + open ${Object.keys(open).join(", ")}` : ""}, ${pass ? "all pass" : `${failures.length} fail`}`;
   const sheetFile = o.sheet ? resolve8(o.sheet) : a.project ? join13(a.project.art, "sheets", `sweep-${id2}.png`) : join13(a.path, "out", `${id2}-sweep.png`);
   writeGrid(sheetFile, contactSheet(title, items, a.brief.review?.scale ?? 4, Math.min(8, Math.ceil(Math.sqrt(items.length)))));
@@ -41806,6 +42000,7 @@ async function sweepAsset(a, o = {}) {
     runs: runs.length,
     passed: pass,
     failures: failures.slice(0, 20).map((f) => ({ variant: f.variant, ...f.params && { params: f.params }, values: f.values, checks: f.failures.map((x) => `${x.what}:${x.id}`) })),
+    ...edges2.length && { edges: edges2.length },
     sheet: relative8(dirname11(a.ledgerPath), sheetFile).split("\\").join("/"),
     by: "agent"
   });
@@ -41823,6 +42018,7 @@ async function sweepAsset(a, o = {}) {
     model,
     pass,
     failures,
+    edges: edges2,
     sheet: relative8(process.cwd(), sheetFile),
     shown: items.map((x) => x.label),
     logged,
@@ -49336,10 +49532,10 @@ ${r.warnings.map((w) => `  ${w}`).join("\n")}`).join("\n") : "no brief warnings"
           }
           return typeof v === "number" && v >= 1 ? v : void 0;
         };
-        const parallel = pick6(i.parallel, "make --parallel <n>: how many maker subagents to run at once (e.g. 4)"), wave = pick6(i.wave, "make --wave <n>: how many assets to finish before starting more (e.g. 10)");
+        const parallel = pick6(i.parallel, "make --parallel <n>: how many maker subagents to run at once (e.g. 4)"), wave2 = pick6(i.wave, "make --wave <n>: how many assets to finish before starting more (e.g. 10)");
         const perAgent = pick6(i.per_agent, "make --per-agent <n>: how many assets each maker or reviewer subagent takes (e.g. 3)");
         if (perAgent !== void 0 && parallel === void 0) throw new Error("make --per-agent <n> goes with --parallel <agents>");
-        return make(ctx.project(), Array.isArray(i.ids) ? i.ids : void 0, { parallel, wave, ...perAgent !== void 0 && { perAgent } });
+        return make(ctx.project(), Array.isArray(i.ids) ? i.ids : void 0, { parallel, wave: wave2, ...perAgent !== void 0 && { perAgent } });
       },
       cli: {
         usage: "       artgen make [ids|all] [--parallel n [--per-agent k]] [--wave n]",
@@ -49485,7 +49681,7 @@ next: ${r.next.action} ${"version" in r.next ? r.next.version : ""} \u2014 ${r.n
       module: "art",
       effect: "render",
       summary: "Generate and check every variant a brief's vary block allows, with a contact sheet; exit 1 if any fails (A3).",
-      description: "Reviewed variants (A3): generate every variant number 1..vary.variants of the asset (all up to 256, a spread sample above unless all), and each open parameter's lowest, middle and highest value on a few of them; run the sprite gate on each, and the mesh and skin checks when the recipe builds a model; report each failure with its variant number and parameter values; draw a contact sheet of sample variants, always with the ones nearest each parameter's extremes. Logged in the ledger for a project's asset. artgen approve then records the approval of the set, if the sweep passed.",
+      description: "Reviewed variants (A3): generate every variant number 1..vary.variants of the asset (all up to 256, a spread sample above unless all), and each open parameter's lowest, middle and highest value on a few of them; run the sprite gate on each, and the mesh and skin checks when the recipe builds a model; report each failure with its variant number and parameter values, and flag the variants cut off at the edge of their frame; draw a contact sheet of sample variants, always with the ones nearest each parameter's extremes. Logged in the ledger for a project's asset. artgen approve then records the approval of the set, if the sweep passed.",
       params: {
         asset: assetParam(),
         sample: p.int("variants on the contact sheet (default 16)"),
@@ -49500,6 +49696,8 @@ next: ${r.next.action} ${"version" in r.next ? r.next.version : ""} \u2014 ${r.n
         text: (r) => [
           `${r.asset} ${r.version}: swept ${r.swept}${r.sampled ? ` of ${r.variants}` : ""} variants${Object.keys(r.open).length ? ` and open ${Object.keys(r.open).join(", ")}` : ""} (${r.runs} runs, ${r.model ? "sprites and model" : "sprites"}) in ${(r.ms / 1e3).toFixed(1)} s: ${r.pass ? "all pass" : `${r.failures.length} fail`}`,
           ...r.failures.slice(0, 20).map((f) => `  FAIL variant ${f.variant}${f.params ? ` ${JSON.stringify(f.params)}` : ""} ${JSON.stringify(f.values)}: ${f.failures.map((x) => `${x.what} ${x.id}${x.detail ? ` (${x.detail})` : ""}`).join("; ")}`),
+          ...r.edges.length ? [`  EDGE ${r.edges.length} of ${r.runs} runs reach the edge of their frame and were probably cut off (a flag, not a failure):`] : [],
+          ...r.edges.slice(0, 5).map((f) => `    variant ${f.variant}${f.params ? ` ${JSON.stringify(f.params)}` : ""} ${JSON.stringify(f.values)}: ${f.edge}`),
           `  sheet: ${r.sheet} (${r.shown.join(", ")})`,
           r.pass ? `next: show the user the sheet; on their word, artgen approve ${r.asset}` : "next: fix the recipe or narrow vary, then sweep again"
         ].join("\n"),
@@ -50415,14 +50613,14 @@ var init_art_mesh = __esm({
 });
 
 // ../soundgen/src/maths.ts
-function sin2(x) {
+function sin3(x) {
   x -= TAU3 * Math.floor(x / TAU3 + 0.5);
   if (x > PI / 2) x = PI - x;
   else if (x < -PI / 2) x = -PI - x;
   const y = x * x;
   return x * (1 + y * (-1 / 6 + y * (1 / 120 + y * (-1 / 5040 + y * (1 / 362880 + y * (-1 / 39916800 + y * (1 / 6227020800 + y * (-1 / 1307674368e3 + y / 355687428096e3))))))));
 }
-function exp(x) {
+function exp2(x) {
   if (x < -745) return 0;
   const n = Math.floor(x / LN2 + 0.5), r = x - n * LN2;
   let v = 1;
@@ -50455,7 +50653,7 @@ function sqrt(x) {
   for (let i = 0; i < 6; i++) g = (g + x / g) / 2;
   return g;
 }
-var PI, TAU3, LN2, LN10, cos, fromDb, toDb, semitones;
+var PI, TAU3, LN2, LN10, cos2, fromDb, toDb, semitones;
 var init_maths = __esm({
   "../soundgen/src/maths.ts"() {
     "use strict";
@@ -50463,10 +50661,10 @@ var init_maths = __esm({
     TAU3 = 2 * Math.PI;
     LN2 = 0.6931471805599453;
     LN10 = 2.302585092994046;
-    cos = (x) => sin2(x + PI / 2);
-    fromDb = (db) => exp(db * LN10 / 20);
+    cos2 = (x) => sin3(x + PI / 2);
+    fromDb = (db) => exp2(db * LN10 / 20);
     toDb = (gain) => gain > 0 ? 20 * ln2(gain) / LN10 : -Infinity;
-    semitones = (n) => exp(n * LN2 / 12);
+    semitones = (n) => exp2(n * LN2 / 12);
   }
 });
 
@@ -50554,7 +50752,7 @@ var init_dsp = __esm({
     init_maths();
     both = (r) => r() * 2 - 1;
     topOf = (rate) => rate * 0.45;
-    pole = (hz, rate) => 1 - exp(-TAU3 * hz / rate);
+    pole = (hz, rate) => 1 - exp2(-TAU3 * hz / rate);
     Filter = class {
       a1 = 0;
       a2 = 0;
@@ -50575,7 +50773,7 @@ var init_dsp = __esm({
         if (hz === this.at && q === this.q) return;
         this.at = hz;
         this.q = q;
-        const w = PI * Math.min(hz, topOf(this.rate)) / this.rate, g = sin2(w) / cos(w);
+        const w = PI * Math.min(hz, topOf(this.rate)) / this.rate, g = sin3(w) / cos2(w);
         this.k = 1 / q;
         this.a1 = 1 / (1 + g * (g + this.k));
         this.a2 = g * this.a1;
@@ -50619,7 +50817,7 @@ function pulse(m, body3, force2, rate, r) {
 }
 function ringMode(out, at4, drive, hz, amp, ring3, rate, n) {
   if (hz > topOf(rate)) return;
-  const w = TAU3 * hz / rate, d = exp(-FALL / (ring3 * rate)), c = 2 * d * cos(w), d2 = d * d, s2 = sin2(w) * amp;
+  const w = TAU3 * hz / rate, d = exp2(-FALL / (ring3 * rate)), c = 2 * d * cos2(w), d2 = d * d, s2 = sin3(w) * amp;
   const end = Math.min(out.length, at4 + n), push = Math.min(end, at4 + drive.length);
   let y1 = 0, y2 = 0, i = at4;
   for (let k = 0; i < push; i++, k++) {
@@ -50636,7 +50834,7 @@ function ringMode(out, at4, drive, hz, amp, ring3, rate, n) {
   }
 }
 function burst(out, at4, m, amp, seconds, rate, r) {
-  const n = Math.max(1, Math.round(seconds * rate)), k = m.hard >= 1 ? 1 : 1 - exp(ln2(1 - m.hard) * 44100 / rate);
+  const n = Math.max(1, Math.round(seconds * rate)), k = m.hard >= 1 ? 1 : 1 - exp2(ln2(1 - m.hard) * 44100 / rate);
   let y = 0;
   for (let i = 0; i < n; i++) {
     const u = 1 - i / n;
@@ -50732,7 +50930,7 @@ function scatter(out, b, s2, r) {
   const m = MATERIALS2[b.material], round6 = fills(b.over, s2.loop), over = round6 ? s2.loop : b.over;
   const shift2 = pitchOf(s2, b.vary, 0.2), loose = looseOf(s2.style, b.vary), rough = noiseOf(s2.style);
   for (let i = 0; i < b.count; i++) {
-    const t = r(), u = r(), size3 = b.size * exp(both(r) * b.spread * 1.3862943611198906);
+    const t = r(), u = r(), size3 = b.size * exp2(both(r) * b.spread * 1.3862943611198906);
     const at4 = round6 ? t : t * t, amp = (0.2 + 0.8 * u * u) * (round6 ? 1 : 1 - b.fall * at4);
     blow(out, at4 * over, m, makeBody(m, m.pitch / size3 * shift2, s2.style.ring, loose, b.vary, r), amp, b.force * (0.5 + 0.5 * u), rough, size3, s2.rate, r);
   }
@@ -50743,7 +50941,7 @@ function scrape(out, b, s2, r) {
   const body3 = makeBody(m, hz, s2.style.ring, looseOf(s2.style, b.vary), b.vary, r), pace = 1 + both(r) * b.vary * 0.4;
   const drive = new Float64Array(Math.min(out.length, Math.round(b.length * s2.rate) + 1)), rough = noiseOf(s2.style) * body3.noise;
   for (let t = 0; t < b.length; ) {
-    const arc = sin2(PI * t / b.length), amp = (0.3 + 0.7 * arc) * (0.75 + 0.5 * r()), at4 = Math.round(t * s2.rate), p2 = pulse(m, body3, b.force, s2.rate, r);
+    const arc = sin3(PI * t / b.length), amp = (0.3 + 0.7 * arc) * (0.75 + 0.5 * r()), at4 = Math.round(t * s2.rate), p2 = pulse(m, body3, b.force, s2.rate, r);
     for (let i = 0; i < p2.length && at4 + i < drive.length; i++) drive[at4 + i] += p2[i] * amp;
     burst(out, at4, m, 0.15 * m.noise * rough * amp, Math.min(m.burst, 6e-3), s2.rate, r);
     t += (1 + both(r) * 0.2) / Math.max(1, (b.rate + (b.peak - b.rate) * arc) * pace);
@@ -50760,12 +50958,12 @@ function flow(out, b, s2, r) {
   const one = new Filter(rate, mid, q), two4 = new Filter(rate, mid, q);
   const noise = new Float64Array(n);
   for (let i = 0; i < n; i++) noise[i] = both(r);
-  const loud = (t) => 1 - moves * 0.45 * (1 + 0.6 * sin2(TAU3 * (f1 * t + p3)) + 0.4 * sin2(TAU3 * (f22 * t + p4)));
+  const loud = (t) => 1 - moves * 0.45 * (1 + 0.6 * sin3(TAU3 * (f1 * t + p3)) + 0.4 * sin3(TAU3 * (f22 * t + p4)));
   const squeeze = Math.min(1, b.length / Math.max(b.length, b.attack + b.decay)), rise = b.attack * squeeze * rate, fall = b.decay * squeeze * rate, end = b.length * rate;
   for (let pass = round6 ? 0 : 1; pass < 2; pass++) {
     for (let i = 0; i < n; i += STEP3) {
       const t = i / rate, m = Math.min(STEP3, n - i), a = loud(t), z = loud(t + m / rate);
-      const hz = mid * exp(half * moves * (0.6 * sin2(TAU3 * (f1 * t + p1)) + 0.4 * sin2(TAU3 * (f22 * t + p2))));
+      const hz = mid * exp2(half * moves * (0.6 * sin3(TAU3 * (f1 * t + p1)) + 0.4 * sin3(TAU3 * (f22 * t + p2))));
       one.tune(hz, q);
       two4.tune(hz, q);
       for (let j = 0; j < m; j++) {
@@ -50786,15 +50984,15 @@ function flow(out, b, s2, r) {
 function tone(out, b, s2, r) {
   const { rate } = s2, one = b.attack + b.hold + b.decay, shift2 = pitchOf(s2, b.vary, 0.15), top = topOf(rate);
   const loud = 1 - r() * b.vary * 0.2 * (s2.variant ? 1 : 0);
-  const alpha = b.cutoff > 0 ? 1 - exp(-TAU3 * b.cutoff / rate) : 1;
+  const alpha = b.cutoff > 0 ? 1 - exp2(-TAU3 * b.cutoff / rate) : 1;
   for (let k = 0; k < b.repeat; k++) {
     const from = Math.round(k * (one + b.gap) * rate), n = Math.round(one * rate);
     let p2 = 0, filtered = 0;
     for (let i = 0; i < n && from + i < out.length; i++) {
       const t = i / rate, x = b.decay > 0 ? Math.max(0, (t - b.attack - b.hold) / b.decay) : 0;
       const e = t < b.attack ? t / b.attack : (1 - x) * (1 - x);
-      const hz = (b.pitch + b.slide * t / one) * shift2 * (b.vibrato ? 1 + b.vibrato * sin2(TAU3 * b["vibrato-rate"] * t) : 1), d = Math.max(0, Math.min(hz, top)) / rate;
-      const v = b.wave === "noise" ? both(r) : b.wave === "sine" ? sin2(TAU3 * p2) : b.wave === "triangle" ? p2 < 0.25 ? 4 * p2 : p2 < 0.75 ? 2 - 4 * p2 : 4 * p2 - 4 : d === 0 ? 0 : b.wave === "saw" ? saw(p2, d) : square(p2, d);
+      const hz = (b.pitch + b.slide * t / one) * shift2 * (b.vibrato ? 1 + b.vibrato * sin3(TAU3 * b["vibrato-rate"] * t) : 1), d = Math.max(0, Math.min(hz, top)) / rate;
+      const v = b.wave === "noise" ? both(r) : b.wave === "sine" ? sin3(TAU3 * p2) : b.wave === "triangle" ? p2 < 0.25 ? 4 * p2 : p2 < 0.75 ? 2 - 4 * p2 : 4 * p2 - 4 : d === 0 ? 0 : b.wave === "saw" ? saw(p2, d) : square(p2, d);
       filtered = alpha === 1 ? v : filtered + alpha * (v - filtered);
       out[from + i] += filtered * e * loud;
       p2 += d;
@@ -51166,12 +51364,12 @@ function pad(s2, n) {
 function drone(s2, n) {
   const rise = Math.min(1.2, n.length * 0.4), fall = 1.5;
   const turns = Math.max(1, Math.round(s2.seconds * 0.12)), start = s2.r();
-  const cutoff = (t) => (220 + n.hz) * (1.6 + 1.1 * sin2(TAU3 * ((n.at + t) / s2.seconds * turns + start)));
+  const cutoff = (t) => (220 + n.hz) * (1.6 + 1.1 * sin3(TAU3 * ((n.at + t) / s2.seconds * turns + start)));
   play(s2, n, n.length + fall, (b) => saws(b, s2, n.hz, [0.997, 1, 1.0025, 0.5], cutoff, (t) => envelope(t, rise, n.length, fall)), 0.1);
 }
 function bass(s2, n) {
   const fall = 0.08;
-  play(s2, n, n.length + fall, (b) => saws(b, s2, n.hz, [1], (t) => n.hz * (2 + 6 * exp(-t * 7)) + 60, (t) => envelope(t, 6e-3, n.length, fall) * (0.45 + 0.55 * exp(-t * 2.5))), 0.5);
+  play(s2, n, n.length + fall, (b) => saws(b, s2, n.hz, [1], (t) => n.hz * (2 + 6 * exp2(-t * 7)) + 60, (t) => envelope(t, 6e-3, n.length, fall) * (0.45 + 0.55 * exp2(-t * 2.5))), 0.5);
 }
 function lead(s2, n) {
   const fall = 0.12, d = n.hz / s2.rate, f = new Filter(s2.rate, 1e3);
@@ -51179,9 +51377,9 @@ function lead(s2, n) {
     let p2 = 0;
     for (let i = 0; i < b.length; i++) {
       const t = i / s2.rate;
-      if (i % 32 === 0) f.tune(n.hz * (3 + 3 * exp(-t * 5)) + 200);
+      if (i % 32 === 0) f.tune(n.hz * (3 + 3 * exp2(-t * 5)) + 200);
       f.step(0.6 * saw(p2, d) - 0.4 * square(p2, d));
-      b[i] = f.low * envelope(t, 0.015, n.length, fall) * (0.7 + 0.3 * exp(-t * 4));
+      b[i] = f.low * envelope(t, 0.015, n.length, fall) * (0.7 + 0.3 * exp2(-t * 4));
       p2 += d;
       if (p2 >= 1) p2 -= 1;
     }
@@ -51189,7 +51387,7 @@ function lead(s2, n) {
 }
 function pluck(s2, n) {
   const { rate, r } = s2, period = rate / n.hz, whole = Math.max(2, Math.floor(period - 0.6)), rest = period - 0.5 - whole, c = (1 - rest) / (1 + rest);
-  const ring3 = 2.4 * s2.ring, line3 = new Float64Array(whole), keep = exp(-6.907755278982137 * period / (rate * ring3));
+  const ring3 = 2.4 * s2.ring, line3 = new Float64Array(whole), keep = exp2(-6.907755278982137 * period / (rate * ring3));
   for (let i = 0; i < whole; i++) line3[i] = both(r);
   for (let k = 0; k < 2; k++) for (let i = 1; i < whole; i++) line3[i] = (line3[i] + line3[i - 1]) / 2;
   let mean3 = 0, energy2 = 0;
@@ -51222,7 +51420,7 @@ function drum(s2, n) {
     for (let i = 0; i < b.length; i++) {
       const u = 1 - i / b.length, u2 = u * u, u4 = u2 * u2, u12 = u4 * u4 * u4;
       p2 += (52 + 70 * u12) / s2.rate;
-      b[i] = sin2(TAU3 * p2) * u2 + both(s2.r) * 0.12 * u12 * u12 * u12 * Math.min(1, i / (5e-4 * s2.rate));
+      b[i] = sin3(TAU3 * p2) * u2 + both(s2.r) * 0.12 * u12 * u12 * u12 * Math.min(1, i / (5e-4 * s2.rate));
     }
   }, 0.6);
 }
@@ -51365,8 +51563,8 @@ var init_tune = __esm({
 function fft(n) {
   const c = new Float64Array(n / 2), s2 = new Float64Array(n / 2), order = new Uint32Array(n);
   for (let i = 0; i < n / 2; i++) {
-    c[i] = cos(TAU3 * i / n);
-    s2[i] = -sin2(TAU3 * i / n);
+    c[i] = cos2(TAU3 * i / n);
+    s2[i] = -sin3(TAU3 * i / n);
   }
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;

@@ -633,6 +633,132 @@ function hashString(s) {
   return (h1 >>> 0).toString(16).padStart(8, "0") + (h22 >>> 0).toString(16).padStart(8, "0");
 }
 
+// ../artgen-primitives/src/lib/exact.ts
+var exact_exports = {};
+__export(exact_exports, {
+  acos: () => acos,
+  atan: () => atan,
+  atan2: () => atan2,
+  cos: () => cos,
+  exp: () => exp,
+  hypot: () => hypot,
+  log: () => log,
+  pow: () => pow,
+  sin: () => sin
+});
+var PIO2_HI = 1.5707963267341256;
+var PIO2_LO = 6077100506506192e-26;
+var LN2_HI = 0.6931471803691238;
+var LN2_LO = 19082149292705877e-26;
+function sinNear(x, y) {
+  const z = x * x, v = z * x;
+  const r = 0.00833333333332249 + z * (-1984126982985795e-19 + z * (27557313707070068e-22 + z * (-25050760253406863e-24 + z * 158969099521155e-24)));
+  return x - (z * (0.5 * y - v * r) - y - v * -0.16666666666666632);
+}
+function cosNear(x, y) {
+  const z = x * x;
+  const r = z * (0.0416666666666666 + z * (-0.001388888888887411 + z * (2480158728947673e-20 + z * (-27557314351390663e-23 + z * (2087572321298175e-24 + z * -11359647557788195e-27)))));
+  const half = 0.5 * z, w = 1 - half;
+  return w + (1 - w - half + (z * r - x * y));
+}
+function wave(x, quarter2) {
+  const n = Math.floor(x / (Math.PI / 2) + 0.5), r = x - n * PIO2_HI, w = n * PIO2_LO, a = r - w, b = r - a - w;
+  const q = n + quarter2, k = q - 4 * Math.floor(q / 4);
+  return k === 0 ? sinNear(a, b) : k === 1 ? cosNear(a, b) : k === 2 ? -sinNear(a, b) : -cosNear(a, b);
+}
+var sin = (x) => x === 0 ? x : wave(x, 0);
+var cos = (x) => wave(x, 1);
+var ATAN = [
+  0.3333333333333293,
+  -0.19999999999876483,
+  0.14285714272503466,
+  -0.11111110405462356,
+  0.09090887133436507,
+  -0.0769187620504483,
+  0.06661073137387531,
+  -0.058335701337905735,
+  0.049768779946159324,
+  -0.036531572744216916,
+  0.016285820115365782
+];
+function atan(x) {
+  const a = Math.abs(x);
+  let t = a, hi = 0, lo = 0;
+  if (a >= 2.4375) {
+    t = -1 / a;
+    hi = 1.5707963267948966;
+    lo = 6123233995736766e-32;
+  } else if (a >= 1.1875) {
+    t = (a - 1.5) / (1 + 1.5 * a);
+    hi = 0.982793723247329;
+    lo = 13903311031230998e-33;
+  } else if (a >= 0.6875) {
+    t = (a - 1) / (a + 1);
+    hi = 0.7853981633974483;
+    lo = 3061616997868383e-32;
+  } else if (a >= 0.4375) {
+    t = (2 * a - 1) / (2 + a);
+    hi = 0.4636476090008061;
+    lo = 22698777452961687e-33;
+  }
+  const z = t * t, w = z * z;
+  const s1 = z * (ATAN[0] + w * (ATAN[2] + w * (ATAN[4] + w * (ATAN[6] + w * (ATAN[8] + w * ATAN[10])))));
+  const s2 = w * (ATAN[1] + w * (ATAN[3] + w * (ATAN[5] + w * (ATAN[7] + w * ATAN[9]))));
+  if (!hi) return x - x * (s1 + s2);
+  const v = hi - (t * (s1 + s2) - lo - t);
+  return x < 0 ? -v : v;
+}
+function atan2(y, x) {
+  const PI_LO = 12246467991473532e-32, down = y < 0 || Object.is(y, -0);
+  if (y === 0) return x < 0 || Object.is(x, -0) ? down ? -Math.PI : Math.PI : y;
+  if (x === 0) return down ? -Math.PI / 2 : Math.PI / 2;
+  const v = atan(Math.abs(y / x));
+  if (x > 0) return down ? -v : v;
+  return down ? v - PI_LO - Math.PI : Math.PI - (v - PI_LO);
+}
+var acos = (x) => atan2(Math.sqrt((1 - x) * (1 + x)), x);
+function exp(x) {
+  if (x > 709.782712893384) return Infinity;
+  if (x < -745.1332191019411) return 0;
+  const k = Math.abs(x) > 0.5 * Math.LN2 ? Math.floor(x / Math.LN2 + 0.5) : 0, hi = x - k * LN2_HI, lo = k * LN2_LO, r = hi - lo, t = r * r;
+  const c = r - t * (0.16666666666666602 + t * (-0.0027777777777015593 + t * (6613756321437934e-20 + t * (-16533902205465252e-22 + t * 41381367970572385e-24))));
+  let v = k ? 1 - (lo - r * c / (2 - c) - hi) : 1 - (r * c / (c - 2) - r);
+  for (let i = 0; i < k; i++) v *= 2;
+  for (let i = 0; i > k; i--) v /= 2;
+  return v;
+}
+function log(x) {
+  if (!(x > 0)) return x === 0 ? -Infinity : NaN;
+  if (x === Infinity) return x;
+  let k = 0;
+  while (x >= Math.SQRT2) {
+    x /= 2;
+    k++;
+  }
+  while (x < Math.SQRT1_2) {
+    x *= 2;
+    k--;
+  }
+  const f = x - 1, s = f / (2 + f), z = s * s, w = z * z, half = 0.5 * f * f;
+  const r = w * (0.3999999999940942 + w * (0.22222198432149784 + w * 0.15313837699209373)) + z * (0.6666666666666735 + w * (0.2857142874366239 + w * (0.1818357216161805 + w * 0.14798198605116586)));
+  return k * LN2_HI - (half - (s * (half + r) + k * LN2_LO) - f);
+}
+function pow(x, y) {
+  if (Number.isInteger(y) && Math.abs(y) <= 64) {
+    let v = 1;
+    for (let i = Math.abs(y); i > 0; i--) v *= x;
+    return y < 0 ? 1 / v : v;
+  }
+  return x === 0 ? y > 0 ? 0 : Infinity : exp(y * log(x));
+}
+function hypot(x, y) {
+  const a = Math.abs(x), b = Math.abs(y), max2 = a > b ? a : b;
+  if (max2 === 0) return 0;
+  if (max2 === Infinity) return max2;
+  const p2 = a / max2 * (a / max2), q = b / max2, sum = p2 + q * q;
+  return Math.sqrt(sum) * max2;
+}
+
 // ../artgen-primitives/src/lib/noise.ts
 var hash2 = (i, j, seed) => {
   let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed, 2246822519);
@@ -642,13 +768,13 @@ var hash2 = (i, j, seed) => {
 var mod = (a, b) => (a % b + b) % b;
 var smooth = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 function pGradient(x, y, o) {
-  const oct = o.octaves ?? 1, g = o.gain ?? 0.5, seed = o.seed ?? 1;
+  const oct = o.octaves ?? 1, g = o.gain ?? 0.5, seed = o.seed ?? 1, { cos: cos2, sin: sin2 } = o.exact ? exact_exports : Math;
   let sum = 0, amp = 1, norm2 = 0, cx = o.cells ?? 4, cy = o.cellsY ?? cx;
   for (let k = 0; k < oct; k++) {
     const fx = x / o.w * cx, fy = y / o.h * cy, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, u = smooth(tx), v = smooth(ty);
     const grad = (a, b, dx, dy) => {
       const t = hash2(mod(a, cx), mod(b, cy), seed + k * 7919) * Math.PI * 2;
-      return Math.cos(t) * dx + Math.sin(t) * dy;
+      return cos2(t) * dx + sin2(t) * dy;
     };
     const n00 = grad(i, j, tx, ty), n10 = grad(i + 1, j, tx - 1, ty), n01 = grad(i, j + 1, tx, ty - 1), n11 = grad(i + 1, j + 1, tx - 1, ty - 1);
     const nx0 = n00 + (n10 - n00) * u, nx1 = n01 + (n11 - n01) * u;
@@ -663,8 +789,8 @@ function pGradient(x, y, o) {
 
 // ../artgen-mapgen/src/map/geometry.ts
 function coverage(s, x, y, soft = false) {
-  const fall = (d, r) => d >= r ? 0 : !soft || d <= r * 0.4 ? 1 : 0.5 + 0.5 * Math.cos((d - r * 0.4) / (r * 0.6) * Math.PI);
-  if ("circle" in s) return fall(Math.hypot(x - s.circle[0], y - s.circle[1]), s.circle[2]);
+  const fall = (d, r) => d >= r ? 0 : !soft || d <= r * 0.4 ? 1 : 0.5 + 0.5 * cos((d - r * 0.4) / (r * 0.6) * Math.PI);
+  if ("circle" in s) return fall(hypot(x - s.circle[0], y - s.circle[1]), s.circle[2]);
   if ("poly" in s) {
     const p2 = s.poly;
     let inside = false;
@@ -676,12 +802,12 @@ function coverage(s, x, y, soft = false) {
   return fall(distToPolyline(s.stroke, x, y), s.width / 2);
 }
 function distToPolyline(p2, x, y) {
-  if (p2.length === 2) return Math.hypot(x - p2[0], y - p2[1]);
+  if (p2.length === 2) return hypot(x - p2[0], y - p2[1]);
   let best = Infinity;
   for (let i = 2; i < p2.length; i += 2) {
     const ax = p2[i - 2], ay = p2[i - 1], dx = p2[i] - ax, dy = p2[i + 1] - ay, l2 = dx * dx + dy * dy;
     const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    best = Math.min(best, hypot(x - ax - t * dx, y - ay - t * dy));
   }
   return best;
 }
@@ -777,7 +903,7 @@ function weights(spec, f, area3, blend, mode) {
   let core2 = 0;
   if (inner) for (let n = 0; n < inner.length; n++) core2 = Math.max(core2, inner[n]);
   const lead = inner ? Math.min(blend * 0.2, core2 * 0.2) : 0, amp = inner ? Math.min(blend * 0.3, core2 * 0.3) : blend * 0.4, ramp = blend * 0.25;
-  const noise = (scale, seed) => ({ w: f.w * 4, h: f.h * 4, cells: Math.max(2, Math.round(4 * spec.cols / (spec.gen.feature * scale))), cellsY: Math.max(2, Math.round(4 * spec.rows / (spec.gen.feature * scale))), octaves: 2, seed: spec.seed + seed });
+  const noise = (scale, seed) => ({ w: f.w * 4, h: f.h * 4, cells: Math.max(2, Math.round(4 * spec.cols / (spec.gen.feature * scale))), cellsY: Math.max(2, Math.round(4 * spec.rows / (spec.gen.feature * scale))), octaves: 2, seed: spec.seed + seed, exact: true });
   const waves = mode === "wet" ? [noise(0.26, 303), noise(0.11, 509)] : mode === "land" ? [noise(1, 709)] : [];
   const w = new Float32Array(f.w * f.h);
   for (let n = 0; n < w.length; n++) {
@@ -791,7 +917,7 @@ function weights(spec, f, area3, blend, mode) {
     let v = 0;
     if (waves.length) v = Math.max(-1, Math.min(1, (waves.reduce((t, o) => t + pGradient(i + f.w, j + f.h, o), 0) - waves.length / 2) * (wet ? 2.6 : 3)));
     const a = inner ? amp : amp * Math.min(1, signed / ramp), s = Math.max(0, signed + lead + v * a) / (blend + lead);
-    w[n] = s >= 1 ? 0 : (1 - s) ** 3;
+    w[n] = s >= 1 ? 0 : pow(1 - s, 3);
   }
   return w;
 }
@@ -802,7 +928,7 @@ var intersect = (a, b) => {
 function streamCurve(p2) {
   const n = p2.length / 2, out = [p2[0], p2[1]], P = (i) => [p2[Math.max(0, Math.min(n - 1, i)) * 2], p2[Math.max(0, Math.min(n - 1, i)) * 2 + 1]];
   for (let i = 0; i < n - 1; i++) {
-    const [p0, p1, p22, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)], k = Math.max(2, Math.ceil(Math.hypot(p22[0] - p1[0], p22[1] - p1[1]) / 0.5));
+    const [p0, p1, p22, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)], k = Math.max(2, Math.ceil(hypot(p22[0] - p1[0], p22[1] - p1[1]) / 0.5));
     for (let s = 1; s <= k; s++) {
       const t = s / k, t2 = t * t, t3 = t2 * t;
       out.push(...[0, 1].map((a) => 0.5 * (2 * p1[a] + (p22[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p22[a] - p3[a]) * t2 + (3 * p1[a] - p0[a] - 3 * p22[a] + p3[a]) * t3)));
@@ -819,7 +945,7 @@ function shapeGround(spec, f, raw, seaLevel, margin) {
     if (r.kind !== "path" || r.path !== "stream") continue;
     const p2 = streamCurve(r.points), valley = Math.min(feature * 0.5, 4), steps = [];
     for (let i = 0; i < p2.length - 2; i += 2) {
-      const len = Math.hypot(p2[i + 2] - p2[i], p2[i + 3] - p2[i + 1]), k = Math.max(1, Math.ceil(len * f.res));
+      const len = hypot(p2[i + 2] - p2[i], p2[i + 3] - p2[i + 1]), k = Math.max(1, Math.ceil(len * f.res));
       for (let s = 0; s < k; s++) steps.push([p2[i] + (p2[i + 2] - p2[i]) * s / k, p2[i + 1] + (p2[i + 3] - p2[i + 1]) * s / k]);
     }
     steps.push([p2[p2.length - 2], p2[p2.length - 1]]);
@@ -839,7 +965,7 @@ function shapeGround(spec, f, raw, seaLevel, margin) {
     for (let k = 0; k < strokes; k++) {
       const [sx, sy] = steps[k], x0 = Math.max(0, Math.floor((sx - reach) * f.res)), x1 = Math.min(f.w - 1, Math.ceil((sx + reach) * f.res)), y0 = Math.max(0, Math.floor((sy - reach) * f.res)), y1 = Math.min(f.h - 1, Math.ceil((sy + reach) * f.res));
       for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
-        const d = Math.hypot((i + 0.5) / f.res - sx, (j + 0.5) / f.res - sy), n = j * f.w + i;
+        const d = hypot((i + 0.5) / f.res - sx, (j + 0.5) / f.res - sy), n = j * f.w + i;
         if (d < best[n]) {
           best[n] = d;
           bedAt[n] = smooth3[k];
@@ -848,7 +974,7 @@ function shapeGround(spec, f, raw, seaLevel, margin) {
     }
     for (let n = 0; n < N2; n++) {
       if (best[n] >= reach) continue;
-      const wgt = 0.5 + 0.5 * Math.cos(best[n] / reach * Math.PI), target = Math.min(raw[n], bedAt[n]);
+      const wgt = 0.5 + 0.5 * cos(best[n] / reach * Math.PI), target = Math.min(raw[n], bedAt[n]);
       raw[n] += (target - raw[n]) * wgt;
     }
   }
@@ -964,7 +1090,7 @@ function routeRoad(points2, f, elev, wet) {
       }
       return top;
     };
-    const goal = tj * W3 + ti, h = (i, j) => Math.hypot(i - ti, j - tj) * unit;
+    const goal = tj * W3 + ti, h = (i, j) => hypot(i - ti, j - tj) * unit;
     dist[sj * W3 + si] = 0;
     key2[sj * W3 + si] = h(si, sj);
     push(sj * W3 + si);
@@ -977,7 +1103,7 @@ function routeRoad(points2, f, elev, wet) {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const x = i + di, y = j + dj, m = y * W3 + x;
         if (!di && !dj || x < 0 || y < 0 || x >= W3 || y >= H || done[m]) continue;
-        const len = Math.hypot(di, dj) * unit, rise = Math.abs(elev[at4(x, y)] - elev[at4(i, j)]);
+        const len = hypot(di, dj) * unit, rise = Math.abs(elev[at4(x, y)] - elev[at4(i, j)]);
         const c = dist[n] + len + rise * 40 + (wet[at4(x, y)] ? len * 3 : 0);
         if (c < dist[m]) {
           dist[m] = c;
@@ -1117,7 +1243,7 @@ function simplifyLine(l, eps) {
   keep[0] = keep[n - 1] = 1;
   const stack = [[0, n - 1]];
   while (stack.length) {
-    const [a, b] = stack.pop(), ax = p2[a * 2], ay = p2[a * 2 + 1], dx = p2[b * 2] - ax, dy = p2[b * 2 + 1] - ay, len = Math.hypot(dx, dy) || 1;
+    const [a, b] = stack.pop(), ax = p2[a * 2], ay = p2[a * 2 + 1], dx = p2[b * 2] - ax, dy = p2[b * 2 + 1] - ay, len = hypot(dx, dy) || 1;
     let best = -1, far = 0;
     for (let i = a + 1; i < b; i++) {
       const d = Math.abs((p2[i * 2] - ax) * dy - (p2[i * 2 + 1] - ay) * dx) / len;
@@ -1156,7 +1282,7 @@ function simplifyShared(outlines, eps) {
     const q = flip ? reversed2(p2) : p2;
     let far = 0, at4 = 0;
     if (!before(q, 0, n - 1)) for (let i = 1; i < n - 1; i++) {
-      const d = Math.hypot(q[i * 2] - q[0], q[i * 2 + 1] - q[1]);
+      const d = hypot(q[i * 2] - q[0], q[i * 2 + 1] - q[1]);
       if (d > far) {
         far = d;
         at4 = i;
@@ -1189,7 +1315,7 @@ function simplifyShared(outlines, eps) {
 }
 var lineLength = (p2) => {
   let s = 0;
-  for (let i = 2; i < p2.length; i += 2) s += Math.hypot(p2[i] - p2[i - 2], p2[i + 1] - p2[i - 1]);
+  for (let i = 2; i < p2.length; i += 2) s += hypot(p2[i] - p2[i - 2], p2[i + 1] - p2[i - 1]);
   return s;
 };
 function pathData(lines2, k = 1) {
@@ -1229,7 +1355,7 @@ function blur(f, w, h, r, passes = 1) {
 }
 function heightField(spec, w, h) {
   const g = spec.gen, R2 = 4, cells = Math.max(2, Math.round(R2 * Math.max(spec.cols, spec.rows) / g.feature));
-  const opts = { w: w * R2, h: h * R2, cells, cellsY: Math.max(2, Math.round(cells * h / w)), octaves: 5, gain: 0.35 + g.roughness * 0.25, seed: spec.seed };
+  const opts = { w: w * R2, h: h * R2, cells, cellsY: Math.max(2, Math.round(cells * h / w)), octaves: 5, gain: 0.35 + g.roughness * 0.25, seed: spec.seed, exact: true };
   const r = rng(spec.seed), ox = Math.floor(r() * w * (R2 - 1)), oy = Math.floor(r() * h * (R2 - 1));
   const f = new Float32Array(w * h);
   let lo = Infinity, hi = -Infinity;
@@ -1237,14 +1363,14 @@ function heightField(spec, w, h) {
     let v = pGradient(i + ox, j + oy, opts);
     if (g.land === "island") {
       const dx = (i + 0.5) / w - 0.5, dy = (j + 0.5) / h - 0.5;
-      v -= Math.pow(Math.hypot(dx, dy) * 2, 2.2) * 0.55;
+      v -= pow(hypot(dx, dy) * 2, 2.2) * 0.55;
     }
     f[j * w + i] = v;
     lo = Math.min(lo, v);
     hi = Math.max(hi, v);
   }
   const k = 1.7 - g.relief * 1.1;
-  for (let n = 0; n < f.length; n++) f[n] = Math.pow((f[n] - lo) / (hi - lo || 1), k);
+  for (let n = 0; n < f.length; n++) f[n] = pow((f[n] - lo) / (hi - lo || 1), k);
   return f;
 }
 function fillDepressions(h, w, hh, water2) {
@@ -1304,8 +1430,8 @@ function traceRivers(spec, filled, elev, water2, w, h, res, wet, blocked) {
   cands.sort((a, b) => elev[b] - elev[a]);
   const spacing = Math.max(spec.cols, spec.rows) / (n + 1) * res, sources = [];
   for (let tries = 0; tries < 400 && sources.length < n && cands.length; tries++) {
-    const k = cands[Math.floor(Math.pow(r(), 2) * cands.length)], x = k % w, y = (k - x) / w;
-    if (sources.every((s) => Math.hypot(s % w - x, Math.floor(s / w) - y) > spacing)) sources.push(k);
+    const k = cands[Math.floor(pow(r(), 2) * cands.length)], x = k % w, y = (k - x) / w;
+    if (sources.every((s) => hypot(s % w - x, Math.floor(s / w) - y) > spacing)) sources.push(k);
   }
   const out = [];
   for (const s of sources) {
@@ -1342,10 +1468,10 @@ function toShore(pts2, water2) {
   for (let i = 2; i < n; i++) if (water2(pts2[i * 2], pts2[i * 2 + 1])) return pts2.slice(0, (i + 1) * 2);
   const ex = pts2[n * 2 - 2], ey = pts2[n * 2 - 1];
   let k = n - 2, dx = 0, dy = 0;
-  while (k > 0 && Math.hypot(ex - pts2[k * 2], ey - pts2[k * 2 + 1]) < 0.5) k--;
+  while (k > 0 && hypot(ex - pts2[k * 2], ey - pts2[k * 2 + 1]) < 0.5) k--;
   dx = ex - pts2[k * 2];
   dy = ey - pts2[k * 2 + 1];
-  const len = Math.hypot(dx, dy);
+  const len = hypot(dx, dy);
   if (!len) return null;
   for (let d = 0.1; d <= 3; d += 0.1) {
     const x = ex + dx / len * d, y = ey + dy / len * d;
@@ -1366,13 +1492,13 @@ function resample(p2, step) {
   const out = [p2[0], p2[1]];
   let carry = 0;
   for (let i = 2; i < p2.length; i += 2) {
-    const ax = p2[i - 2], ay = p2[i - 1], seg = Math.hypot(p2[i] - ax, p2[i + 1] - ay);
+    const ax = p2[i - 2], ay = p2[i - 1], seg = hypot(p2[i] - ax, p2[i + 1] - ay);
     let d = step - carry;
     for (; d <= seg; d += step) out.push(ax + (p2[i] - ax) * d / seg, ay + (p2[i + 1] - ay) * d / seg);
     carry = seg - (d - step);
   }
   const n = out.length;
-  if (Math.hypot(out[n - 2] - p2[p2.length - 2], out[n - 1] - p2[p2.length - 1]) > step * 0.3) out.push(p2[p2.length - 2], p2[p2.length - 1]);
+  if (hypot(out[n - 2] - p2[p2.length - 2], out[n - 1] - p2[p2.length - 1]) > step * 0.3) out.push(p2[p2.length - 2], p2[p2.length - 1]);
   else {
     out[n - 2] = p2[p2.length - 2];
     out[n - 1] = p2[p2.length - 1];
@@ -1384,20 +1510,20 @@ function riverRibbon(line3, W3, mouth) {
   if (mouth) {
     const n2 = p2.length / 2, ex = p2[n2 * 2 - 2], ey = p2[n2 * 2 - 1];
     let k = n2 - 2;
-    while (k > 0 && Math.hypot(ex - p2[k * 2], ey - p2[k * 2 + 1]) < W3 * 2) k--;
-    const dx = ex - p2[k * 2], dy = ey - p2[k * 2 + 1], len = Math.hypot(dx, dy) || 1;
+    while (k > 0 && hypot(ex - p2[k * 2], ey - p2[k * 2 + 1]) < W3 * 2) k--;
+    const dx = ex - p2[k * 2], dy = ey - p2[k * 2 + 1], len = hypot(dx, dy) || 1;
     p2 = [...p2, ex + dx / len * W3 * FLARE_WATER, ey + dy / len * W3 * FLARE_WATER];
   }
   const c = resample(p2, Math.min(0.1, W3 * 0.4)), n = c.length / 2, s = [0];
-  for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1]));
+  for (let i = 1; i < n; i++) s.push(s[i - 1] + hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1]));
   const L2 = s[n - 1] || 1, shore = mouth ? Math.max(L2 * 0.5, L2 - W3 * FLARE_WATER) : L2;
   const widths = s.map((d) => {
-    const base = W3 * (SOURCE + (1 - SOURCE) * Math.pow(Math.min(d, shore) / shore, 0.6));
+    const base = W3 * (SOURCE + (1 - SOURCE) * pow(Math.min(d, shore) / shore, 0.6));
     return mouth ? base * (1 + FLARE * smoothstep((d - (shore - W3 * FLARE_LAND)) / (W3 * (FLARE_LAND + FLARE_WATER)))) : base;
   });
   const nx = [], ny = [];
   for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), tx = c[b * 2] - c[a * 2], ty = c[b * 2 + 1] - c[a * 2 + 1], tl = Math.hypot(tx, ty) || 1;
+    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), tx = c[b * 2] - c[a * 2], ty = c[b * 2 + 1] - c[a * 2 + 1], tl = hypot(tx, ty) || 1;
     nx.push(-ty / tl);
     ny.push(tx / tl);
   }
@@ -1405,7 +1531,7 @@ function riverRibbon(line3, W3, mouth) {
   const cap = (i, dir, from) => {
     const out = [], r = widths[i] / 2, tx = ny[i] * dir, ty = -nx[i] * dir;
     for (let k = 1; k < 8; k++) {
-      const a = k / 8 * Math.PI, cs = Math.cos(a) * from, sn = Math.sin(a);
+      const a = k / 8 * Math.PI, cs = cos(a) * from, sn = sin(a);
       out.push(c[i * 2] + r * (nx[i] * cs + tx * sn), c[i * 2 + 1] + r * (ny[i] * cs + ty * sn));
     }
     return out;
@@ -1419,7 +1545,7 @@ function riverRibbon(line3, W3, mouth) {
 }
 function smoothLine(pts2, res) {
   const thin = [pts2[0], pts2[1]];
-  for (let i = 2; i < pts2.length - 2; i += 2) if (Math.hypot(pts2[i] - thin[thin.length - 2], pts2[i + 1] - thin[thin.length - 1]) >= 0.5) thin.push(pts2[i], pts2[i + 1]);
+  for (let i = 2; i < pts2.length - 2; i += 2) if (hypot(pts2[i] - thin[thin.length - 2], pts2[i + 1] - thin[thin.length - 1]) >= 0.5) thin.push(pts2[i], pts2[i + 1]);
   thin.push(pts2[pts2.length - 2], pts2[pts2.length - 1]);
   return simplifyLine(chaikin({ pts: thin, closed: false }, 3), 0.15 / res).pts;
 }
@@ -1501,7 +1627,7 @@ function classify(e, m, local) {
   if (m < 0.6) return T.grass;
   return T.forest;
 }
-var leastPatch = (spec) => Math.round(Math.pow(spec.gen.simplify * RESOLUTION[spec.preset] * 0.55, 2));
+var leastPatch = (spec) => Math.round(pow(spec.gen.simplify * RESOLUTION[spec.preset] * 0.55, 2));
 function generateMap(spec) {
   const res = RESOLUTION[spec.preset], w = spec.cols * res, h = spec.rows * res, N2 = w * h, g = spec.gen;
   const field = { res, w, h };
@@ -1535,7 +1661,7 @@ function generateMap(spec) {
   const near3 = new Float32Array(N2);
   for (let n = 0; n < N2; n++) near3[n] = water2[n] || wet[n] ? 1 : 0;
   const nearB = blur(near3, w, h, Math.max(1, Math.round(res * 1.5)), 2);
-  const mopts = { w: w * 4, h: h * 4, cells: Math.max(2, Math.round(4 * Math.max(spec.cols, spec.rows) / (g.feature * 1.4))), octaves: 3, seed: spec.seed + 101 };
+  const mopts = { w: w * 4, h: h * 4, cells: Math.max(2, Math.round(4 * Math.max(spec.cols, spec.rows) / (g.feature * 1.4))), octaves: 3, seed: spec.seed + 101, exact: true };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const n = j * w + i;
     if (water2[n]) {
@@ -1596,7 +1722,7 @@ function gridGeometry(spec, k = 1) {
     const R2 = s / Math.sqrt(3);
     for (let c = 0; c * 1.5 * R2 - R2 < W3; c++) for (let r = -1; r * s - s < H; r++) {
       const cx = R2 + c * 1.5 * R2, cy = s / 2 + r * s + (c % 2 ? s / 2 : 0);
-      const P = (a) => `${f(cx + R2 * Math.cos(a * Math.PI / 3))} ${f(cy + R2 * Math.sin(a * Math.PI / 3))}`;
+      const P = (a) => `${f(cx + R2 * cos(a * Math.PI / 3))} ${f(cy + R2 * sin(a * Math.PI / 3))}`;
       d += `M${P(0)}L${P(1)}L${P(2)}L${P(3)}L${P(4)}L${P(5)}Z`;
       if (r >= 0 && cx < W3 && cy < H && cx > 0 && cy > 0) cells.push({ x: cx, y: cy, name: `${two(c + 1)}${two(r + 1)}` });
     }
@@ -1893,13 +2019,13 @@ function hexMap(spec, field = generateMap(spec)) {
   } };
 }
 var NEIGHBOURS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
-var hexCorner = (h, R2, i) => [h.x + R2 * Math.cos(i * Math.PI / 3), h.y + R2 * Math.sin(i * Math.PI / 3)];
+var hexCorner = (h, R2, i) => [h.x + R2 * cos(i * Math.PI / 3), h.y + R2 * sin(i * Math.PI / 3)];
 function hexRiver(m, river) {
   const pts2 = river.pts, x = pts2[pts2.length - 2], y = pts2[pts2.length - 1], end = m.at(x, y);
   if (!river.mouth || !end || isSeaTile(end.tile)) return pts2;
   let best = null, least = 2.01 * SQRT3 * m.R;
   for (const h of m.hexes) {
-    const d = Math.hypot(h.x - x, h.y - y);
+    const d = hypot(h.x - x, h.y - y);
     if (isSeaTile(h.tile) && d < least) {
       least = d;
       best = h;
@@ -2292,7 +2418,7 @@ function ground(spec, f) {
   const slope = (x, y) => {
     const d = RULES.slopeWindow / 2, x0 = Math.max(0, x - d), x1 = Math.min(spec.cols, x + d), y0 = Math.max(0, y - d), y1 = Math.min(spec.rows, y + d);
     const gx = (height(x1, y) - height(x0, y)) / (x1 - x0), gy = (height(x, y1) - height(x, y0)) / (y1 - y0);
-    const perUnit = Math.hypot(gx, gy), gradient = roundTo(perUnit / per, 1e-3);
+    const perUnit = hypot(gx, gy), gradient = roundTo(perUnit / per, 1e-3);
     const rise = feetIn(spec.topo.unit), run2 = feetIn(spec.scale.unit);
     if (rise === null || run2 === null) return { gradient, band: null };
     const ratio = perUnit * rise / (per * run2), b = RULES.slopeBands;
@@ -2309,7 +2435,7 @@ function ground(spec, f) {
       const p2 = line3.pts;
       for (let i = 2; i < p2.length; i += 2) {
         const ax = p2[i - 2], ay = p2[i - 1], dx = p2[i] - ax, dy = p2[i + 1] - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-        const px = ax + t * dx, py = ay + t * dy, d = Math.hypot(x - px, y - py);
+        const px = ax + t * dx, py = ay + t * dy, d = hypot(x - px, y - py);
         if (!best || d < best.d) best = { line: line3, d, at: [px, py], width: line3.widths ? line3.widths[i / 2 - 1] * (1 - t) + line3.widths[i / 2] * t : 0 };
       }
     }
@@ -2364,7 +2490,7 @@ function crossings(pts2, poly) {
   const runs = [];
   let cur = null;
   for (let i = 2; i < pts2.length; i += 2) {
-    const ax = pts2[i - 2], ay = pts2[i - 1], dx = pts2[i] - ax, dy = pts2[i + 1] - ay, len = Math.hypot(dx, dy);
+    const ax = pts2[i - 2], ay = pts2[i - 1], dx = pts2[i] - ax, dy = pts2[i + 1] - ay, len = hypot(dx, dy);
     if (!len) continue;
     const ts = [0, 1];
     for (let a = poly.length - 2, b = 0; b < poly.length; a = b, b += 2) {
@@ -2439,7 +2565,7 @@ var listed = (g, pts2) => {
 };
 var pathLength = (p2) => {
   let s = 0;
-  for (let i = 2; i < p2.length; i += 2) s += Math.hypot(p2[i] - p2[i - 2], p2[i + 1] - p2[i - 1]);
+  for (let i = 2; i < p2.length; i += 2) s += hypot(p2[i] - p2[i - 2], p2[i + 1] - p2[i - 1]);
   return s;
 };
 function areaOutline(v) {
@@ -2447,7 +2573,7 @@ function areaOutline(v) {
   if (v.length >= 6 && v.length % 2 === 0) return v;
   throw new Error("--area: x0,y0,x1,y1 (a rectangle) or three or more x,y pairs");
 }
-var exact = (x, y) => [roundTo(x, 1e-6), roundTo(y, 1e-6)];
+var point = (x, y) => [roundTo(x, 1e-6), roundTo(y, 1e-6)];
 function mapFacts(spec, q = {}, field = generateMap(spec)) {
   const g = ground(spec, field), out = {
     version: spec.version,
@@ -2468,7 +2594,7 @@ function mapFacts(spec, q = {}, field = generateMap(spec)) {
         const { rawAt: _, ...rest } = n;
         return rest;
       };
-      const p2 = { at: exact(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip(river), road: strip(road2) };
+      const p2 = { at: point(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip(river), road: strip(road2) };
       if (q.above === "river") {
         const ref = river && g.shown(g.height(...river.rawAt));
         p2.above = { of: "river", value: ref === null ? null : roundTo(height - ref, spec.topo.interval), reference: river && ref !== null ? { height: ref, at: river.at } : null };
@@ -2477,7 +2603,7 @@ function mapFacts(spec, q = {}, field = generateMap(spec)) {
         for (let j = Math.max(0, Math.floor((y - radius) * field.res)); j <= Math.min(field.h - 1, Math.ceil((y + radius) * field.res)); j++)
           for (let i = Math.max(0, Math.floor((x - radius) * field.res)); i <= Math.min(field.w - 1, Math.ceil((x + radius) * field.res)); i++) {
             const [cx, cy] = [(i + 0.5) / field.res, (j + 0.5) / field.res];
-            if (Math.hypot(cx - x, cy - y) <= radius && (low === null || field.elevation[j * field.w + i] < low)) {
+            if (hypot(cx - x, cy - y) <= radius && (low === null || field.elevation[j * field.w + i] < low)) {
               low = field.elevation[j * field.w + i];
               lowAt = [cx, cy];
             }
@@ -2500,7 +2626,7 @@ function mapFacts(spec, q = {}, field = generateMap(spec)) {
         length: g.length(c.length)
       })));
       const pairs2 = [];
-      for (let i = 0; i < poly.length; i += 2) pairs2.push(exact(poly[i], poly[i + 1]));
+      for (let i = 0; i < poly.length; i += 2) pairs2.push(point(poly[i], poly[i + 1]));
       return { area: pairs2, terrain: shares(field, ids), ...extremes(g, field, spec, ids), rivers: cross2("river"), roads: cross2("road") };
     });
   }
@@ -2524,7 +2650,7 @@ function distanceToLines(lines2, x, y) {
   let best = Infinity;
   for (const p2 of lines2) for (let i = 2; i < p2.length; i += 2) {
     const ax = p2[i - 2], ay = p2[i - 1], dx = p2[i] - ax, dy = p2[i + 1] - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    best = Math.min(best, hypot(x - ax - t * dx, y - ay - t * dy));
   }
   return best;
 }
@@ -2625,7 +2751,7 @@ function mergeList(name, target, incoming, origin2) {
   if (!placed) generated.push(...incoming);
   return { list: [...generated, ...hand], removed, kept: target.length - removed.length };
 }
-var near = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) < d;
+var near = (a, b, d) => hypot(a.x - b.x, a.y - b.y) < d;
 
 // ../artgen-mapgen/src/map/sync.ts
 var MARK_DISTANCE = 0.75;
@@ -3433,13 +3559,13 @@ function selfCrossing(p2) {
 function segmentDistance(x, y, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
   const t = L2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)) : 0;
-  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+  return hypot(x - a[0] - t * dx, y - a[1] - t * dy);
 }
 function nearestOnLine(pts2, x, y) {
   let best = { x: pts2[0], y: pts2[1], d: Infinity, along: 0, seg: 0 }, at4 = 0;
   for (let i = 0; i + 3 < pts2.length; i += 2) {
     const ax = pts2[i], ay = pts2[i + 1], bx = pts2[i + 2], by = pts2[i + 3], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, len = Math.sqrt(L2);
-    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, px = ax + t * dx, py = ay + t * dy, d = Math.hypot(x - px, y - py);
+    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, px = ax + t * dx, py = ay + t * dy, d = hypot(x - px, y - py);
     if (d < best.d) best = { x: px, y: py, d, along: at4 + t * len, seg: i / 2 };
     at4 += len;
   }
@@ -3447,13 +3573,13 @@ function nearestOnLine(pts2, x, y) {
 }
 function lineLength2(pts2) {
   let s = 0;
-  for (let i = 2; i < pts2.length; i += 2) s += Math.hypot(pts2[i] - pts2[i - 2], pts2[i + 1] - pts2[i - 1]);
+  for (let i = 2; i < pts2.length; i += 2) s += hypot(pts2[i] - pts2[i - 2], pts2[i + 1] - pts2[i - 1]);
   return s;
 }
 function samples(pts2, step) {
   const out = [[pts2[0], pts2[1]]];
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const len = Math.hypot(pts2[i + 2] - pts2[i], pts2[i + 3] - pts2[i + 1]), n = Math.max(1, Math.ceil(len / step));
+    const len = hypot(pts2[i + 2] - pts2[i], pts2[i + 3] - pts2[i + 1]), n = Math.max(1, Math.ceil(len / step));
     for (let k = 1; k <= n; k++) out.push([pts2[i] + (pts2[i + 2] - pts2[i]) * k / n, pts2[i + 1] + (pts2[i + 3] - pts2[i + 1]) * k / n]);
   }
   return out;
@@ -3466,7 +3592,7 @@ function edges(p2) {
 function sharedEdges(a, b, eps = 1e-6) {
   const out = [];
   for (const [p0, p1] of edges(a)) for (const [q0, q1] of edges(b)) {
-    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L2 = Math.hypot(dx, dy);
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L2 = hypot(dx, dy);
     if (L2 < eps) continue;
     const off2 = (q) => Math.abs((q[0] - p0[0]) * dy - (q[1] - p0[1]) * dx) / L2;
     if (off2(q0) > eps || off2(q1) > eps) continue;
@@ -3480,9 +3606,9 @@ function sharedEdges(a, b, eps = 1e-6) {
 function pointAlong(pts2, d) {
   let at4 = 0, last = { x: pts2[0], y: pts2[1], angle: 0 };
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const dx = pts2[i + 2] - pts2[i], dy = pts2[i + 3] - pts2[i + 1], len = Math.hypot(dx, dy);
+    const dx = pts2[i + 2] - pts2[i], dy = pts2[i + 3] - pts2[i + 1], len = hypot(dx, dy);
     if (len < 1e-9) continue;
-    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+    const angle = atan2(dy, dx) * 180 / Math.PI;
     if (at4 + len >= d) {
       const t = Math.max(0, d - at4) / len;
       return { x: pts2[i] + dx * t, y: pts2[i + 1] + dy * t, angle };
@@ -3506,7 +3632,7 @@ function sidePort(g, side2, offset, width) {
 }
 function junctionPort(line3, toward) {
   const j = nearestOnLine(line3, toward[0], toward[1]), i = j.seg * 2;
-  const tx = line3[i + 2] - line3[i], ty = line3[i + 3] - line3[i + 1], L2 = Math.hypot(tx, ty) || 1;
+  const tx = line3[i + 2] - line3[i], ty = line3[i + 3] - line3[i + 1], L2 = hypot(tx, ty) || 1;
   let dir = [-ty / L2, tx / L2];
   if ((toward[0] - j.x) * dir[0] + (toward[1] - j.y) * dir[1] < 0) dir = [-dir[0], -dir[1]];
   return { p: [j.x, j.y], dir };
@@ -3642,9 +3768,9 @@ function smoothLine2(pts2, perCell = 3) {
   const out = [...P(0)];
   for (let i = 0; i < n - 1; i++) {
     const p0 = i === 0 ? [2 * P(0)[0] - P(1)[0], 2 * P(0)[1] - P(1)[1]] : P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = i === n - 2 ? [2 * P(n - 1)[0] - P(n - 2)[0], 2 * P(n - 1)[1] - P(n - 2)[1]] : P(i + 2);
-    const t = (a, b) => Math.max(1e-6, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+    const t = (a, b) => Math.max(1e-6, Math.sqrt(hypot(b[0] - a[0], b[1] - a[1])));
     const t0 = 0, t1 = t0 + t(p0, p1), t2 = t1 + t(p1, p2), t3 = t2 + t(p2, p3);
-    const steps = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * perCell));
+    const steps = Math.max(2, Math.ceil(hypot(p2[0] - p1[0], p2[1] - p1[1]) * perCell));
     for (let k = 1; k <= steps; k++) {
       const tt = t1 + (t2 - t1) * k / steps;
       const lerp = (a, b, ta, tb) => [((tb - tt) * a[0] + (tt - ta) * b[0]) / (tb - ta), ((tb - tt) * a[1] + (tt - ta) * b[1]) / (tb - ta)];
@@ -3661,19 +3787,19 @@ function naturalOutline(pts2, width, seed, room3 = () => Infinity) {
   const s = [];
   let at4 = 0;
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const len = Math.hypot(pts2[i + 2] - pts2[i], pts2[i + 3] - pts2[i + 1]), n = Math.max(1, Math.ceil(len / 0.5));
+    const len = hypot(pts2[i + 2] - pts2[i], pts2[i + 3] - pts2[i + 1]), n = Math.max(1, Math.ceil(len / 0.5));
     for (let k = i ? 1 : 0; k <= n; k++) s.push({ x: pts2[i] + (pts2[i + 2] - pts2[i]) * k / n, y: pts2[i + 1] + (pts2[i + 3] - pts2[i + 1]) * k / n, at: at4 + len * k / n });
     at4 += len;
   }
   if (s.length < 2) return [];
-  const wall2 = (a, p2, q, r) => Math.max(0.3, 0.5 + 0.16 * Math.sin(a * 0.9 + p2) + 0.11 * Math.sin(a * 2.1 + q) + 0.06 * Math.sin(a * 4.3 + r));
+  const wall2 = (a, p2, q, r) => Math.max(0.3, 0.5 + 0.16 * sin(a * 0.9 + p2) + 0.11 * sin(a * 2.1 + q) + 0.06 * sin(a * 4.3 + r));
   const RAYS = 4;
   const least = (i, side2, nx, ny) => {
     let most = i > 0 && i < s.length - 1 ? room3(s[i].x, s[i].y, side2 * nx, side2 * ny) : Infinity;
     for (const j of [i - 2, i - 1, i, i + 1]) {
       const a = s[j], b = s[j + 1];
       if (!a || !b) continue;
-      const tx = b.x - a.x, ty = b.y - a.y, L2 = Math.hypot(tx, ty);
+      const tx = b.x - a.x, ty = b.y - a.y, L2 = hypot(tx, ty);
       if (L2 < 1e-9) continue;
       for (let k = 0; k < RAYS; k++) {
         const t = (k + 0.5) / RAYS;
@@ -3684,7 +3810,7 @@ function naturalOutline(pts2, width, seed, room3 = () => Infinity) {
   };
   const left = [], right = [];
   s.forEach((c, i) => {
-    const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, L2 = Math.hypot(tx, ty) || 1, nx = -ty / L2, ny = tx / L2;
+    const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, L2 = hypot(tx, ty) || 1, nx = -ty / L2, ny = tx / L2;
     const ease = Math.min(1, c.at / 1.5, (at4 - c.at) / 1.5);
     const l = Math.min(width * (0.5 + (wall2(c.at, ph[0], ph[1], ph[2]) - 0.5) * ease), least(i, 1, nx, ny)), r = Math.min(width * (0.5 + (wall2(c.at, ph[3], ph[4], ph[5]) - 0.5) * ease), least(i, -1, nx, ny));
     left.push(c.x + nx * l, c.y + ny * l);
@@ -3698,7 +3824,7 @@ var MITRE_LIMIT = 4;
 function bandPieces(pts2, width) {
   const h = width / 2, runs = [];
   for (let i = 0; i + 3 < pts2.length; i += 2) {
-    const [ax, ay, bx, by] = pts2.slice(i, i + 4), L2 = Math.hypot(bx - ax, by - ay);
+    const [ax, ay, bx, by] = pts2.slice(i, i + 4), L2 = hypot(bx - ax, by - ay);
     if (L2 >= 1e-9) runs.push({ ax, ay, bx, by, ux: (bx - ax) / L2, uy: (by - ay) / L2 });
   }
   const out = [];
@@ -3720,7 +3846,7 @@ function bandPieces(pts2, width) {
 function inConvex(p2, x, y) {
   let side2 = 0;
   for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
-    const dx = p2[i] - p2[j], dy = p2[i + 1] - p2[j + 1], off2 = (dx * (y - p2[j + 1]) - dy * (x - p2[j])) / (Math.hypot(dx, dy) || 1);
+    const dx = p2[i] - p2[j], dy = p2[i + 1] - p2[j + 1], off2 = (dx * (y - p2[j + 1]) - dy * (x - p2[j])) / (hypot(dx, dy) || 1);
     if (Math.abs(off2) <= 1e-9) continue;
     if (side2 && Math.sign(off2) !== side2) return false;
     side2 = Math.sign(off2);
@@ -3797,7 +3923,7 @@ function adjacency(g) {
 }
 var DOOR_PROBE = 0.25;
 function doorStand(spec, l, d) {
-  const a = d.angle * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+  const a = d.angle * Math.PI / 180, ux = cos(a), uy = sin(a);
   const behind = ownersAt(l, d.x - ux * DOOR_PROBE, d.y - uy * DOOR_PROBE, true), ahead = ownersAt(l, d.x + ux * DOOR_PROBE, d.y + uy * DOOR_PROBE, true);
   let from = { room: -1 }, to = { room: -1 };
   if (d.mid) return { on: "open", behind, ahead };
@@ -3860,7 +3986,7 @@ function wanderRoom(rooms, corridors, natural, index, wall2) {
 }
 var STEP = 0.125;
 function apart(l, a, b, seg) {
-  const [p2, q] = seg, L2 = Math.hypot(q[0] - p2[0], q[1] - p2[1]);
+  const [p2, q] = seg, L2 = hypot(q[0] - p2[0], q[1] - p2[1]);
   if (L2 < 1e-6) return [];
   const ux = (q[0] - p2[0]) / L2, uy = (q[1] - p2[1]) / L2, nx = -uy * 0.05, ny = ux * 0.05;
   const ok = (t) => {
@@ -3911,13 +4037,13 @@ function shipRing(pts2, bow, inset) {
   let from = -Infinity, to = Infinity;
   for (const p2 of ps) {
     const need = Math.min(1, (Math.abs(p2.t - mid) + pad) / half);
-    from = Math.max(from, p2.s + pad - bowL * (1 - need) ** (1 / BOW_CURVE));
+    from = Math.max(from, p2.s + pad - bowL * pow(1 - need, 1 / BOW_CURVE));
     to = Math.min(to, p2.s - pad + sternL * Math.min(1, Math.sqrt((1 - need) / (1 - TRANSOM))));
   }
   from = Math.max(from, to);
   const side2 = [];
-  for (let i = STEPS; i >= 0; i--) side2.push([to - sternL * i / STEPS, half * (1 - (1 - TRANSOM) * (i / STEPS) ** 2)]);
-  for (let i = from - to > 1e-9 ? 0 : 1; i <= STEPS; i++) side2.push([from + bowL * i / STEPS, half * (1 - (i / STEPS) ** BOW_CURVE)]);
+  for (let i = STEPS; i >= 0; i--) side2.push([to - sternL * i / STEPS, half * (1 - (1 - TRANSOM) * pow(i / STEPS, 2))]);
+  for (let i = from - to > 1e-9 ? 0 : 1; i <= STEPS; i++) side2.push([from + bowL * i / STEPS, half * (1 - pow(i / STEPS, BOW_CURVE))]);
   const other = side2.slice(0, -1).reverse().map(([s, w]) => back(s, mid - w));
   return [...side2.map(([s, w]) => back(s, mid + w)), ...other].flat();
 }
@@ -3974,7 +4100,7 @@ function offsetRing(ring3, d) {
   if (!d || ring3.length < 3) return ring3;
   const sign = area22(ring3) > 0 ? 1 : -1, n = ring3.length;
   const normal = (a, b) => {
-    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = hypot(dx, dy) || 1;
     return [sign * dy / l, -sign * dx / l];
   };
   return ring3.map((p2, i) => {
@@ -3986,10 +4112,10 @@ function snapToRing(ring3, at4) {
   let best = { x: ring3[0][0], y: ring3[0][1], angle: 0 }, bd = Infinity;
   ring3.forEach((a, i) => {
     const b = ring3[(i + 1) % ring3.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
-    const t = L2 ? Math.max(0, Math.min(1, ((at4[0] - a[0]) * dx + (at4[1] - a[1]) * dy) / L2)) : 0, x = a[0] + t * dx, y = a[1] + t * dy, d = Math.hypot(at4[0] - x, at4[1] - y);
+    const t = L2 ? Math.max(0, Math.min(1, ((at4[0] - a[0]) * dx + (at4[1] - a[1]) * dy) / L2)) : 0, x = a[0] + t * dx, y = a[1] + t * dy, d = hypot(at4[0] - x, at4[1] - y);
     if (d < bd) {
       bd = d;
-      best = { x, y, angle: Math.atan2(dy, dx) * 180 / Math.PI };
+      best = { x, y, angle: atan2(dy, dx) * 180 / Math.PI };
     }
   });
   return best;
@@ -4007,7 +4133,7 @@ function wallGeom(w, index, l) {
   }
   const gates = (w.gates ?? []).map((g) => {
     const s = snapToRing(ring3, g.at), width = g.width ?? (g.kind === "postern" ? WALL_DEFAULTS.posternWidth : WALL_DEFAULTS.gateWidth);
-    const dx = Math.cos(s.angle * Math.PI / 180), dy = Math.sin(s.angle * Math.PI / 180), off2 = width / 2 + size2 / 2;
+    const dx = cos(s.angle * Math.PI / 180), dy = sin(s.angle * Math.PI / 180), off2 = width / 2 + size2 / 2;
     const side2 = g.kind === "gate" ? [-1, 1].map((sg) => ({ x: s.x + sg * off2 * dx, y: s.y + sg * off2 * dy, shape: shape2, size: size2, source: "gate" })) : [];
     towers.push(...side2);
     return { kind: g.kind, x: s.x, y: s.y, angle: s.angle, width, ...g.room !== void 0 && { room: g.room }, towers: side2 };
@@ -4021,7 +4147,7 @@ function wallGeom(w, index, l) {
 }
 var onRing = (ring3, x, y) => {
   const s = snapToRing(ring3, [x, y]);
-  return Math.hypot(s.x - x, s.y - y) < 1e-6;
+  return hypot(s.x - x, s.y - y) < 1e-6;
 };
 function layoutWalls(spec, l) {
   return (spec.walls ?? []).map((w, i) => wallGeom(w, i, l));
@@ -4053,12 +4179,12 @@ var STEPS2 = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
 var TURNED = { n: "s", s: "n", e: "w", w: "e" };
 var key = (c) => `${c[0]},${c[1]}`;
 var unkey = (k) => k.split(",").map(Number);
-var bearing = (dx, dy) => (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+var bearing = (dx, dy) => (atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
 var off = (a, b) => Math.abs(((a - b + 180) % 360 + 360) % 360 - 180);
 function edge(p2, a, b) {
-  const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+  const L2 = pow(b[0] - a[0], 2) + pow(b[1] - a[1], 2);
   const t = L2 ? Math.max(0, Math.min(1, ((p2[0] - a[0]) * (b[0] - a[0]) + (p2[1] - a[1]) * (b[1] - a[1])) / L2)) : 0;
-  return Math.hypot(p2[0] - a[0] - t * (b[0] - a[0]), p2[1] - a[1] - t * (b[1] - a[1]));
+  return hypot(p2[0] - a[0] - t * (b[0] - a[0]), p2[1] - a[1] - t * (b[1] - a[1]));
 }
 var flat = (pts2) => pts2.flatMap((p2) => p2);
 var holds = (poly, x, y) => inPolygon(flat(poly), x, y);
@@ -4167,7 +4293,7 @@ var Footprint = class {
     const clear = (p2) => Math.min(LATTICE / 2, ...this.outline.map((a, i) => edge(p2, a, this.outline[(i + 1) % this.outline.length])));
     let best = ok[0], bs = -Infinity;
     for (const p2 of ok) {
-      const s = Math.round(clear(p2) * 1e6) / 1e6 * 1e6 - Math.hypot(p2[0] - c[0], p2[1] - c[1]) * 1e-3;
+      const s = Math.round(clear(p2) * 1e6) / 1e6 * 1e6 - hypot(p2[0] - c[0], p2[1] - c[1]) * 1e-3;
       if (s > bs) {
         bs = s;
         best = p2;
@@ -4255,7 +4381,7 @@ function sharedWall(p2, q, wantP, wantQ) {
     const runs = [];
     for (const s of sorted) {
       const last = runs.length ? runs[runs.length - 1][runs[runs.length - 1].length - 1] : null;
-      if (last && last.side === s.side && Math.hypot(last.point[0] - s.point[0], last.point[1] - s.point[1]) <= LATTICE + 1e-6 && (s.side === "n" || s.side === "s" ? last.point[1] === s.point[1] : last.point[0] === s.point[0])) runs[runs.length - 1].push(s);
+      if (last && last.side === s.side && hypot(last.point[0] - s.point[0], last.point[1] - s.point[1]) <= LATTICE + 1e-6 && (s.side === "n" || s.side === "s" ? last.point[1] === s.point[1] : last.point[0] === s.point[0])) runs[runs.length - 1].push(s);
       else runs.push([s]);
     }
     const run2 = runs.reduce((a, b) => b.length > a.length ? b : a);
@@ -4329,7 +4455,7 @@ var Router = class {
   }
   doorway(room3, want2) {
     const open = this.rooms.get(room3).allowed(want2).filter((s) => this.inside(s.cell) && !this.solid.has(key(s.cell)) && !this.doors.has(`${room3}|${key(s.cell)}`));
-    const taken = this.doorPts.get(room3) ?? [], spaced = open.filter((s) => taken.every((p2) => Math.hypot(p2[0] - s.point[0], p2[1] - s.point[1]) >= LATTICE - 1e-6));
+    const taken = this.doorPts.get(room3) ?? [], spaced = open.filter((s) => taken.every((p2) => hypot(p2[0] - s.point[0], p2[1] - s.point[1]) >= LATTICE - 1e-6));
     return spaced.length ? spaced : open;
   }
   free(c, me) {
@@ -4412,7 +4538,7 @@ var Router = class {
   measure(r) {
     const pts2 = [this.rooms.get(r.a).centre, ...routePoints(r), this.rooms.get(r.b).centre];
     let s = 0;
-    for (let i = 1; i < pts2.length; i++) s += Math.hypot(pts2[i][0] - pts2[i - 1][0], pts2[i][1] - pts2[i - 1][1]);
+    for (let i = 1; i < pts2.length; i++) s += hypot(pts2[i][0] - pts2[i - 1][0], pts2[i][1] - pts2[i - 1][1]);
     return s;
   }
   search(a, b, me, wantA, wantB) {
@@ -4524,7 +4650,7 @@ function detours(routes, rooms, limit) {
   if (limit === null || limit === void 0) return [];
   return routes.map((r) => {
     const a = rooms.get(r.a).centre, b = rooms.get(r.b).centre;
-    return [r, r.length - Math.hypot(a[0] - b[0], a[1] - b[1])];
+    return [r, r.length - hypot(a[0] - b[0], a[1] - b[1])];
   }).filter(([, x]) => x > limit);
 }
 function plan(rooms, ways, o = {}) {
@@ -4536,7 +4662,7 @@ function plan(rooms, ways, o = {}) {
     const p2 = [...w].sort((x, y) => num6(x) - num6(y) || (x < y ? -1 : 1));
     return [p2.join("|"), p2];
   })).values()];
-  const dist = (p2) => Math.round(Math.hypot(rooms.get(p2[0]).x - rooms.get(p2[1]).x, rooms.get(p2[0]).y - rooms.get(p2[1]).y));
+  const dist = (p2) => Math.round(hypot(rooms.get(p2[0]).x - rooms.get(p2[1]).x, rooms.get(p2[0]).y - rooms.get(p2[1]).y));
   pairs2.sort((p2, q) => dist(p2) - dist(q) || (p2.join("|") < q.join("|") ? -1 : 1));
   if (o.first?.length) {
     const rank = new Map(o.first.map((w, i) => [[...w].sort().join("|"), i]));
@@ -4636,15 +4762,15 @@ function roomOutline(r) {
   if (r.shape === "circle") {
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2;
-      out.push(cx + Math.cos(a) * w / 2, cy + Math.sin(a) * h / 2);
+      out.push(cx + cos(a) * w / 2, cy + sin(a) * h / 2);
     }
     return out;
   }
   const rand = rng(r.seed ?? idSeed(r.id)), ph = [rand(), rand(), rand(), rand()].map((v) => v * Math.PI * 2), amp = [0.12, 0.08, 0.05];
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2;
-    const f = 0.84 + amp[0] * Math.sin(2 * a + ph[0]) + amp[1] * Math.sin(3 * a + ph[1]) + amp[2] * Math.sin(5 * a + ph[2]) + 0.04 * (rand() - 0.5);
-    out.push(cx + Math.cos(a) * (w / 2) * Math.min(1, f + 0.08), cy + Math.sin(a) * (h / 2) * Math.min(1, f + 0.08));
+    const f = 0.84 + amp[0] * sin(2 * a + ph[0]) + amp[1] * sin(3 * a + ph[1]) + amp[2] * sin(5 * a + ph[2]) + 0.04 * (rand() - 0.5);
+    out.push(cx + cos(a) * (w / 2) * Math.min(1, f + 0.08), cy + sin(a) * (h / 2) * Math.min(1, f + 0.08));
   }
   return chaikin({ pts: out, closed: true }, 2).pts;
 }
@@ -4659,9 +4785,9 @@ function inPolygon(p2, x, y) {
 function edgeDistance(p2, x, y) {
   let d = Infinity;
   for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
-    const ax = p2[j], ay = p2[j + 1], bx = p2[i], by = p2[i + 1], L2 = (bx - ax) ** 2 + (by - ay) ** 2;
+    const ax = p2[j], ay = p2[j + 1], bx = p2[i], by = p2[i + 1], L2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
     const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2)) : 0;
-    d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+    d = Math.min(d, hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
   }
   return d;
 }
@@ -4672,7 +4798,7 @@ function roomAnchor(r, outline3) {
   let best = [cx, cy], score = -Infinity;
   for (let j = r.y + 0.5; j < r.y + r.h; j += 0.5) for (let i = r.x + 0.5; i < r.x + r.w; i += 0.5) {
     if (!inPolygon(outline3, i, j)) continue;
-    const s = Math.min(edgeDistance(outline3, i, j), 1.5) - 0.01 * Math.hypot(i - cx, j - cy);
+    const s = Math.min(edgeDistance(outline3, i, j), 1.5) - 0.01 * hypot(i - cx, j - cy);
     if (s > score) {
       score = s;
       best = [i, j];
@@ -4729,7 +4855,7 @@ function wallNormal(g, x, y) {
         ny = -(p2[i] - p2[j]);
       }
     }
-    const L2 = Math.hypot(nx, ny) || 1;
+    const L2 = hypot(nx, ny) || 1;
     nx /= L2;
     ny /= L2;
     if (inPolygon(p2, x + nx * 0.01, y + ny * 0.01)) {
@@ -4737,7 +4863,7 @@ function wallNormal(g, x, y) {
       ny = -ny;
     }
   }
-  const a = Math.atan2(ny, nx) * 180 / Math.PI;
+  const a = atan2(ny, nx) * 180 / Math.PI;
   return Math.abs(a) < 1e-9 ? 0 : a;
 }
 function exitPoint(g, pts2) {
@@ -4746,7 +4872,7 @@ function exitPoint(g, pts2) {
   for (let i = 0; i + 3 < pts2.length; i += 2) {
     const x0 = pts2[i], y0 = pts2[i + 1], x1 = pts2[i + 2], y1 = pts2[i + 3];
     if (inPolygon(outline3, x1, y1)) {
-      along3 += Math.hypot(x1 - x0, y1 - y0);
+      along3 += hypot(x1 - x0, y1 - y0);
       continue;
     }
     let lo = 0, hi = 1;
@@ -4757,16 +4883,16 @@ function exitPoint(g, pts2) {
       else hi = t;
     }
     const x = x0 + (x1 - x0) * lo, y = y0 + (y1 - y0) * lo;
-    const travel = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI, normal = wallNormal(g, x, y);
-    return { x, y, angle: Math.abs((travel - normal + 540) % 360 - 180) < 1e-6 ? travel : normal, along: along3 + Math.hypot(x1 - x0, y1 - y0) * lo };
+    const travel = atan2(y1 - y0, x1 - x0) * 180 / Math.PI, normal = wallNormal(g, x, y);
+    return { x, y, angle: Math.abs((travel - normal + 540) % 360 - 180) < 1e-6 ? travel : normal, along: along3 + hypot(x1 - x0, y1 - y0) * lo };
   }
   return null;
 }
 function onOutline(outline3, x, y) {
   let best = [outline3[0], outline3[1]], d = Infinity;
   for (let i = 0, j = outline3.length - 2; i < outline3.length; j = i, i += 2) {
-    const ax = outline3[j], ay = outline3[j + 1], bx = outline3[i], by = outline3[i + 1], L2 = (bx - ax) ** 2 + (by - ay) ** 2;
-    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2)) : 0, px = ax + t * (bx - ax), py = ay + t * (by - ay), e = Math.hypot(px - x, py - y);
+    const ax = outline3[j], ay = outline3[j + 1], bx = outline3[i], by = outline3[i + 1], L2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
+    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2)) : 0, px = ax + t * (bx - ax), py = ay + t * (by - ay), e = hypot(px - x, py - y);
     if (e < d) {
       d = e;
       best = [px, py];
@@ -4779,7 +4905,7 @@ var reversed = (p2) => {
   for (let i = p2.length - 2; i >= 0; i -= 2) out.push(p2[i], p2[i + 1]);
   return out;
 };
-var pointEnd = (path) => ({ x: path[0], y: path[1], angle: Math.atan2(path[1] - path[3], path[0] - path[2]) * 180 / Math.PI, along: 0 });
+var pointEnd = (path) => ({ x: path[0], y: path[1], angle: atan2(path[1] - path[3], path[0] - path[2]) * 180 / Math.PI, along: 0 });
 function corridorGeom(c, index, rooms, byId2, lineOf, spec, startA, startB) {
   const width = corridorWidth(c, spec), how = c.route ?? "auto";
   const simple = (e) => "at" in e || "room" in e && e.side === void 0 && e.port === void 0;
@@ -4794,7 +4920,7 @@ function corridorGeom(c, index, rooms, byId2, lineOf, spec, startA, startB) {
     const port = (e2, other) => {
       if ("room" in e2 && e2.port) {
         const g = byId2.get(e2.room), p2 = onOutline(g.outline, e2.port[0], e2.port[1]), a2 = wallNormal(g, p2[0], p2[1]) * Math.PI / 180;
-        return { p: p2, dir: [Math.round(Math.cos(a2) * 1e9) / 1e9, Math.round(Math.sin(a2) * 1e9) / 1e9], room: g };
+        return { p: p2, dir: [Math.round(cos(a2) * 1e9) / 1e9, Math.round(sin(a2) * 1e9) / 1e9], room: g };
       }
       if ("room" in e2) {
         const g = byId2.get(e2.room);
@@ -4809,9 +4935,9 @@ function corridorGeom(c, index, rooms, byId2, lineOf, spec, startA, startB) {
     const mid = c.via?.length ? [...A, ...c.via, ...B] : how === "straight" ? [...A, ...B] : how === "around" ? around(A, B, a.room ?? A, b.room ?? B, width, rooms, spec) ?? portRoute(a, b, width) : how === "hv" ? [...A, B[0], A[1], ...B] : how === "vh" ? [...A, A[0], B[1], ...B] : portRoute(a, b, width);
     pts2 = tidy([...a.p, ...mid, ...b.p]);
     const NEAR = 0.05;
-    if ("room" in c.from && c.from.port && pts2.length > 4 && Math.hypot(pts2[2] - pts2[0], pts2[3] - pts2[1]) < NEAR) pts2.splice(2, 2);
+    if ("room" in c.from && c.from.port && pts2.length > 4 && hypot(pts2[2] - pts2[0], pts2[3] - pts2[1]) < NEAR) pts2.splice(2, 2);
     const e = pts2.length;
-    if ("room" in c.to && c.to.port && e > 4 && Math.hypot(pts2[e - 4] - pts2[e - 2], pts2[e - 3] - pts2[e - 1]) < NEAR) pts2.splice(e - 4, 2);
+    if ("room" in c.to && c.to.port && e > 4 && hypot(pts2[e - 4] - pts2[e - 2], pts2[e - 3] - pts2[e - 1]) < NEAR) pts2.splice(e - 4, 2);
   }
   if (c.curve === "smooth") pts2 = smoothLine2(pts2);
   const ends = [[c.from, pts2], [c.to, reversed(pts2)]].map(([e, path]) => {
@@ -4911,11 +5037,11 @@ function layoutDungeon(spec) {
   return l;
 }
 function flushEnds(outline3, p2, width) {
-  const a = p2.angle * Math.PI / 180, nx = Math.cos(a), ny = Math.sin(a), ex = -ny * width / 2, ey = nx * width / 2, n = outline3.length / 2, e = 1e-6;
+  const a = p2.angle * Math.PI / 180, nx = cos(a), ny = sin(a), ex = -ny * width / 2, ey = nx * width / 2, n = outline3.length / 2, e = 1e-6;
   const on = (x, y) => {
     for (let i = 0; i < n; i++) {
       const x0 = outline3[2 * i], y0 = outline3[2 * i + 1], x1 = outline3[(2 * i + 2) % outline3.length], y1 = outline3[(2 * i + 3) % outline3.length];
-      const L2 = Math.hypot(x1 - x0, y1 - y0);
+      const L2 = hypot(x1 - x0, y1 - y0);
       if (L2 < e || Math.abs(((x1 - x0) * ny - (y1 - y0) * nx) / L2) > 1e-3) continue;
       if (segmentDistance(x, y, [x0, y0], [x1, y1]) < 1e-3) return true;
     }
@@ -4929,17 +5055,17 @@ function openingSpan(outline3, pts2, end, p2, width) {
   let next4;
   for (let i = 1; i < n && !next4; i++) {
     const q = at4(i);
-    if (Math.hypot(q[0] - x0, q[1] - y0) > 1e-3) next4 = q;
+    if (hypot(q[0] - x0, q[1] - y0) > 1e-3) next4 = q;
   }
   if (!next4) return void 0;
-  const L2 = Math.hypot(next4[0] - x0, next4[1] - y0), a = p2.angle * Math.PI / 180;
-  if (((next4[0] - x0) * Math.cos(a) + (next4[1] - y0) * Math.sin(a)) / L2 > Math.cos(3 * Math.PI / 180)) return void 0;
+  const L2 = hypot(next4[0] - x0, next4[1] - y0), a = p2.angle * Math.PI / 180;
+  if (((next4[0] - x0) * cos(a) + (next4[1] - y0) * sin(a)) / L2 > cos(3 * Math.PI / 180)) return void 0;
   const m = outline3.length / 2, seg = [];
   let total = 0, start = 0, bestD = Infinity;
   for (let i = 0; i < m; i++) {
-    const ax = outline3[2 * i], ay = outline3[2 * i + 1], dx = outline3[(2 * i + 2) % outline3.length] - ax, dy = outline3[(2 * i + 3) % outline3.length] - ay, len = Math.hypot(dx, dy);
+    const ax = outline3[2 * i], ay = outline3[2 * i + 1], dx = outline3[(2 * i + 2) % outline3.length] - ax, dy = outline3[(2 * i + 3) % outline3.length] - ay, len = hypot(dx, dy);
     if (len < 1e-12) continue;
-    const t = Math.max(0, Math.min(1, ((p2.x - ax) * dx + (p2.y - ay) * dy) / (len * len))), d = Math.hypot(ax + t * dx - p2.x, ay + t * dy - p2.y);
+    const t = Math.max(0, Math.min(1, ((p2.x - ax) * dx + (p2.y - ay) * dy) / (len * len))), d = hypot(ax + t * dx - p2.x, ay + t * dy - p2.y);
     if (d < bestD) {
       bestD = d;
       start = total + t * len;
@@ -4948,13 +5074,13 @@ function openingSpan(outline3, pts2, end, p2, width) {
     total += len;
   }
   if (!seg.length || bestD > 1e-3) return void 0;
-  const point2 = (s) => {
+  const point3 = (s) => {
     s = (s % total + total) % total;
     const g = seg.find((g2) => s <= g2.s + g2.len) ?? seg[seg.length - 1], t = (s - g.s) / g.len;
     return [g.ax + t * g.dx, g.ay + t * g.dy];
   };
   const run2 = [x0, y0, next4[0], next4[1]], covered = (s) => {
-    const [x, y] = point2(s);
+    const [x, y] = point3(s);
     return inBand(run2, width, x, y);
   };
   const reach = Math.min(total / 2, 3 * width), step = 0.02;
@@ -4968,7 +5094,7 @@ function openingSpan(outline3, pts2, end, p2, width) {
       if (covered(start + dir * mid)) lo = mid;
       else hi = mid;
     }
-    return point2(start + dir * lo);
+    return point3(start + dir * lo);
   };
   const A = edge2(-1), B = edge2(1);
   return A && B ? [A, B] : void 0;
@@ -4980,16 +5106,16 @@ function layoutConnections(spec, rooms, byId2) {
     const segs = sharedEdges(A.outline, B.outline);
     if (!segs.length) {
       const [x2, y2] = c.at ?? [(A.cx + B.cx) / 2, (A.cy + B.cy) / 2];
-      return { index, a: c.a, b: c.b, kind, x: x2, y: y2, angle: Math.atan2(B.cy - A.cy, B.cx - A.cx) * 180 / Math.PI, width, wall: null };
+      return { index, a: c.a, b: c.b, kind, x: x2, y: y2, angle: atan2(B.cy - A.cy, B.cx - A.cx) * 180 / Math.PI, width, wall: null };
     }
-    const len = (g) => Math.hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]);
+    const len = (g) => hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]);
     const proj = (g, p2) => {
       const L3 = len(g) || 1, t = ((p2[0] - g[0][0]) * (g[1][0] - g[0][0]) + (p2[1] - g[0][1]) * (g[1][1] - g[0][1])) / (L3 * L3);
       return t * L3;
     };
     const dist = (g, p2) => {
       const t = Math.max(0, Math.min(len(g), proj(g, p2))) / (len(g) || 1);
-      return Math.hypot(g[0][0] + (g[1][0] - g[0][0]) * t - p2[0], g[0][1] + (g[1][1] - g[0][1]) * t - p2[1]);
+      return hypot(g[0][0] + (g[1][0] - g[0][0]) * t - p2[0], g[0][1] + (g[1][1] - g[0][1]) * t - p2[1]);
     };
     const seg = c.at ? segs.reduce((m, g) => dist(g, c.at) < dist(m, c.at) ? g : m) : segs.reduce((m, g) => len(g) > len(m) ? g : m);
     const L2 = len(seg), ux = (seg[1][0] - seg[0][0]) / L2, uy = (seg[1][1] - seg[0][1]) / L2;
@@ -5005,7 +5131,7 @@ function layoutConnections(spec, rooms, byId2) {
       nx = -nx;
       ny = -ny;
     }
-    return { index, a: c.a, b: c.b, kind, x, y, angle: Math.atan2(ny, nx) * 180 / Math.PI, width, wall: seg };
+    return { index, a: c.a, b: c.b, kind, x, y, angle: atan2(ny, nx) * 180 / Math.PI, width, wall: seg };
   });
   const partitions = [], partitionStyle = [], floors = sharedWallsOn(spec) ? rooms.filter((g) => isFloor(g.room)) : [];
   for (let i = 0; i < floors.length; i++) for (let j = i + 1; j < floors.length; j++) {
@@ -5019,7 +5145,7 @@ function layoutConnections(spec, rooms, byId2) {
     if (line3 === "none") continue;
     const style3 = weight !== void 0 || line3 === "dashed" ? { ...weight !== void 0 && { weight }, ...line3 === "dashed" && { dashed: true } } : null;
     for (const seg of sharedEdges(A.outline, B.outline)) {
-      const L2 = Math.hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]), ux = (seg[1][0] - seg[0][0]) / L2, uy = (seg[1][1] - seg[0][1]) / L2;
+      const L2 = hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]), ux = (seg[1][0] - seg[0][0]) / L2, uy = (seg[1][1] - seg[0][1]) / L2;
       const cuts = gaps.map((c) => {
         const t = (c.x - seg[0][0]) * ux + (c.y - seg[0][1]) * uy, off2 = Math.abs((c.x - seg[0][0]) * uy - (c.y - seg[0][1]) * ux);
         return off2 < 1e-6 ? [t - c.width / 2, t + c.width / 2] : null;
@@ -5113,11 +5239,11 @@ function fitDungeon(spec, margin = 2) {
 function stretch(path, from, to) {
   const out = [];
   let at4 = 0;
-  const point2 = (i, t) => [path[i] + (path[i + 2] - path[i]) * t, path[i + 1] + (path[i + 3] - path[i + 1]) * t];
+  const point3 = (i, t) => [path[i] + (path[i + 2] - path[i]) * t, path[i + 1] + (path[i + 3] - path[i + 1]) * t];
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const len = Math.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
+    const len = hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
     if (len > 0 && at4 + len > from && at4 < to) {
-      out.push(...point2(i, Math.max(0, (from - at4) / len)), ...point2(i, Math.min(1, (to - at4) / len)));
+      out.push(...point3(i, Math.max(0, (from - at4) / len)), ...point3(i, Math.min(1, (to - at4) / len)));
     }
     at4 += len;
   }
@@ -5253,7 +5379,7 @@ function splitBlock(b) {
   }
   const outlines = rooms.map((r) => roomOutline(r)), pairs2 = [];
   for (let i = 0; i < rooms.length; i++) for (let j = i + 1; j < rooms.length; j++)
-    if (sharedEdges(outlines[i], outlines[j]).some(([p2, q]) => Math.hypot(q[0] - p2[0], q[1] - p2[1]) >= 1 - 1e-6)) pairs2.push([i, j]);
+    if (sharedEdges(outlines[i], outlines[j]).some(([p2, q]) => hypot(q[0] - p2[0], q[1] - p2[1]) >= 1 - 1e-6)) pairs2.push([i, j]);
   for (let i = pairs2.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [pairs2[i], pairs2[j]] = [pairs2[j], pairs2[i]];
@@ -5320,7 +5446,7 @@ function removeBlock(spec, id2) {
 function blockRoomNear(spec, id2, x, y) {
   const own = spec.rooms.filter((r) => r.origin === `block:${id2}`);
   if (!own.length) return null;
-  return own.reduce((m, r) => Math.hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y) < Math.hypot(m.x + m.w / 2 - x, m.y + m.h / 2 - y) ? r : m).id;
+  return own.reduce((m, r) => hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y) < hypot(m.x + m.w / 2 - x, m.y + m.h / 2 - y) ? r : m).id;
 }
 
 // ../artgen-mapgen/src/dungeon/generate.ts
@@ -5374,7 +5500,7 @@ function generateDungeon(spec) {
     p2.id = `r${i + 1}`;
   });
   const c = (p2) => [p2.x + p2.w / 2, p2.y + p2.h / 2];
-  const dist = (a, b) => Math.hypot(c(a)[0] - c(b)[0], c(a)[1] - c(b)[1]);
+  const dist = (a, b) => hypot(c(a)[0] - c(b)[0], c(a)[1] - c(b)[1]);
   const links = [], inTree = new Set(placed.length ? [0] : []);
   while (inTree.size < placed.length) {
     let best = [0, 0], bd = Infinity;
@@ -5436,7 +5562,7 @@ function readingOrder(rooms) {
 function joinTouching(rooms, r, loops, doors) {
   const outlines = rooms.map(roomOutline), pairs2 = [];
   for (let i = 0; i < rooms.length; i++) for (let j = i + 1; j < rooms.length; j++)
-    if (sharedEdges(outlines[i], outlines[j]).some(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) >= 2 - 1e-6)) pairs2.push([i, j]);
+    if (sharedEdges(outlines[i], outlines[j]).some(([a, b]) => hypot(b[0] - a[0], b[1] - a[1]) >= 2 - 1e-6)) pairs2.push([i, j]);
   for (let i = pairs2.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
     [pairs2[i], pairs2[j]] = [pairs2[j], pairs2[i]];
@@ -5515,7 +5641,7 @@ function generateBlocks(spec) {
   while (inTree.size < bs.length) {
     let best = [0, 0], bd = Infinity;
     for (const i of inTree) for (let j = 0; j < bs.length; j++) if (!inTree.has(j)) {
-      const d = Math.hypot(c(bs[i])[0] - c(bs[j])[0], c(bs[i])[1] - c(bs[j])[1]);
+      const d = hypot(c(bs[i])[0] - c(bs[j])[0], c(bs[i])[1] - c(bs[j])[1]);
       if (d < bd) {
         bd = d;
         best = [i, j];
@@ -5531,7 +5657,7 @@ function generateBlocks(spec) {
   const port = (b, other) => {
     const side3 = facing(b, other), own = out.rooms.filter((r5) => r5.origin === `block:${b.id}` && r5.shape === "rect");
     const edge2 = (r5) => side3 === "e" ? r5.x + r5.w === Math.ceil(b.x + b.w) : side3 === "w" ? r5.x === Math.floor(b.x) : side3 === "s" ? r5.y + r5.h === Math.ceil(b.y + b.h) : r5.y === Math.floor(b.y);
-    const on = own.filter(edge2), o = c(other), d = (r5) => Math.hypot(r5.x + r5.w / 2 - o[0], r5.y + r5.h / 2 - o[1]);
+    const on = own.filter(edge2), o = c(other), d = (r5) => hypot(r5.x + r5.w / 2 - o[0], r5.y + r5.h / 2 - o[1]);
     if (!on.length) return { room: blockRoomNear(out, b.id, o[0], o[1]) };
     return { room: on.reduce((m, r5) => d(r5) < d(m) ? r5 : m).id, side: side3 };
   };
@@ -5579,7 +5705,7 @@ function archStair() {
   let g = `<path d="M${-R2} 0A${R2} ${R2} 0 0 1 ${R2} 0L${r} 0A${r} ${r} 0 0 0 ${-r} 0Z" fill="{fill}" stroke="{ink}" stroke-width="1.4" stroke-linejoin="round"/>`;
   let d = "";
   for (let k = 1; k < steps; k++) {
-    const a = Math.PI + k / steps * Math.PI, c = Math.cos(a), s = Math.sin(a);
+    const a = Math.PI + k / steps * Math.PI, c = cos(a), s = sin(a);
     d += `M${(r * c).toFixed(2)} ${(r * s).toFixed(2)}L${(R2 * c).toFixed(2)} ${(R2 * s).toFixed(2)}`;
   }
   g += `<path d="${d}" stroke="{ink}" stroke-width="1.1"/><circle r="1.8" fill="{ink}"/>`;
@@ -5588,13 +5714,13 @@ function archStair() {
 var CURVED_ARROW_SWEEP = 120;
 function curvedArrow(sweep) {
   const R2 = 7, half = sweep / 2 * (Math.PI / 180), sign = sweep < 0 ? -1 : 1, th0 = -half, th1 = half;
-  const at4 = (th) => [R2 * Math.sin(th), R2 - R2 * Math.cos(th)];
+  const at4 = (th) => [R2 * sin(th), R2 - R2 * cos(th)];
   const [x0, y0] = at4(th0), [x1, y1] = at4(th1);
-  const dx = sign * Math.cos(th1), dy = sign * Math.sin(th1), nx = -dy, ny = dx, back = 4.2, wing = 3.4;
+  const dx = sign * cos(th1), dy = sign * sin(th1), nx = -dy, ny = dx, back = 4.2, wing = 3.4;
   const f = (v) => v.toFixed(2);
   const head = `M${f(x1 - dx * back + nx * wing)} ${f(y1 - dy * back + ny * wing)}L${f(x1)} ${f(y1)}L${f(x1 - dx * back - nx * wing)} ${f(y1 - dy * back - ny * wing)}`;
   const arc = `M${f(x0)} ${f(y0)}A${R2} ${R2} 0 ${Math.abs(sweep) > 180 ? 1 : 0} ${sign > 0 ? 1 : 0} ${f(x1)} ${f(y1)}`;
-  return `<g transform="translate(0 ${f(-(R2 - R2 * Math.cos(half)) / 2)})"><path d="${arc}${head}" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  return `<g transform="translate(0 ${f(-(R2 - R2 * cos(half)) / 2)})"><path d="${arc}${head}" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
 }
 Object.assign(SYMBOLS2, {
   "spiral-stair": { name: "Spiral stair (a circle with spokes)", svg: '<circle r="8.5" fill="{fill}" stroke="{ink}" stroke-width="1.4"/><path d="M0 -8.5V8.5M-8.5 0H8.5M-6 -6L6 6M6 -6L-6 6" stroke="{ink}" stroke-width="1"/><circle r="2" fill="{ink}"/>' },
@@ -5624,7 +5750,7 @@ function wavyEdges(room3, outline3) {
     return [outline3[2 * k], outline3[2 * k + 1]];
   };
   const normal = (i) => {
-    const [ax, ay] = v(i - 1), [bx, by] = v(i), len = Math.hypot(bx - ax, by - ay) || 1;
+    const [ax, ay] = v(i - 1), [bx, by] = v(i), len = hypot(bx - ax, by - ay) || 1;
     return [flip * (by - ay) / len, -flip * (bx - ax) / len];
   };
   const side2 = (i) => wallSide(...normal(i));
@@ -5647,7 +5773,7 @@ function wavyEdges(room3, outline3) {
     if (!sides.has(s)) continue;
     const pts2 = [];
     for (let i = first - 1; i <= first + m - 1; i++) pts2.push(pulled(i));
-    const segLen = pts2.slice(1).map((p2, i) => Math.hypot(p2[0] - pts2[i][0], p2[1] - pts2[i][1])), total = segLen.reduce((a, b) => a + b, 0);
+    const segLen = pts2.slice(1).map((p2, i) => hypot(p2[0] - pts2[i][0], p2[1] - pts2[i][1])), total = segLen.reduce((a, b) => a + b, 0);
     const from = EDGING.inset, to = total - EDGING.inset;
     if (to - from < EDGING.wavelength / 2) continue;
     const steps = Math.max(4, Math.ceil((to - from) / EDGING.wavelength * 8)), line3 = [];
@@ -5655,8 +5781,8 @@ function wavyEdges(room3, outline3) {
       const d = from + (to - from) * k / steps;
       let at4 = 0, j = 0;
       while (j < segLen.length - 1 && at4 + segLen[j] < d) at4 += segLen[j++];
-      const t = segLen[j] ? (d - at4) / segLen[j] : 0, [nx, ny] = normal(first + j), wave = Math.sin((d - from) / EDGING.wavelength * Math.PI * 2) * EDGING.amplitude;
-      line3.push(pts2[j][0] + (pts2[j + 1][0] - pts2[j][0]) * t + nx * wave, pts2[j][1] + (pts2[j + 1][1] - pts2[j][1]) * t + ny * wave);
+      const t = segLen[j] ? (d - at4) / segLen[j] : 0, [nx, ny] = normal(first + j), wave2 = sin((d - from) / EDGING.wavelength * Math.PI * 2) * EDGING.amplitude;
+      line3.push(pts2[j][0] + (pts2[j + 1][0] - pts2[j][0]) * t + nx * wave2, pts2[j][1] + (pts2[j + 1][1] - pts2[j][1]) * t + ny * wave2);
     }
     out.push(line3);
   }
@@ -5668,7 +5794,7 @@ var EXIT_FADE = 3;
 function pointAt(path, d) {
   let at4 = 0;
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const len = Math.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
+    const len = hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
     if (at4 + len >= d && len > 0) {
       const t = (d - at4) / len;
       return [path[i] + (path[i + 2] - path[i]) * t, path[i + 1] + (path[i + 3] - path[i + 1]) * t];
@@ -5682,7 +5808,7 @@ function onSheet(path, cols, rows2) {
   if (inside(path[0], path[1])) return 0;
   let at4 = 0;
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const x0 = path[i], y0 = path[i + 1], x1 = path[i + 2], y1 = path[i + 3], len = Math.hypot(x1 - x0, y1 - y0);
+    const x0 = path[i], y0 = path[i + 1], x1 = path[i + 2], y1 = path[i + 3], len = hypot(x1 - x0, y1 - y0);
     if (inside(x1, y1)) {
       const dx = x1 - x0, dy = y1 - y0;
       let t = 0;
@@ -5705,7 +5831,7 @@ function layoutExits(spec, l) {
       const s0 = onSheet(path, spec.cols, spec.rows);
       if (s0 === null) return;
       const fade = e.exit.fade ?? EXIT_FADE, edge2 = pointAt(path, s0), from = pointAt(path, s0 + fade), back = pointAt(path, s0 + Math.max(0.5, fade));
-      const dx = edge2[0] - back[0], dy = edge2[1] - back[1], L2 = Math.hypot(dx, dy) || 1;
+      const dx = edge2[0] - back[0], dy = edge2[1] - back[1], L2 = hypot(dx, dy) || 1;
       out.push({ corridor: index, end, exit: e.exit, edge: edge2, from, dir: [dx / L2, dy / L2], off: s0 > 0, width: g.width });
     });
   });
@@ -6027,7 +6153,7 @@ function inRoom(g, block2) {
   const r = g.room, spots = [];
   const whole = (x, y) => [0, 0.5, 1].every((fx) => [0, 0.5, 1].every((fy) => inPolygon(g.outline, x + block2.x - PAD + fx * (block2.w + 2 * PAD), y + block2.y - PAD + fy * (block2.h + 2 * PAD))));
   for (let i = -Math.ceil(r.w / STEP2); i <= r.w / STEP2; i++) for (let j = -Math.ceil(r.h / STEP2); j <= r.h / STEP2; j++) if (whole(g.cx + i * STEP2, g.cy + j * STEP2)) spots.push([g.cx + i * STEP2, g.cy + j * STEP2]);
-  const far = ([x, y]) => Math.hypot(x - g.cx, y - g.cy);
+  const far = ([x, y]) => hypot(x - g.cx, y - g.cy);
   return spots.sort((a, b) => far(a) - far(b));
 }
 function besideRoom(spec, l, g, block2, clear) {
@@ -6038,7 +6164,7 @@ function besideRoom(spec, l, g, block2, clear) {
     return true;
   };
   const leaderOf = (b) => {
-    const cx = b.x + w / 2, cy = b.y + h / 2, L2 = Math.hypot(g.cx - cx, g.cy - cy) || 1, dx = (g.cx - cx) / L2, dy = (g.cy - cy) / L2;
+    const cx = b.x + w / 2, cy = b.y + h / 2, L2 = hypot(g.cx - cx, g.cy - cy) || 1, dx = (g.cx - cx) / L2, dy = (g.cy - cy) / L2;
     const from = Math.min(Math.abs(dx) > 1e-9 ? w / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-9 ? h / 2 / Math.abs(dy) : Infinity);
     for (let t = from; t <= L2; t += 0.05) {
       const x = cx + dx * t, y = cy + dy * t;
@@ -6067,7 +6193,7 @@ function turnedGrids(spec, l) {
     const between = l.corridors.filter((c) => [spec.corridors[c.index].from, spec.corridors[c.index].to].every((e) => "room" in e && own.has(e.room)));
     const floor4 = [...rooms.map((g) => g.outline), ...between.flatMap(corridorPieces)];
     const first = rooms.find((g) => g.room.id === grid5.rooms[0]).outline, [ax, ay] = grid5.at ?? [first[0], first[1]];
-    const a = grid5.angle * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+    const a = grid5.angle * Math.PI / 180, ux = cos(a), uy = sin(a);
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
     for (const p2 of floor4) for (let i = 0; i < p2.length; i += 2) {
       const dx = p2[i] - ax, dy = p2[i + 1] - ay, u = dx * ux + dy * uy, v = dy * ux - dx * uy;
@@ -6607,7 +6733,7 @@ function dungeonFacts(spec, layout3 = layoutDungeon(spec)) {
   spec.corridors.forEach((c, index) => {
     const geom = layout3.corridors[index], doors = [c.doors?.[0] ?? null, c.doors?.[1] ?? null];
     let run2 = 0;
-    for (let i = 2; i < geom.pts.length; i += 2) run2 += Math.hypot(geom.pts[i] - geom.pts[i - 2], geom.pts[i + 1] - geom.pts[i - 1]);
+    for (let i = 2; i < geom.pts.length; i += 2) run2 += hypot(geom.pts[i] - geom.pts[i - 2], geom.pts[i + 1] - geom.pts[i - 1]);
     run2 = Math.max(0, run2 - (geom.ends[0]?.along ?? 0) - (geom.ends[1]?.along ?? 0));
     const joins = ends.flatMap((side2, k) => {
       const e = c[side2];
@@ -6798,7 +6924,7 @@ function badgeBox(g) {
 }
 var passable = (g) => g.room.fill === "cellar" || g.room.fill === "yard";
 var opening = (d) => {
-  const a = d.angle * Math.PI / 180, tx = -Math.sin(a) * d.width / 2, ty = Math.cos(a) * d.width / 2;
+  const a = d.angle * Math.PI / 180, tx = -sin(a) * d.width / 2, ty = cos(a) * d.width / 2;
   return [[d.x - tx, d.y - ty], [d.x + tx, d.y + ty]];
 };
 function openingsMeet(a, b) {
@@ -6813,9 +6939,9 @@ function openingsMeet(a, b) {
 function edgeDistance2(p2, x, y) {
   let d = Infinity;
   for (let i = 0, j = p2.length - 2; i < p2.length; j = i, i += 2) {
-    const ax = p2[j], ay = p2[j + 1], bx = p2[i], by = p2[i + 1], L2 = (bx - ax) ** 2 + (by - ay) ** 2;
+    const ax = p2[j], ay = p2[j + 1], bx = p2[i], by = p2[i + 1], L2 = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
     const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2)) : 0;
-    d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+    d = Math.min(d, hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
   }
   return d;
 }
@@ -6828,7 +6954,7 @@ function alongOf(pts2, x, y) {
   let at4 = 0, best = Infinity, out = 0;
   for (let i = 0; i + 3 < pts2.length; i += 2) {
     const ax = pts2[i], ay = pts2[i + 1], dx = pts2[i + 2] - ax, dy = pts2[i + 3] - ay, L2 = dx * dx + dy * dy, len = Math.sqrt(L2);
-    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = hypot(x - ax - t * dx, y - ay - t * dy);
     if (d < best - 1e-9) {
       best = d;
       out = at4 + t * len;
@@ -6848,7 +6974,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
       const pts2 = p2.length / 2;
       for (let k = 0; k < pts2; k++) {
         const j = (k + 1) % pts2;
-        if (Math.hypot(p2[2 * j] - p2[2 * k], p2[2 * j + 1] - p2[2 * k + 1]) < 1e-9) {
+        if (hypot(p2[2 * j] - p2[2 * k], p2[2 * j + 1] - p2[2 * k + 1]) < 1e-9) {
           add("zero-wall", "warning", `${at4}.points`, `corner ${j} repeats corner ${k} (a zero-length wall)`);
           break;
         }
@@ -6880,7 +7006,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
   if (!sharedWallsOn(spec)) {
     const floors = l.rooms.filter((g) => isFloor(g.room));
     for (let a = 0; a < floors.length; a++) for (let b = a + 1; b < floors.length; b++) {
-      const A = floors[a], B = floors[b], along4 = sharedEdges(A.outline, B.outline).reduce((s, [p2, q]) => s + Math.hypot(q[0] - p2[0], q[1] - p2[1]), 0);
+      const A = floors[a], B = floors[b], along4 = sharedEdges(A.outline, B.outline).reduce((s, [p2, q]) => s + hypot(q[0] - p2[0], q[1] - p2[1]), 0);
       if (along4 > 1e-6) add("rooms-merge", "warning", `rooms[${B.index}]`, `${B.room.id} touches ${A.room.id} along ${along4.toFixed(1)} cells and shared walls are off, so their floors run together; leave style.sharedWalls unset (or true)`);
     }
   }
@@ -6910,7 +7036,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
         const target = spec.corridors.findIndex((t) => t.id === e.corridor), n = c.pts.length, [x, y] = k === 0 ? [c.pts[0], c.pts[1]] : [c.pts[n - 2], c.pts[n - 1]];
         const line3 = l.corridors[target]?.pts;
         if (line3 && line3.length >= 6) {
-          for (let v2 = 0; v2 < line3.length; v2 += 2) if (Math.hypot(line3[v2] - x, line3[v2 + 1] - y) < 0.01) {
+          for (let v2 = 0; v2 < line3.length; v2 += 2) if (hypot(line3[v2] - x, line3[v2 + 1] - y) < 0.01) {
             add("junction-at-bend", "warning", `${at4}.${side2}`, `joins ${e.corridor} at ${x.toFixed(1)},${y.toFixed(1)}, ${v2 === 0 || v2 === line3.length - 2 ? "an end" : "a corner"} of it: with no \`near\` the junction is the point of ${e.corridor} nearest the other end; set \`near\` ([x, y]) to meet it along a run`);
             break;
           }
@@ -6926,7 +7052,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
     });
     if (c.unrouted) add("maze-no-route", "warning", at4, `no passage fits between its rooms on the lattice${"room" in sc.from && "room" in sc.to ? ` (if ${sc.from.room} and ${sc.to.room} touch, join them with a connection)` : ""}; it is drawn as an elbow`);
     if (lineLength2(c.pts) < 1e-9) add("no-length", "warning", at4, "the corridor has no length (both ends at one point), so nothing is drawn");
-    else if ("room" in sc.from && "room" in sc.to && c.ends[0] && c.ends[1] && Math.hypot(c.ends[0].x - c.ends[1].x, c.ends[0].y - c.ends[1].y) < 0.05)
+    else if ("room" in sc.from && "room" in sc.to && c.ends[0] && c.ends[1] && hypot(c.ends[0].x - c.ends[1].x, c.ends[0].y - c.ends[1].y) < 0.05)
       add("way-no-passage", "warning", at4, `${sc.from.room} and ${sc.to.room} touch where it runs, so it draws no passage${sharedWallsOn(spec) ? " and no opening in their wall" : ""}; join them with a connection`);
     const hit = /* @__PURE__ */ new Set();
     for (const [x, y] of samples(c.pts, 0.25)) for (const g of l.rooms) {
@@ -6980,7 +7106,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
   for (const b of corridorWallsOn(spec) ? [] : corridorBoundaries(l)) {
     if (!("room" in b.a) || !("corridor" in b.b)) continue;
     const k = `${b.b.corridor},${b.a.room}`;
-    along3.set(k, (along3.get(k) ?? 0) + Math.hypot(b.seg[1][0] - b.seg[0][0], b.seg[1][1] - b.seg[0][1]));
+    along3.set(k, (along3.get(k) ?? 0) + hypot(b.seg[1][0] - b.seg[0][0], b.seg[1][1] - b.seg[0][1]));
   }
   if (!corridorWallsOn(spec)) l.corridors.forEach((c, i) => {
     if (!c.outline) return;
@@ -7008,10 +7134,10 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
       add("way-no-passage", "warning", at4, `${c.a} and ${c.b} share no wall, so the ${c.kind === "open" ? "opening" : c.kind} is not drawn; move one room against the other, or link them with a corridor`);
       return;
     }
-    const len = Math.hypot(c.wall[1][0] - c.wall[0][0], c.wall[1][1] - c.wall[0][1]);
+    const len = hypot(c.wall[1][0] - c.wall[0][0], c.wall[1][1] - c.wall[0][1]);
     if (len < c.width - 1e-6) add("wall-too-short", "warning", at4, `the wall ${c.a} and ${c.b} share is ${len.toFixed(1)} cells, narrower than the ${c.width}-cell ${c.kind === "open" ? "opening" : c.kind}`);
     const sc = spec.connections[i];
-    if (sc.at && Math.hypot(sc.at[0] - c.x, sc.at[1] - c.y) > 0.75) add("connection-off-wall", "warning", `${at4}.at`, `${sc.at.join(",")} is not on the wall ${c.a} and ${c.b} share; the ${c.kind === "open" ? "opening" : c.kind} is at ${c.x.toFixed(1)},${c.y.toFixed(1)}`);
+    if (sc.at && hypot(sc.at[0] - c.x, sc.at[1] - c.y) > 0.75) add("connection-off-wall", "warning", `${at4}.at`, `${sc.at.join(",")} is not on the wall ${c.a} and ${c.b} share; the ${c.kind === "open" ? "opening" : c.kind} is at ${c.x.toFixed(1)},${c.y.toFixed(1)}`);
   });
   const keepOut = (spec.areas ?? []).map((a, i) => ({ a, i }));
   if (spec.bounds || keepOut.length) {
@@ -7058,7 +7184,7 @@ function lintDungeon(spec, l = layoutDungeon(spec)) {
     }
   });
   own.symbols.forEach(({ mark: a, source }, i) => {
-    const hit = own.symbols.findIndex(({ mark: b }, j) => j < i && Math.hypot(a.x - b.x, a.y - b.y) < 0.6);
+    const hit = own.symbols.findIndex(({ mark: b }, j) => j < i && hypot(a.x - b.x, a.y - b.y) < 0.6);
     if (hit >= 0) add("marks-overlap", "warning", source, `${a.kind} at ${a.x.toFixed(1)},${a.y.toFixed(1)} is drawn on ${own.symbols[hit].source}'s mark; give the exits different sides, or set \`at\``);
   });
   marks.symbols.forEach((s, i) => {
@@ -7427,7 +7553,7 @@ var ROOM_DRAW_KEYS = ["number", "fill", "flooded", "href", "seed", "cut", "orien
 var WAY_DRAW_KEYS = ["id", "curve", "seed", "midDoors", "weight", "line", "width"];
 function outlineOf(shape2, w, h, points2) {
   const a = w / 2, b = h / 2;
-  if (shape2 === "round") return Array.from({ length: CIRCLE }, (_, i) => [a * Math.cos(2 * Math.PI * i / CIRCLE), b * Math.sin(2 * Math.PI * i / CIRCLE)]);
+  if (shape2 === "round") return Array.from({ length: CIRCLE }, (_, i) => [a * cos(2 * Math.PI * i / CIRCLE), b * sin(2 * Math.PI * i / CIRCLE)]);
   if (shape2 === "octagon") {
     const c = Math.min(w, h) / (2 + Math.SQRT2);
     return [[-a + c, -b], [a - c, -b], [a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c]];
@@ -7470,7 +7596,7 @@ function forms(r) {
   }
   return out;
 }
-var compass = (b) => [Math.sin(b * Math.PI / 180), -Math.cos(b * Math.PI / 180)];
+var compass = (b) => [sin(b * Math.PI / 180), -cos(b * Math.PI / 180)];
 var share = (s) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
@@ -7702,14 +7828,14 @@ var Packer = class {
     if (link2 === 2) {
       e = gap < 2 * GRID ? CLOSE : 0;
       e += f && gap > 0 ? STRAIGHT : 0;
-      e += Math.hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
-    } else e = f ? gap / 80 : CORNER + gap / 80 + Math.hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
+      e += hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
+    } else e = f ? gap / 80 : CORNER + gap / 80 + hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
     if ((this.round[i] || this.round[j]) && gap < GRID) e += ROUND;
     if (gap > this.far) e += 3 * (gap - this.far) / GRID;
     const want2 = this.keepDir[k];
     if (want2) {
       const s = i < j ? 1 : -1, dx = (this.x[j] - (xi ?? this.x[i])) * s, dy = (this.y[j] - (yi ?? this.y[i])) * s;
-      e += (this.held[k] ? HOLD : 1.2) * (1 - (dx * want2[0] + dy * want2[1]) / (Math.hypot(dx, dy) || 1));
+      e += (this.held[k] ? HOLD : 1.2) * (1 - (dx * want2[0] + dy * want2[1]) / (hypot(dx, dy) || 1));
     }
     const mode = this.fix[k];
     if (mode === 1 && !(f && gap === 0) || mode === 2 && !(f && 2 * GRID <= gap && gap <= 4 * GRID)) e += REPAIR;
@@ -7730,7 +7856,7 @@ var Packer = class {
   }
   pin(i, x, y) {
     const p2 = this.pins.get(i);
-    return p2 ? PIN * Math.hypot((x ?? this.x[i]) - p2[0], (y ?? this.y[i]) - p2[1]) / GRID : 0;
+    return p2 ? PIN * hypot((x ?? this.x[i]) - p2[0], (y ?? this.y[i]) - p2[1]) / GRID : 0;
   }
   over() {
     for (const [i, [tx, ty, w, h]] of this.pins) if (!(Math.abs(this.x[i] - tx) < (this.w[i] + w) / 2 && Math.abs(this.y[i] - ty) < (this.h[i] + h) / 2)) return false;
@@ -7744,7 +7870,7 @@ var Packer = class {
   }
   local(i, x, y) {
     const cx = (x ?? this.x[i]) - this.side / 2, cy = (y ?? this.y[i]) - this.side / 2;
-    let e = this.inside(i, x, y) + this.pin(i, x, y) + PULL * (cx * cx + cy * cy) / GRID ** 2 * 100;
+    let e = this.inside(i, x, y) + this.pin(i, x, y) + PULL * (cx * cx + cy * cy) / (GRID * GRID) * 100;
     const n = this.w.length, X = x ?? this.x[i], Y = y ?? this.y[i], hw = this.w[i] / 2, hh = this.h[i] / 2;
     for (let j = 0; j < n; j++) {
       if (j === i) continue;
@@ -7767,7 +7893,7 @@ var Packer = class {
   total() {
     const n = this.w.length;
     let e = 0;
-    for (let i = 0; i < n; i++) e += this.inside(i) + this.pin(i) + PULL * 100 * ((this.x[i] - this.side / 2) ** 2 + (this.y[i] - this.side / 2) ** 2) / GRID ** 2;
+    for (let i = 0; i < n; i++) e += this.inside(i) + this.pin(i) + PULL * 100 * (pow(this.x[i] - this.side / 2, 2) + pow(this.y[i] - this.side / 2, 2)) / (GRID * GRID);
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) e += this.pair(i, j);
     for (let t = 0; t < this.tri.length; t++) e += this.mirror(t);
     return e;
@@ -7800,7 +7926,7 @@ var Packer = class {
     return this.snap(i, x, this.y[j] + this.randint(-s, s));
   }
   anneal(steps = STEPS_N, t0 = 3, again = false) {
-    const n = this.w.length, t1 = 0.04, accept = (d, t) => d <= 0 || this.rand() < Math.exp(-d / t);
+    const n = this.w.length, t1 = 0.04, accept = (d, t) => d <= 0 || this.rand() < exp(-d / t);
     if (!again) this.place();
     if (!this.free.length) return this.total();
     let cur = this.total(), best = cur, bestAt = [this.x.slice(), this.y.slice(), this.o.slice()];
@@ -7811,7 +7937,7 @@ var Packer = class {
       }
     };
     for (let s = 0; s < steps; s++) {
-      const t = t0 * (t1 / t0) ** (s / steps);
+      const t = t0 * pow(t1 / t0, s / steps);
       if (this.turners.length && this.rand() < TURN_SHARE) {
         const i2 = this.choice(this.turners), old = [this.o[i2], this.x[i2], this.y[i2]], before = this.local(i2);
         this.lie(i2, this.choice(this.lies[i2].map((_, k) => k).filter((k) => k !== old[0])));
@@ -7902,7 +8028,7 @@ var Packer = class {
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const k = i * n + j, want2 = this.keepDir[k];
       if (!this.held[k] || !want2) continue;
-      const dx = this.x[j] - this.x[i], dy = this.y[j] - this.y[i], cos = (dx * want2[0] + dy * want2[1]) / (Math.hypot(dx, dy) || 1), off2 = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+      const dx = this.x[j] - this.x[i], dy = this.y[j] - this.y[i], cos2 = (dx * want2[0] + dy * want2[1]) / (hypot(dx, dy) || 1), off2 = acos(Math.max(-1, Math.min(1, cos2))) * 180 / Math.PI;
       if (off2 > HELD_OFF) out.push([i, j, Math.round(off2)]);
     }
     return out;
@@ -8031,7 +8157,7 @@ function validateGraph(g) {
 function lineCells(pts2) {
   const out = /* @__PURE__ */ new Set();
   for (let i = 0; i + 1 < pts2.length; i++) {
-    const [a, b] = [pts2[i], pts2[i + 1]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / LATTICE * 4));
+    const [a, b] = [pts2[i], pts2[i + 1]], n = Math.max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / LATTICE * 4));
     for (let k = 0; k <= n; k++) out.add(`${Math.floor((a[0] + (b[0] - a[0]) * k / n) / LATTICE)},${Math.floor((a[1] + (b[1] - a[1]) * k / n) / LATTICE)}`);
   }
   return [...out];
@@ -8415,7 +8541,7 @@ function expandDesign(d, library = []) {
         warnings.push(`uses ${u.id}: ${p2.role} touches ${p2.at.part} only with one room each; it keeps the bearing instead`);
         continue;
       }
-      const [w, h] = size2.get(p2.role), [W3, H] = size2.get(p2.at.part), rad = bearingOf(p2.at.side) * Math.PI / 180, sx = Math.round(Math.sin(rad)), sy = Math.round(-Math.cos(rad));
+      const [w, h] = size2.get(p2.role), [W3, H] = size2.get(p2.at.part), rad = bearingOf(p2.at.side) * Math.PI / 180, sx = Math.round(sin(rad)), sy = Math.round(-cos(rad));
       rooms.find((x) => x.id === mine[0]).against = { room: theirs[0], dx: sx ? sx * (w + W3) / 2 : (w - W3) / 2, dy: sy ? sy * (h + H) / 2 : (h - H) / 2 };
     }
     for (const p2 of l.parts) {
@@ -8503,7 +8629,7 @@ function expandDesign(d, library = []) {
 }
 var COMPASS_POINTS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 var compassOf = (deg) => COMPASS_POINTS[Math.round((deg % 360 + 360) % 360 / 45) % 8];
-var degFrom = (dx, dy) => (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+var degFrom = (dx, dy) => (atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
 function extractLayout(spec, o) {
   const l = layoutDungeon(spec), chosen = new Set(o.rooms), geo = new Map(l.rooms.map((g) => [g.room.id, g]));
   for (const id2 of o.rooms) if (!geo.has(id2)) throw new Error(`extract: no room ${id2}`);
@@ -8638,7 +8764,7 @@ function walledIn(p2, need, width) {
   const cell2 = (x, y) => (Math.floor(y / width) + 1) * W3 + Math.floor(x / width) + 1;
   for (const r of p2.rooms.values()) for (let y = r.y; y < r.y + r.h - 1e-6; y += width) for (let x = r.x; x < r.x + r.w - 1e-6; x += width) blocked[cell2(x, y)] = 1;
   for (const v of p2.vias) for (let k = 0; k + 3 < v.via.length; k += 2) {
-    const [ax, ay, bx, by] = v.via.slice(k, k + 4), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (width / 2)));
+    const [ax, ay, bx, by] = v.via.slice(k, k + 4), n = Math.max(1, Math.ceil(hypot(bx - ax, by - ay) / (width / 2)));
     for (let t = 0; t <= n; t++) blocked[cell2(ax + (bx - ax) * t / n, ay + (by - ay) * t / n)] = 1;
   }
   const stack = [];
@@ -8699,8 +8825,8 @@ function turnPiece(p2, k, mirror) {
   const exits = new Map([...p2.exits].map(([key2, b]) => [key2, ((mirror ? 360 - b : b) + 90 * k) % 360]));
   return { id: p2.id, w, h, rooms, vias, exits };
 }
-var bearingTo = (dx, dy) => (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-var meanBearing = (a, b) => (bearingTo(Math.sin(a * Math.PI / 180) + Math.sin(b * Math.PI / 180), -(Math.cos(a * Math.PI / 180) + Math.cos(b * Math.PI / 180))) + 360) % 360;
+var bearingTo = (dx, dy) => (atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+var meanBearing = (a, b) => (bearingTo(sin(a * Math.PI / 180) + sin(b * Math.PI / 180), -(cos(a * Math.PI / 180) + cos(b * Math.PI / 180))) + 360) % 360;
 var keyOf = (a, b) => [a, b].sort().join("|");
 function layoutNested(d, library = []) {
   const { graph: g, report: design2 } = expandDesign(d, library);
@@ -8822,7 +8948,7 @@ function layoutNested(d, library = []) {
     const cross2 = g.ways.filter((w) => owner.has(w.a) && owner.has(w.b) && owner.get(w.a) !== owner.get(w.b));
     const toward = (p2, room3) => {
       const r = p2.rooms.get(room3), dx = r.x + r.w / 2 - p2.w / 2, dy = r.y + r.h / 2 - p2.h / 2;
-      return Math.hypot(dx, dy) < width ? void 0 : bearingTo(dx, dy);
+      return hypot(dx, dy) < width ? void 0 : bearingTo(dx, dy);
     };
     const mine = new Set(owner.keys());
     let best = null;
@@ -8873,7 +8999,7 @@ function layoutNested(d, library = []) {
               const r = [...q.rooms].find(([id2]) => key2.split("|").includes(id2))[1];
               return bearingTo(r.x + r.w / 2 - q.w / 2, r.y + r.h / 2 - q.h / 2);
             })();
-            sc += Math.cos((e - want2) * Math.PI / 180);
+            sc += cos((e - want2) * Math.PI / 180);
           }
           if (sc > bestS + 1e-6) {
             bestS = sc;
@@ -9199,7 +9325,7 @@ function refine(peaks, q) {
     }
   }
   if (xs.length < 2) return { pitch: q, origin: ph, clarity: Math.max(0, Math.round(f * 1e3) / 1e3) };
-  const km2 = ks.reduce((a, b) => a + b, 0) / ks.length, xm = xs.reduce((a, b) => a + b, 0) / xs.length, den = ks.reduce((a, k) => a + (k - km2) ** 2, 0);
+  const km2 = ks.reduce((a, b) => a + b, 0) / ks.length, xm = xs.reduce((a, b) => a + b, 0) / xs.length, den = ks.reduce((a, k) => a + (k - km2) * (k - km2), 0);
   const pitch = den ? ks.reduce((a, k, i) => a + (k - km2) * (xs[i] - xm), 0) / den : q, origin2 = ((xm - pitch * km2) % pitch + pitch) % pitch;
   return { pitch: Math.round(pitch * 1e3) / 1e3, origin: Math.round(origin2 * 1e3) / 1e3, clarity: Math.round(f * 1e3) / 1e3 };
 }
@@ -15316,7 +15442,7 @@ function dungeonTiles(spec) {
     cells[y * W3 + x] = v;
   }
   for (const d of l.doors) {
-    const a = d.angle * Math.PI / 180, x = Math.floor(d.x + Math.cos(a) * 0.5), y = Math.floor(d.y + Math.sin(a) * 0.5);
+    const a = d.angle * Math.PI / 180, x = Math.floor(d.x + cos(a) * 0.5), y = Math.floor(d.y + sin(a) * 0.5);
     if (x >= 0 && y >= 0 && x < W3 && y < H && cells[y * W3 + x] === FLOOR) cells[y * W3 + x] = DOOR2;
   }
   const walls = layoutWalls(spec, l);
@@ -15401,13 +15527,13 @@ function mapTiles(spec, field = generateMap(spec), o = {}) {
   };
   let cols, rows2, cells;
   if (hex) {
-    const h3 = hexLayout(spec), r25 = (h3.s / 2) ** 2;
+    const h3 = hexLayout(spec), r25 = h3.s / 2 * (h3.s / 2);
     cols = h3.cols;
     rows2 = h3.rows;
     cells = new Uint8Array(cols * rows2);
     for (let r = 0; r < rows2; r++) for (let c = 0; c < cols; c++) {
       const [cx, cy] = h3.centre(c, r);
-      cells[r * cols + c] = majority(cx - h3.R, cy - h3.s / 2, cx + h3.R, cy + h3.s / 2, (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r25);
+      cells[r * cols + c] = majority(cx - h3.R, cy - h3.s / 2, cx + h3.R, cy + h3.s / 2, (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r25);
     }
   } else {
     cols = Math.max(1, Math.ceil(spec.cols / unit - 1e-9));
@@ -15472,7 +15598,7 @@ function settlementTiles(spec) {
       break;
     }
     for (const w of l.walls) if (onLine(w.pts, w.closed, px, py, Math.max(0.5, w.thickness / 2))) {
-      const gate = w.gates.some((g) => Math.hypot(g.x - px, g.y - py) < g.width / 2 + 0.5);
+      const gate = w.gates.some((g) => hypot(g.x - px, g.y - py) < g.width / 2 + 0.5);
       v = gate ? at4.road : at4.wall;
       break;
     }
@@ -15517,7 +15643,7 @@ function tilesetTiles(id2, cls, o = {}) {
   const n = o.size ?? 10, seed = o.seed ?? 3, cells = new Uint8Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const dx = x - (n - 1) / 2, dy = y - (n - 1) / 2;
-    cells[y * n + x] = !o.island || Math.hypot(dx * 1.1, dy) < n * 0.36 + Math.sin(x * 1.7 + y * 2.3 + seed) * 0.9 ? 1 : 0;
+    cells[y * n + x] = !o.island || hypot(dx * 1.1, dy) < n * 0.36 + sin(x * 1.7 + y * 2.3 + seed) * 0.9 ? 1 : 0;
   }
   return { source: "tileset", id: id2, format: 1, cols: n, rows: n, cell: { size: 1, unit: "cell" }, grid: "square", classes: [cls], cells, objects: [] };
 }
@@ -16562,7 +16688,7 @@ var oneOf2 = (description, values) => ({ enum: [...values], description });
 var arr = (description, items, o = {}) => ({ type: "array", description, items, ...o });
 var obj = (description, properties, required = []) => ({ type: "object", description, properties, ...required.length && { required }, additionalProperties: false });
 var anyOf = (description, ...options) => ({ description, anyOf: options });
-var point = (description) => arr(description, { type: "number" }, { minItems: 2, maxItems: 2 });
+var point2 = (description) => arr(description, { type: "number" }, { minItems: 2, maxItems: 2 });
 var points = (description) => arr(`${description} (x,y pairs)`, { type: "number" }, { minItems: 6 });
 var line2 = (description) => arr(`${description} (x,y pairs)`, { type: "number" }, { minItems: 4 });
 var origin = str2("who wrote the entry; a sync replaces its own origin's entries and keeps the rest (none: a hand entry)");
@@ -16579,13 +16705,13 @@ var corridorEnd2 = anyOf(
     room: str2("the room's id"),
     side,
     offset: num2("cells along the side wall from the room's top or left edge (goes with side)", { minimum: 0 }),
-    port: point("a point on the room's wall the corridor leaves from, its door set along the wall (moved onto the outline when off it)")
+    port: point2("a point on the room's wall the corridor leaves from, its door set along the wall (moved onto the outline when off it)")
   }, ["room"]),
   obj("a point: a dead end, or the way off the map", {
-    at: point("the point (cells)"),
+    at: point2("the point (cells)"),
     exit: obj("where it leads: the corridor fades out over `fade` cells and a boxed note says so", { text: str2("the note"), href, fade: num2("cells it fades over (default 3)", { minimum: 0, maximum: 20 }) }, ["text"])
   }, ["at"]),
-  obj("a junction on another corridor's centre line, nearest the other end (or `near`)", { corridor: str2("the joined corridor's id"), near: point("the point on it to meet nearest") }, ["corridor"])
+  obj("a junction on another corridor's centre line, nearest the other end (or `near`)", { corridor: str2("the joined corridor's id"), near: point2("the point on it to meet nearest") }, ["corridor"])
 );
 var DUNGEON_SCHEMA = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -16655,14 +16781,14 @@ var DUNGEON_SCHEMA = {
       href,
       origin,
       hand: arr("fields a hand edit changed on an entry of some origin; a sync reports them", { type: "string" }),
-      anchor: point("where its {room} corridors start and its badge sits (default: the centre, or a poly's deepest point)"),
-      labelAt: anyOf("where its number and name stand: by a wall, at the anchor (c), or [dx, dy] from it; unset, they move off what they would lie on", oneOf2("", ["c", "n", "s", "w", "e"]), point("")),
+      anchor: point2("where its {room} corridors start and its badge sits (default: the centre, or a poly's deepest point)"),
+      labelAt: anyOf("where its number and name stand: by a wall, at the anchor (c), or [dx, dy] from it; unset, they move off what they would lie on", oneOf2("", ["c", "n", "s", "w", "e"]), point2("")),
       cut: num2("an octagon's corner cut, a share of its shorter side, exactly (default: 0.3 of it to the half cell)", { exclusiveMinimum: 0, exclusiveMaximum: 0.5 }),
       orient: oneOf2("a hexagon: flat (points east and west; default) or pointy", ["flat", "pointy"]),
       edge: oneOf2("wavy: a wavy line along its walls (a curtain, drapery, a rubble margin)", ["wavy"]),
       edgeSides: arr("the walls edge runs along, by the side each faces (default: all)", side),
       partition: num2("the weight of the walls it shares with other rooms, like style.partition (a connection's weight wins; the thinner of two rooms), 0.2..4"),
-      exits: arr("ways out of the map inside the room", obj("a stair, a shaft or an arrow by a wall or at a point, and its note", { kind: oneOf2("the mark", ROOM_EXIT_KINDS), side, at: point("the mark's point"), angle: num2("degrees, 0 east, clockwise (default: toward its wall; a shaft stands upright)"), text: str2("the note under it") }, ["kind"]))
+      exits: arr("ways out of the map inside the room", obj("a stair, a shaft or an arrow by a wall or at a point, and its note", { kind: oneOf2("the mark", ROOM_EXIT_KINDS), side, at: point2("the mark's point"), angle: num2("degrees, 0 east, clockwise (default: toward its wall; a shaft stands upright)"), text: str2("the note under it") }, ["kind"]))
     }, ["id", "shape", "x", "y", "w", "h"])),
     corridors: arr("the corridors", obj("a corridor", {
       id: str2("a name other corridors can join"),
@@ -16677,13 +16803,13 @@ var DUNGEON_SCHEMA = {
       style: oneOf2("built (default) or natural (rough walls)", CORRIDOR_STYLES),
       seed: num2("a natural passage's seed"),
       doors: doorPair2,
-      midDoors: arr("doors standing in the run itself", obj("a door in the run", { at: anyOf("the distance from the corridor's start along its centre line (cells), or a point (the nearest point on the line)", { type: "number" }, point("")), kind: oneOf2("the door kind", DOOR_KINDS) }, ["at", "kind"])),
+      midDoors: arr("doors standing in the run itself", obj("a door in the run", { at: anyOf("the distance from the corridor's start along its centre line (cells), or a point (the nearest point on the line)", { type: "number" }, point2("")), kind: oneOf2("the door kind", DOOR_KINDS) }, ["at", "kind"])),
       origin
     }, ["from", "to"])),
     connections: arr("doors and openings in the walls rooms share", obj("a connection", {
       a: str2("a room"),
       b: str2("the room it touches"),
-      at: point("a point on their shared wall (default: the middle of its longest stretch)"),
+      at: point2("a point on their shared wall (default: the middle of its longest stretch)"),
       kind: oneOf2("a door kind or open", [...DOOR_KINDS, "open"]),
       width: num2("the opening, cells (default 1)"),
       weight: num2("the stroke of the wall these rooms share, like style.partition, 0.2..4 (a thin gap or a heavy wall)"),
@@ -16693,7 +16819,7 @@ var DUNGEON_SCHEMA = {
     rings: arr("lines over the rock with no floor: a ring of dashes, an illusory wall", obj("a ring", {
       id: str2("its id"),
       shape: oneOf2("a circle (at, r) or a poly (points, closed)", ["circle", "poly"]),
-      at: point("a circle's centre"),
+      at: point2("a circle's centre"),
       r: num2("a circle's radius, cells"),
       points: points("a poly's outline"),
       line: oneOf2("dashed (default) or solid", ["dashed", "solid"]),
@@ -16717,7 +16843,7 @@ var DUNGEON_SCHEMA = {
       labels: arr("labels", obj("a label", { text: str2("the text"), x: num2("x"), y: num2("y"), kind: oneOf2("name (bold), note (italic) or area (spaced capitals)", LABEL_KINDS2), size: num2("a factor on its size"), angle: num2("degrees"), href, origin }, ["text", "x", "y", "kind"])),
       symbols: arr("symbols", obj("a symbol", { kind: str2("a symbol kind (`artgen dungeon symbols`)"), x: num2("x"), y: num2("y"), scale: num2("a factor on its size"), scaleX: num2("a factor on its width, on top of scale (a stair run 0.8 wide: scaleX 0.8, scaleY 4)"), scaleY: num2("a factor on its length, on top of scale"), sweep: num2("curved-arrow: how far it turns, degrees (default 120; negative: anticlockwise)"), angle: num2("degrees, 0 east, clockwise on the page"), origin }, ["kind", "x", "y"]))
     }, ["labels", "symbols"]),
-    underlay: obj("a terrain map under the rooms", { map: str2("the map file's path, from this file's folder"), origin: point("the map unit at the dungeon's top-left"), scale: num2("map units in one cell"), theme: oneOf2("color or bw", ["color", "bw"]), layers: obj("which of the map's layers are drawn: one set false is left out", { terrain: bool(""), rivers: bool(""), roads: bool(""), contours: bool("") }) }, ["map", "origin", "scale"]),
+    underlay: obj("a terrain map under the rooms", { map: str2("the map file's path, from this file's folder"), origin: point2("the map unit at the dungeon's top-left"), scale: num2("map units in one cell"), theme: oneOf2("color or bw", ["color", "bw"]), layers: obj("which of the map's layers are drawn: one set false is left out", { terrain: bool(""), rivers: bool(""), roads: bool(""), contours: bool("") }) }, ["map", "origin", "scale"]),
     walls: arr("enclosing walls with towers and gates", obj("a wall", {
       id: str2("its id"),
       rooms: arr("the rooms it goes round (their hull plus inset)", { type: "string" }),
@@ -16725,13 +16851,13 @@ var DUNGEON_SCHEMA = {
       thickness: num2("cells, at most 4"),
       inset: num2("cells round the rooms (default 1)"),
       towers: obj("towers", { shape: oneOf2("round or square", ["round", "square"]), size: num2("cells across (default 3)"), at: anyOf("at the corners or at these vertices", { const: "corners" }, arr("", { type: "integer" })) }, ["shape"]),
-      gates: arr("gates", obj("a gate", { at: point("near the wall"), kind: oneOf2("gate or postern", ["gate", "postern"]), room: str2("the room it opens into"), width: num2("cells") }, ["at", "kind"])),
+      gates: arr("gates", obj("a gate", { at: point2("near the wall"), kind: oneOf2("gate or postern", ["gate", "postern"]), room: str2("the room it opens into"), width: num2("cells") }, ["at", "kind"])),
       origin
     })),
     grids: arr("rooms whose grid is turned with them; the rest of the map keeps its square grid", obj("a turned grid", {
       rooms: arr("the rooms it is drawn in, and in the corridors between two of them", { type: "string" }),
       angle: num2("degrees, clockwise on the page, -180..180"),
-      at: point("where two main lines cross (default: the first corner of the first room)"),
+      at: point2("where two main lines cross (default: the first corner of the first room)"),
       origin
     }, ["rooms", "angle"])),
     hulls: arr("ship hulls the rooms stand inside: solid in the rock's colour between the outline and the rooms", obj("a hull", {
@@ -16928,8 +17054,8 @@ var floor2 = obj("one storey", {
   name: str2(""),
   rooms: DUNGEON_SCHEMA.properties.rooms,
   connections: DUNGEON_SCHEMA.properties.connections,
-  doors: arr("doors in the outer wall", obj("a door", { at: point(""), kind: oneOf2("", [...DOOR_KINDS, "open"]), width: num2("") }, ["at"])),
-  windows: arr("windows", obj("a window", { at: point(""), width: num2("") }, ["at"])),
+  doors: arr("doors in the outer wall", obj("a door", { at: point2(""), kind: oneOf2("", [...DOOR_KINDS, "open"]), width: num2("") }, ["at"])),
+  windows: arr("windows", obj("a window", { at: point2(""), width: num2("") }, ["at"])),
   fixtures: arr("furniture", fixture),
   origin
 }, ["level", "rooms"]);
@@ -16963,7 +17089,7 @@ var SETTLEMENT_SCHEMA = {
       closed: bool(""),
       thickness: num2(""),
       towers: obj("towers", { shape: oneOf2("", TOWER_SHAPES), size: num2(""), at: anyOf("", { const: "corners" }, arr("", { type: "integer" })), every: num2("") }, ["shape"]),
-      gates: arr("gates", obj("a gate", { at: point(""), kind: oneOf2("", GATE_KINDS2), width: num2(""), drawbridge: bool(""), label: str2("") }, ["at", "kind"])),
+      gates: arr("gates", obj("a gate", { at: point2(""), kind: oneOf2("", GATE_KINDS2), width: num2(""), drawbridge: bool(""), label: str2("") }, ["at", "kind"])),
       origin
     }, ["kind", "points"])),
     buildings: arr("buildings", obj("a building", {
@@ -16975,7 +17101,7 @@ var SETTLEMENT_SCHEMA = {
       w: num2(""),
       h: num2(""),
       points: points(""),
-      wing: point("an L's or T's wing, cells"),
+      wing: point2("an L's or T's wing, cells"),
       angle: num2("degrees about the box's centre"),
       roof: oneOf2("", ROOFS),
       stories: num2(""),
@@ -16988,7 +17114,7 @@ var SETTLEMENT_SCHEMA = {
     areas: arr("areas", obj("an area", { id: str2(""), kind: oneOf2("", AREA_KINDS2), points: points(""), label: str2(""), origin }, ["kind", "points"])),
     trees: arr("trees and rocks", obj("a tree", { kind: oneOf2("", TREE_KINDS), x: num2(""), y: num2(""), size: num2(""), origin }, ["kind", "x", "y"])),
     props: arr("site props", fixture),
-    underlay: obj("a terrain map under it", { map: str2(""), origin: point(""), scale: num2(""), theme: oneOf2("", ["color", "bw"]), layers: obj("which of the map's layers are drawn: one set false is left out", { terrain: bool(""), rivers: bool(""), roads: bool(""), contours: bool("") }) }, ["map", "origin", "scale"]),
+    underlay: obj("a terrain map under it", { map: str2(""), origin: point2(""), scale: num2(""), theme: oneOf2("", ["color", "bw"]), layers: obj("which of the map's layers are drawn: one set false is left out", { terrain: bool(""), rivers: bool(""), roads: bool(""), contours: bool("") }) }, ["map", "origin", "scale"]),
     overlay: obj("labels and symbols", {
       labels: arr("labels", obj("a label", { text: str2(""), x: num2(""), y: num2(""), kind: oneOf2("", LABEL_KINDS3), size: num2(""), angle: num2(""), href, origin }, ["text", "x", "y", "kind"])),
       symbols: arr("symbols", obj("a symbol", { kind: str2(""), x: num2(""), y: num2(""), scale: num2(""), angle: num2(""), origin }, ["kind", "x", "y"]))
@@ -17231,8 +17357,8 @@ function metricsFor(generator, keys, byKey) {
         if (e.verdict === "approve") g.approved++;
         else g.rejected++;
       }
-      const first = Date.parse(es[0]?.ts ?? ""), exp = es.find((e) => e.type === "export"), at4 = Date.parse(exp?.ts ?? "");
-      if (exp && Number.isFinite(first) && Number.isFinite(at4)) toGame.push(Math.max(0, at4 - first) / 6e4);
+      const first = Date.parse(es[0]?.ts ?? ""), exp2 = es.find((e) => e.type === "export"), at4 = Date.parse(exp2?.ts ?? "");
+      if (exp2 && Number.isFinite(first) && Number.isFinite(at4)) toGame.push(Math.max(0, at4 - first) / 6e4);
     }
     if (art ? scores.length : es.some((e) => e.type === "version")) started++;
     if (approves || (art ? es.some((e) => e.type === "status" && e.status === "final") : subjectStatus({ entries: es }).status === "final")) final++;
@@ -18320,7 +18446,7 @@ function describeSettlementFacts(f) {
 
 // ../artgen-cli/src/version.ts
 var VERSION = true ? "0.15.0" : "dev";
-var BUILD_SHA = true ? "575a6cc" : void 0;
+var BUILD_SHA = true ? "f6f62a7" : void 0;
 var VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
@@ -19768,9 +19894,9 @@ function rotsprite(g, deg, o = {}) {
   const [ow, oh] = o.size ?? [g.w, g.h], out = new Grid2(ow, oh);
   const shift2 = [Math.floor((ow - g.w) / 2), Math.floor((oh - g.h) / 2)];
   const inv = inverse(g.w, g.h, deg, o.pivot, shift2);
-  const exact2 = quarter(deg) >= 0;
+  const exact = quarter(deg) >= 0;
   let src = g, k = 1;
-  if (!exact2) {
+  if (!exact) {
     src = scale2x(scale2x(scale2x(g)));
     k = 8;
   }
@@ -23381,7 +23507,7 @@ ${MAPS_BUNDLE_USAGE}
   if (cmd === "formats" || cmd === "schema" || cmd === "map" || cmd === "dungeon" || cmd === "settlement" || core2.includes(cmd)) return dispatch([cmd, ...args]);
   throw new Error(`artgen-maps: ${cmd}: not a command here; this bundle has map, dungeon, settlement, formats, schema, ${core2.join(", ")} (--help)`);
 }
-var MAPS_VERSION = `${true ? "0.15.0" : "dev"} (${true ? "575a6cc" : "unknown"})`;
+var MAPS_VERSION = `${true ? "0.15.0" : "dev"} (${true ? "f6f62a7" : "unknown"})`;
 
 // ../artgen-cli/src/maps-bin.ts
 var exit = (code) => process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));

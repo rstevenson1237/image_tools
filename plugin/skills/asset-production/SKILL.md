@@ -326,7 +326,8 @@ rules decide, such as a character's height). Then `node "${CLAUDE_PLUGIN_ROOT}/t
 to 256, a spread sample above; `--all` for every one) and each open parameter's lowest, middle and highest value, runs
 the sprite gate and, for a 3D recipe, the mesh and skin checks on each, names every failure with its variant and values,
 and draws `art/sheets/sweep-<id>.png`, always with the variants nearest each parameter's extremes. It exits 1 on a
-failure: fix the recipe (or narrow `vary`) and sweep again. Show the user the sheet; approval of the set is theirs, as any
+failure: fix the recipe (or narrow `vary`) and sweep again. `EDGE` marks a variant cut off by its frame (the `frame-edge` stage
+check, a flag): look at it, and narrow the parameter or enlarge the frame if a part is missing. Show the user the sheet; approval of the set is theirs, as any
 approval is: `node "${CLAUDE_PLUGIN_ROOT}/tools/artgen/artgen.js" approve <id>` records it (with the asset's own approval if it is still a final), and refuses
 unless the latest sweep passed for the recipe and direction as they are now. Any later change to the recipe, its brief
 or the direction lapses the approval until it is swept and approved again. `export --recipes` writes the approval into
