@@ -2,7 +2,9 @@
 
 Releases of the committed install (`artgen-dist`) and its modules, the MCP server, the runtime it vendors, the library package files and the Python client. The map engines (`mapgen`, the `maps` module) have a version line of their own, named in each section.
 
-## Unreleased
+## 0.17.0 — 2026-12-24
+
+mapgen 0.15.0 → 0.16.0
 
 - **Hex maps**: a terrain map drawn with an icon in every hex, each the closest fit to the ground generated under it (its terrain
   shares and height). `artgen map new --hexes on`, `map hexmap <id> on|off [--set 0304=volcano,0305=auto]`, `map hexes <id>` (every hex
@@ -24,6 +26,24 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - **`frame-edge`**, a stage check that flags a sprite cut off by its frame (#117): drawing on the top, left or right border that is not the
   outer line, named by state, facing and frame. `artgen stages` shows it, a score records it, and `artgen sweep` lists the variants it flags and
   marks them `EDGE` on the sheet. It never fails a gate or a sweep, and skips tiles, tilesets, textures, layers and effects.
+- The examples now hold a modular kit (`ward-kit`, billboard-crawler) and a prop with 64 variants (`urn`, iso-dungeon) (#122).
+- The runtime stays at 1.6.0 and `soundgen` at 0.1.0.
+
+### Commits
+
+- Docs: hex maps, engine-exact maps, the kit acceptance's variants, soundgen's install check
+- Kit pieces end exactly on the cell's edge, and posts stand proud of the walls (#121)
+- The recorded MCP transcript shows the new frame-edge flag
+- A stage check flags sprites cut off by their frame (#117)
+- Generated maps are the same in every JavaScript engine (#118)
+- The hex icons are osr-vtt's, which takes over from solo_vtt
+- maps: hex maps, an icon in every hex as the closest fit to the generated ground
+
+### mapgen 0.16.0
+
+- Generated maps are the same in every JavaScript engine (#118)
+- The hex icons are osr-vtt's, which takes over from solo_vtt
+- maps: hex maps, an icon in every hex as the closest fit to the generated ground
 
 ## 0.16.0 — 2026-12-23
 

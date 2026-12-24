@@ -1,21 +1,21 @@
 {
-  "version": "0.16.0",
-  "build": "b59e703",
+  "version": "0.17.0",
+  "build": "a19a6fc",
   "modules": {
-    "core": "0.16.0",
-    "art": "0.16.0",
-    "maps": "0.15.0"
+    "core": "0.17.0",
+    "art": "0.17.0",
+    "maps": "0.16.0"
   },
   "files": {
     ".claude/commands/artgen-image.md": "50d9f138134b67be",
     ".claude/commands/artgen-report.md": "923687b2d99c849b",
     ".claude/commands/artgen-upstream.md": "7e568ccf2f798957",
-    "tools/artgen/VERSION": "aa037454b5e83205",
+    "tools/artgen/VERSION": "02d38e98e88f4a8d",
     "tools/artgen/fonts/AlegreyaSans-Bold.ttf": "13883398da53d847",
     "tools/artgen/fonts/AlegreyaSans-Italic.ttf": "1b14be0cfa4e195e",
     "tools/artgen/fonts/AlegreyaSans-Regular.ttf": "9baa653a3d8a210a",
     "tools/artgen/fonts/OFL.txt": "0677891e6a143f29",
-    "tools/artgen/package.json": "e0c8175c9ea59be1",
+    "tools/artgen/package.json": "bb435dec835c6c84",
     "tools/artgen/resvg.wasm": "22bf6e9f9a100d97",
     ".claude/agents/art-maker.md": "f3873313603906ce",
     ".claude/agents/art-reviewer.md": "9c1b69f7f4650831",
@@ -38,8 +38,8 @@
     ".claude/skills/artgen/references/t2.md": "732416262a407fe5",
     ".claude/skills/asset-production/SKILL.md": "7d2d9494dfbf752f",
     ".claude/skills/sound-and-music/SKILL.md": "bc5a654648145cd8",
-    "tools/artgen/artgen-mcp.js": "4f5fe12ed653d9c1",
-    "tools/artgen/artgen.js": "12519cc54fd0dda8",
+    "tools/artgen/artgen-mcp.js": "36ebf0b5a2a7673c",
+    "tools/artgen/artgen.js": "12900c4c44743a4b",
     "tools/artgen/runtime/adapters/canvas2d.ts": "e3983c0406cc9757",
     "tools/artgen/runtime/adapters/pixi.ts": "93c562c2f0badb5a",
     "tools/artgen/runtime/adapters/three.ts": "0f5637e2a3cdd620",
@@ -133,7 +133,7 @@
     ".claude/skills/dungeon-map/SKILL.md": "efe1804f303df154",
     ".claude/skills/settlement-map/SKILL.md": "1e449bbd60cad6eb",
     ".claude/skills/terrain-map/SKILL.md": "81f6754e4d6ace56",
-    "tools/artgen/artgen-maps.js": "9bba2a1761a9eda6"
+    "tools/artgen/artgen-maps.js": "ebd0b4d389825206"
   },
   "sources": {
     ".claude/commands/artgen-image.md": "packages/artgen-dist/content/core/commands/image.md",
