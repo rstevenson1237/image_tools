@@ -5,6 +5,7 @@
  */
 import { inPolygon, type DungeonLayout } from './layout.ts';
 import type { DungeonSpec, Hull, Side } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 export const HULL_DEFAULTS = { thickness: 0.4, inset: 1, bow: 'n' } as const;
 
@@ -42,14 +43,14 @@ export function shipRing(pts: number[], bow: Side, inset: number): number[] {
   let from = -Infinity, to = Infinity;
   for (const p of ps) {
     const need = Math.min(1, (Math.abs(p.t - mid) + pad) / half);
-    from = Math.max(from, p.s + pad - bowL * (1 - need) ** (1 / BOW_CURVE));
+    from = Math.max(from, p.s + pad - bowL * exact.pow(1 - need, 1 / BOW_CURVE));
     to = Math.min(to, p.s - pad + sternL * Math.min(1, Math.sqrt((1 - need) / (1 - TRANSOM))));
   }
   // a short, wide deck: the bow's curve starts where the stern's ends
   from = Math.max(from, to);
   const side: [number, number][] = [];
-  for (let i = STEPS; i >= 0; i--) side.push([to - (sternL * i) / STEPS, half * (1 - (1 - TRANSOM) * (i / STEPS) ** 2)]);
-  for (let i = from - to > 1e-9 ? 0 : 1; i <= STEPS; i++) side.push([from + (bowL * i) / STEPS, half * (1 - (i / STEPS) ** BOW_CURVE)]);
+  for (let i = STEPS; i >= 0; i--) side.push([to - (sternL * i) / STEPS, half * (1 - (1 - TRANSOM) * exact.pow(i / STEPS, 2))]);
+  for (let i = from - to > 1e-9 ? 0 : 1; i <= STEPS; i++) side.push([from + (bowL * i) / STEPS, half * (1 - exact.pow(i / STEPS, BOW_CURVE))]);
   const other = side.slice(0, -1).reverse().map(([s, w]) => back(s, mid - w));
   return [...side.map(([s, w]) => back(s, mid + w)), ...other].flat();
 }

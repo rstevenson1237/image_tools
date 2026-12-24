@@ -4,6 +4,7 @@
  */
 import { rng } from 'artgen-primitives/lib/rng.ts';
 import { chaikin } from 'artgen-primitives/lib/trace.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { junctionPort, naturalOutline, portRoute, routeAround, sidePort, smoothLine, snap, tidy, type Port } from './corridors.ts';
 import { nearestOnLine, pointAlong, segmentDistance, sharedEdges, type P } from './geom.ts';
 import { corridorBoundaries, inBand, wanderRoom } from './floor.ts';
@@ -62,15 +63,15 @@ export function roomOutline(r: Room): number[] {
   }
   const n = r.shape === 'circle' ? 64 : 22, out: number[] = [];
   if (r.shape === 'circle') {
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push(cx + Math.cos(a) * w / 2, cy + Math.sin(a) * h / 2); }
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; out.push(cx + exact.cos(a) * w / 2, cy + exact.sin(a) * h / 2); }
     return out;
   }
   // cave: a wobbly ring (a few low harmonics with seeded phases), rounded off
   const rand = rng(r.seed ?? idSeed(r.id)), ph = [rand(), rand(), rand(), rand()].map(v => v * Math.PI * 2), amp = [0.12, 0.08, 0.05];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const f = 0.84 + amp[0] * Math.sin(2 * a + ph[0]) + amp[1] * Math.sin(3 * a + ph[1]) + amp[2] * Math.sin(5 * a + ph[2]) + 0.04 * (rand() - 0.5);
-    out.push(cx + Math.cos(a) * (w / 2) * Math.min(1, f + 0.08), cy + Math.sin(a) * (h / 2) * Math.min(1, f + 0.08));
+    const f = 0.84 + amp[0] * exact.sin(2 * a + ph[0]) + amp[1] * exact.sin(3 * a + ph[1]) + amp[2] * exact.sin(5 * a + ph[2]) + 0.04 * (rand() - 0.5);
+    out.push(cx + exact.cos(a) * (w / 2) * Math.min(1, f + 0.08), cy + exact.sin(a) * (h / 2) * Math.min(1, f + 0.08));
   }
   return chaikin({ pts: out, closed: true }, 2).pts;
 }
@@ -88,9 +89,9 @@ export function inPolygon(p: number[], x: number, y: number): boolean {
 function edgeDistance(p: number[], x: number, y: number): number {
   let d = Infinity;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    const ax = p[j], ay = p[j + 1], bx = p[i], by = p[i + 1], L = (bx - ax) ** 2 + (by - ay) ** 2;
+    const ax = p[j], ay = p[j + 1], bx = p[i], by = p[i + 1], L = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
     const t = L ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L)) : 0;
-    d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+    d = Math.min(d, exact.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
   }
   return d;
 }
@@ -106,7 +107,7 @@ function roomAnchor(r: Room, outline: number[]): [number, number] {
   let best: [number, number] = [cx, cy], score = -Infinity;
   for (let j = r.y + 0.5; j < r.y + r.h; j += 0.5) for (let i = r.x + 0.5; i < r.x + r.w; i += 0.5) {
     if (!inPolygon(outline, i, j)) continue;
-    const s = Math.min(edgeDistance(outline, i, j), 1.5) - 0.01 * Math.hypot(i - cx, j - cy);
+    const s = Math.min(edgeDistance(outline, i, j), 1.5) - 0.01 * exact.hypot(i - cx, j - cy);
     if (s > score) { score = s; best = [i, j]; }
   }
   return best;
@@ -159,11 +160,11 @@ export function wallNormal(g: RoomGeom, x: number, y: number): number {
       const d = segmentDistance(x, y, [p[j], p[j + 1]], [p[i], p[i + 1]]);
       if (d < best - 1e-9) { best = d; nx = p[i + 1] - p[j + 1]; ny = -(p[i] - p[j]); }
     }
-    const L = Math.hypot(nx, ny) || 1;
+    const L = exact.hypot(nx, ny) || 1;
     nx /= L; ny /= L;
     if (inPolygon(p, x + nx * 0.01, y + ny * 0.01)) { nx = -nx; ny = -ny; }
   }
-  const a = (Math.atan2(ny, nx) * 180) / Math.PI;
+  const a = (exact.atan2(ny, nx) * 180) / Math.PI;
   return Math.abs(a) < 1e-9 ? 0 : a;
 }
 
@@ -173,14 +174,14 @@ function exitPoint(g: RoomGeom, pts: number[]): EndGeom | null {
   let along = 0;
   for (let i = 0; i + 3 < pts.length; i += 2) {
     const x0 = pts[i], y0 = pts[i + 1], x1 = pts[i + 2], y1 = pts[i + 3];
-    if (inPolygon(outline, x1, y1)) { along += Math.hypot(x1 - x0, y1 - y0); continue; }
+    if (inPolygon(outline, x1, y1)) { along += exact.hypot(x1 - x0, y1 - y0); continue; }
     let lo = 0, hi = 1;
     if (!inPolygon(outline, x0, y0)) return null;
     for (let k = 0; k < 30; k++) { const t = (lo + hi) / 2; if (inPolygon(outline, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) lo = t; else hi = t; }
     const x = x0 + (x1 - x0) * lo, y = y0 + (y1 - y0) * lo;
     // a wall the path runs square into keeps its exact heading (no rounding drift on straight walls)
-    const travel = (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI, normal = wallNormal(g, x, y);
-    return { x, y, angle: Math.abs(((travel - normal + 540) % 360) - 180) < 1e-6 ? travel : normal, along: along + Math.hypot(x1 - x0, y1 - y0) * lo };
+    const travel = (exact.atan2(y1 - y0, x1 - x0) * 180) / Math.PI, normal = wallNormal(g, x, y);
+    return { x, y, angle: Math.abs(((travel - normal + 540) % 360) - 180) < 1e-6 ? travel : normal, along: along + exact.hypot(x1 - x0, y1 - y0) * lo };
   }
   return null;
 }
@@ -189,8 +190,8 @@ function exitPoint(g: RoomGeom, pts: number[]): EndGeom | null {
 export function onOutline(outline: number[], x: number, y: number): P {
   let best: P = [outline[0], outline[1]], d = Infinity;
   for (let i = 0, j = outline.length - 2; i < outline.length; j = i, i += 2) {
-    const ax = outline[j], ay = outline[j + 1], bx = outline[i], by = outline[i + 1], L = (bx - ax) ** 2 + (by - ay) ** 2;
-    const t = L ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L)) : 0, px = ax + t * (bx - ax), py = ay + t * (by - ay), e = Math.hypot(px - x, py - y);
+    const ax = outline[j], ay = outline[j + 1], bx = outline[i], by = outline[i + 1], L = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
+    const t = L ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L)) : 0, px = ax + t * (bx - ax), py = ay + t * (by - ay), e = exact.hypot(px - x, py - y);
     if (e < d) { d = e; best = [px, py]; }
   }
   return best;
@@ -199,7 +200,7 @@ export function onOutline(outline: number[], x: number, y: number): P {
 const reversed = (p: number[]) => { const out: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) out.push(p[i], p[i + 1]); return out; };
 
 /** Where a path that ends at a point leaves it: the point, and the direction away along the path. */
-const pointEnd = (path: number[]): EndGeom => ({ x: path[0], y: path[1], angle: (Math.atan2(path[1] - path[3], path[0] - path[2]) * 180) / Math.PI, along: 0 });
+const pointEnd = (path: number[]): EndGeom => ({ x: path[0], y: path[1], angle: (exact.atan2(path[1] - path[3], path[0] - path[2]) * 180) / Math.PI, along: 0 });
 
 /** One corridor's geometry: its centre line from end to end, and where it leaves each room. */
 function corridorGeom(c: Corridor, index: number, rooms: RoomGeom[], byId: Map<string, RoomGeom>, lineOf: Map<string, number[]>, spec: DungeonSpec, startA?: P, startB?: P): CorridorGeom {
@@ -222,7 +223,7 @@ function corridorGeom(c: Corridor, index: number, rooms: RoomGeom[], byId: Map<s
       if ('room' in e && e.port) {
         // a point on the wall: the corridor starts there, heading out square to the wall
         const g = byId.get(e.room)!, p = onOutline(g.outline, e.port[0], e.port[1]), a = (wallNormal(g, p[0], p[1]) * Math.PI) / 180;
-        return { p, dir: [Math.round(Math.cos(a) * 1e9) / 1e9, Math.round(Math.sin(a) * 1e9) / 1e9], room: g };
+        return { p, dir: [Math.round(exact.cos(a) * 1e9) / 1e9, Math.round(exact.sin(a) * 1e9) / 1e9], room: g };
       }
       if ('room' in e) { const g = byId.get(e.room)!; return e.side ? sidePort(g, e.side, e.offset, width) : { p: [g.cx, g.cy], room: g }; }
       if ('at' in e) return { p: e.at };
@@ -241,9 +242,9 @@ function corridorGeom(c: Corridor, index: number, rooms: RoomGeom[], byId: Map<s
     // a `via` that repeats a port (rounded a hair off the wall) would leave a run too short to point anywhere at that end, and the
     // corridor's square end would face back out of the room, short of a curved wall: the point is dropped, the port kept
     const NEAR = 0.05;
-    if ('room' in c.from && c.from.port && pts.length > 4 && Math.hypot(pts[2] - pts[0], pts[3] - pts[1]) < NEAR) pts.splice(2, 2);
+    if ('room' in c.from && c.from.port && pts.length > 4 && exact.hypot(pts[2] - pts[0], pts[3] - pts[1]) < NEAR) pts.splice(2, 2);
     const e = pts.length;
-    if ('room' in c.to && c.to.port && e > 4 && Math.hypot(pts[e - 4] - pts[e - 2], pts[e - 3] - pts[e - 1]) < NEAR) pts.splice(e - 4, 2);
+    if ('room' in c.to && c.to.port && e > 4 && exact.hypot(pts[e - 4] - pts[e - 2], pts[e - 3] - pts[e - 1]) < NEAR) pts.splice(e - 4, 2);
   }
   if (c.curve === 'smooth') pts = smoothLine(pts);
   const ends = ([[c.from, pts], [c.to, reversed(pts)]] as const).map(([e, path]) => {
@@ -368,11 +369,11 @@ export function layoutDungeon(spec: DungeonSpec): DungeonLayout {
  * corridor leaving a room at its corner, flush with a wall, carries that wall straight on, and nothing would part the floors.
  */
 export function flushEnds(outline: number[], p: EndGeom, width: number): [boolean, boolean] {
-  const a = (p.angle * Math.PI) / 180, nx = Math.cos(a), ny = Math.sin(a), ex = -ny * width / 2, ey = nx * width / 2, n = outline.length / 2, e = 1e-6;
+  const a = (p.angle * Math.PI) / 180, nx = exact.cos(a), ny = exact.sin(a), ex = -ny * width / 2, ey = nx * width / 2, n = outline.length / 2, e = 1e-6;
   const on = (x: number, y: number) => {
     for (let i = 0; i < n; i++) {
       const x0 = outline[2 * i], y0 = outline[2 * i + 1], x1 = outline[(2 * i + 2) % outline.length], y1 = outline[(2 * i + 3) % outline.length];
-      const L = Math.hypot(x1 - x0, y1 - y0);
+      const L = exact.hypot(x1 - x0, y1 - y0);
       if (L < e || Math.abs(((x1 - x0) * ny - (y1 - y0) * nx) / L) > 1e-3) continue; // not along the way through
       if (segmentDistance(x, y, [x0, y0], [x1, y1]) < 1e-3) return true;
     }
@@ -391,17 +392,17 @@ export function openingSpan(outline: number[], pts: number[], end: number, p: En
   const n = pts.length / 2, at = (i: number): P => (end ? [pts[2 * (n - 1 - i)], pts[2 * (n - 1 - i) + 1]] : [pts[2 * i], pts[2 * i + 1]]);
   const [x0, y0] = at(0);
   let next: P | undefined;
-  for (let i = 1; i < n && !next; i++) { const q = at(i); if (Math.hypot(q[0] - x0, q[1] - y0) > 1e-3) next = q; }
+  for (let i = 1; i < n && !next; i++) { const q = at(i); if (exact.hypot(q[0] - x0, q[1] - y0) > 1e-3) next = q; }
   if (!next) return undefined;
-  const L = Math.hypot(next[0] - x0, next[1] - y0), a = (p.angle * Math.PI) / 180;
-  if (((next[0] - x0) * Math.cos(a) + (next[1] - y0) * Math.sin(a)) / L > Math.cos((3 * Math.PI) / 180)) return undefined;
+  const L = exact.hypot(next[0] - x0, next[1] - y0), a = (p.angle * Math.PI) / 180;
+  if (((next[0] - x0) * exact.cos(a) + (next[1] - y0) * exact.sin(a)) / L > exact.cos((3 * Math.PI) / 180)) return undefined;
   // the outline by arc length, walked both ways from the point nearest the port until it leaves the corridor's floor
   const m = outline.length / 2, seg: { ax: number; ay: number; dx: number; dy: number; s: number; len: number }[] = [];
   let total = 0, start = 0, bestD = Infinity;
   for (let i = 0; i < m; i++) {
-    const ax = outline[2 * i], ay = outline[2 * i + 1], dx = outline[(2 * i + 2) % outline.length] - ax, dy = outline[(2 * i + 3) % outline.length] - ay, len = Math.hypot(dx, dy);
+    const ax = outline[2 * i], ay = outline[2 * i + 1], dx = outline[(2 * i + 2) % outline.length] - ax, dy = outline[(2 * i + 3) % outline.length] - ay, len = exact.hypot(dx, dy);
     if (len < 1e-12) continue;
-    const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (len * len))), d = Math.hypot(ax + t * dx - p.x, ay + t * dy - p.y);
+    const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (len * len))), d = exact.hypot(ax + t * dx - p.x, ay + t * dy - p.y);
     if (d < bestD) { bestD = d; start = total + t * len; }
     seg.push({ ax, ay, dx, dy, s: total, len }); total += len;
   }
@@ -435,12 +436,12 @@ function layoutConnections(spec: DungeonSpec, rooms: RoomGeom[], byId: Map<strin
     const segs = sharedEdges(A.outline, B.outline);
     if (!segs.length) {
       const [x, y] = c.at ?? [(A.cx + B.cx) / 2, (A.cy + B.cy) / 2];
-      return { index, a: c.a, b: c.b, kind, x, y, angle: (Math.atan2(B.cy - A.cy, B.cx - A.cx) * 180) / Math.PI, width, wall: null };
+      return { index, a: c.a, b: c.b, kind, x, y, angle: (exact.atan2(B.cy - A.cy, B.cx - A.cx) * 180) / Math.PI, width, wall: null };
     }
     // the stretch of shared wall nearest `at`, else the longest; the opening centred there and kept inside the stretch
-    const len = (g: [P, P]) => Math.hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]);
+    const len = (g: [P, P]) => exact.hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]);
     const proj = (g: [P, P], p: P) => { const L = len(g) || 1, t = ((p[0] - g[0][0]) * (g[1][0] - g[0][0]) + (p[1] - g[0][1]) * (g[1][1] - g[0][1])) / (L * L); return t * L; };
-    const dist = (g: [P, P], p: P) => { const t = Math.max(0, Math.min(len(g), proj(g, p))) / (len(g) || 1); return Math.hypot(g[0][0] + (g[1][0] - g[0][0]) * t - p[0], g[0][1] + (g[1][1] - g[0][1]) * t - p[1]); };
+    const dist = (g: [P, P], p: P) => { const t = Math.max(0, Math.min(len(g), proj(g, p))) / (len(g) || 1); return exact.hypot(g[0][0] + (g[1][0] - g[0][0]) * t - p[0], g[0][1] + (g[1][1] - g[0][1]) * t - p[1]); };
     const seg = c.at ? segs.reduce((m, g) => (dist(g, c.at!) < dist(m, c.at!) ? g : m)) : segs.reduce((m, g) => (len(g) > len(m) ? g : m));
     const L = len(seg), ux = (seg[1][0] - seg[0][0]) / L, uy = (seg[1][1] - seg[0][1]) / L;
     let along = c.at ? proj(seg, c.at) : L / 2;
@@ -453,7 +454,7 @@ function layoutConnections(spec: DungeonSpec, rooms: RoomGeom[], byId: Map<strin
     const x = seg[0][0] + ux * along, y = seg[0][1] + uy * along;
     let nx = -uy, ny = ux;
     if ((B.cx - x) * nx + (B.cy - y) * ny < 0) { nx = -nx; ny = -ny; }
-    return { index, a: c.a, b: c.b, kind, x, y, angle: (Math.atan2(ny, nx) * 180) / Math.PI, width, wall: seg };
+    return { index, a: c.a, b: c.b, kind, x, y, angle: (exact.atan2(ny, nx) * 180) / Math.PI, width, wall: seg };
   });
   // shared walls between floor rooms, less the openings in them
   const partitions: number[][] = [], partitionStyle: (PartitionStyle | null)[] = [], floors = sharedWallsOn(spec) ? rooms.filter(g => isFloor(g.room)) : [];
@@ -469,7 +470,7 @@ function layoutConnections(spec: DungeonSpec, rooms: RoomGeom[], byId: Map<strin
     if (line === 'none') continue;
     const style: PartitionStyle | null = weight !== undefined || line === 'dashed' ? { ...(weight !== undefined && { weight }), ...(line === 'dashed' && { dashed: true }) } : null;
     for (const seg of sharedEdges(A.outline, B.outline)) {
-      const L = Math.hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]), ux = (seg[1][0] - seg[0][0]) / L, uy = (seg[1][1] - seg[0][1]) / L;
+      const L = exact.hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]), ux = (seg[1][0] - seg[0][0]) / L, uy = (seg[1][1] - seg[0][1]) / L;
       // the openings on this stretch, as [from, to] along it
       const cuts = gaps.map(c => { const t = (c.x - seg[0][0]) * ux + (c.y - seg[0][1]) * uy, off = Math.abs((c.x - seg[0][0]) * uy - (c.y - seg[0][1]) * ux); return off < 1e-6 ? [t - c.width / 2, t + c.width / 2] : null; })
         .filter((v): v is number[] => !!v).sort((p, q) => p[0] - q[0]);
@@ -542,7 +543,7 @@ function stretch(path: number[], from: number, to: number): number[] {
   let at = 0;
   const point = (i: number, t: number) => [path[i] + (path[i + 2] - path[i]) * t, path[i + 1] + (path[i + 3] - path[i + 1]) * t];
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const len = Math.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
+    const len = exact.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
     if (len > 0 && at + len > from && at < to) {
       out.push(...point(i, Math.max(0, (from - at) / len)), ...point(i, Math.min(1, (to - at) / len)));
     }

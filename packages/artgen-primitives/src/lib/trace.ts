@@ -1,4 +1,5 @@
 /** Iso-lines on a sampled field (marching squares), joined into polylines, plus the smoothing that keeps maps calm. */
+import * as exact from './exact.ts';
 
 export interface Line { pts: number[]; closed: boolean }
 
@@ -84,7 +85,7 @@ export function simplifyLine(l: Line, eps: number): Line {
   keep[0] = keep[n - 1] = 1;
   const stack: [number, number][] = [[0, n - 1]];
   while (stack.length) {
-    const [a, b] = stack.pop()!, ax = p[a * 2], ay = p[a * 2 + 1], dx = p[b * 2] - ax, dy = p[b * 2 + 1] - ay, len = Math.hypot(dx, dy) || 1;
+    const [a, b] = stack.pop()!, ax = p[a * 2], ay = p[a * 2 + 1], dx = p[b * 2] - ax, dy = p[b * 2 + 1] - ay, len = exact.hypot(dx, dy) || 1;
     let best = -1, far = 0;
     for (let i = a + 1; i < b; i++) {
       const d = Math.abs((p[i * 2] - ax) * dy - (p[i * 2 + 1] - ay) * dx) / len;
@@ -118,7 +119,7 @@ export function simplifyShared(outlines: Line[][], eps: number): Line[][] {
     const flip = (before(p, 0, n - 1) || before(p, 1, n - 2)) > 0, reversed = (q: number[]) => { const out: number[] = []; for (let i = q.length - 2; i >= 0; i -= 2) out.push(q[i], q[i + 1]); return out; };
     const q = flip ? reversed(p) : p;
     let far = 0, at = 0;
-    if (!before(q, 0, n - 1)) for (let i = 1; i < n - 1; i++) { const d = Math.hypot(q[i * 2] - q[0], q[i * 2 + 1] - q[1]); if (d > far) { far = d; at = i; } }
+    if (!before(q, 0, n - 1)) for (let i = 1; i < n - 1; i++) { const d = exact.hypot(q[i * 2] - q[0], q[i * 2 + 1] - q[1]); if (d > far) { far = d; at = i; } }
     const short = (r: number[]) => simplifyLine({ pts: r, closed: false }, eps).pts;
     // a loop back to its own start is thinned in two halves, from its start to the point furthest from it
     const out = at ? [...short(q.slice(0, at * 2 + 2)), ...short(q.slice(at * 2)).slice(2)] : short(q);
@@ -140,7 +141,7 @@ export function simplifyShared(outlines: Line[][], eps: number): Line[][] {
 
 export const lineLength = (p: number[]): number => {
   let s = 0;
-  for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+  for (let i = 2; i < p.length; i += 2) s += exact.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
   return s;
 };
 

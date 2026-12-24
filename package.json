@@ -31,6 +31,7 @@
     "accept:generate": "node scripts/artgen-generate-accept.mjs",
     "bench:generate": "node scripts/artgen-generate-bench.mjs",
     "accept:soundgen": "node scripts/soundgen-accept.mjs",
+    "accept:mapgen": "node scripts/mapgen-accept.mjs",
     "accept:tilemap": "node scripts/artgen-tilemap-accept.mjs",
     "accept:release": "node scripts/artgen-release-acceptance.mjs",
     "fixtures:install": "npm run build -w artgen-dist && node scripts/artgen-fixtures.mjs"

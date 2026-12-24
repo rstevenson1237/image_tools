@@ -15,6 +15,7 @@ import { THEME } from '../map/theme.ts';
 import { SETTLEMENT_FORMAT, type SettlementSpec } from '../settlement/spec.ts';
 import { layoutSettlement, inWater } from '../settlement/layout.ts';
 import { PALETTES, roofTone } from '../settlement/theme.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 /** One kind of cell. Its index in `classes` + 1 is the value in `cells` (0 = empty). */
 export interface TileClass {
@@ -127,7 +128,7 @@ export function dungeonTiles(spec: DungeonSpec): TileGrid {
     cells[y * W + x] = v;
   }
   for (const d of l.doors) {
-    const a = (d.angle * Math.PI) / 180, x = Math.floor(d.x + Math.cos(a) * 0.5), y = Math.floor(d.y + Math.sin(a) * 0.5);
+    const a = (d.angle * Math.PI) / 180, x = Math.floor(d.x + exact.cos(a) * 0.5), y = Math.floor(d.y + exact.sin(a) * 0.5);
     if (x >= 0 && y >= 0 && x < W && y < H && cells[y * W + x] === FLOOR) cells[y * W + x] = DOOR;
   }
   const walls = layoutWalls(spec, l);
@@ -209,11 +210,11 @@ export function mapTiles(spec: MapSpec, field: MapField = generateMap(spec), o: 
   };
   let cols: number, rows: number, cells: Uint8Array;
   if (hex) {
-    const h = hexLayout(spec), r2 = (h.s / 2) ** 2;
+    const h = hexLayout(spec), r2 = (h.s / 2) * (h.s / 2);
     cols = h.cols; rows = h.rows; cells = new Uint8Array(cols * rows);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const [cx, cy] = h.centre(c, r);
-      cells[r * cols + c] = majority(cx - h.R, cy - h.s / 2, cx + h.R, cy + h.s / 2, (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2);
+      cells[r * cols + c] = majority(cx - h.R, cy - h.s / 2, cx + h.R, cy + h.s / 2, (x, y) => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r2);
     }
   } else {
     cols = Math.max(1, Math.ceil(spec.cols / unit - 1e-9)); rows = Math.max(1, Math.ceil(spec.rows / unit - 1e-9)); cells = new Uint8Array(cols * rows);
@@ -264,7 +265,7 @@ export function settlementTiles(spec: SettlementSpec): TileGrid {
     for (const r of l.roads) if (onLine(r.pts, false, px, py, Math.max(0.5, r.width / 2))) { v = at.road; break; }
     for (const b of l.bridges) if (nearestOnLine([b.x0, b.y0, b.x1, b.y1], px, py).d < Math.max(0.5, b.width / 2)) { v = at.bridge; break; }
     for (const w of l.walls) if (onLine(w.pts, w.closed, px, py, Math.max(0.5, w.thickness / 2))) {
-      const gate = w.gates.some(g => Math.hypot(g.x - px, g.y - py) < g.width / 2 + 0.5);
+      const gate = w.gates.some(g => exact.hypot(g.x - px, g.y - py) < g.width / 2 + 0.5);
       v = gate ? at.road : at.wall;
       break;
     }
@@ -301,7 +302,7 @@ export function tilesetTiles(id: string, cls: TileClass, o: { size?: number; isl
   const n = o.size ?? 10, seed = o.seed ?? 3, cells = new Uint8Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const dx = x - (n - 1) / 2, dy = y - (n - 1) / 2;
-    cells[y * n + x] = !o.island || Math.hypot(dx * 1.1, dy) < n * 0.36 + Math.sin(x * 1.7 + y * 2.3 + seed) * 0.9 ? 1 : 0;
+    cells[y * n + x] = !o.island || exact.hypot(dx * 1.1, dy) < n * 0.36 + exact.sin(x * 1.7 + y * 2.3 + seed) * 0.9 ? 1 : 0;
   }
   return { source: 'tileset', id, format: 1, cols: n, rows: n, cell: { size: 1, unit: 'cell' }, grid: 'square', classes: [cls], cells, objects: [] };
 }

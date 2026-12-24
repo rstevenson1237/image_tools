@@ -10,6 +10,7 @@
  * (see `format.ts`).
  */
 import { roundTo } from 'artgen-primitives/lib/round.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { adjacency, doorStand, floorGrid, gridRows, ownerName, type DoorStand } from './floor.ts';
 import { fileMarks } from './marks.ts';
 import { inPolygon, layoutDungeon, type DungeonLayout } from './layout.ts';
@@ -156,7 +157,7 @@ export function dungeonFacts(spec: DungeonSpec, layout: DungeonLayout = layoutDu
   spec.corridors.forEach((c, index) => {
     const geom = layout.corridors[index], doors = [c.doors?.[0] ?? null, c.doors?.[1] ?? null] as [DoorKind | null, DoorKind | null];
     let run = 0;
-    for (let i = 2; i < geom.pts.length; i += 2) run += Math.hypot(geom.pts[i] - geom.pts[i - 2], geom.pts[i + 1] - geom.pts[i - 1]);
+    for (let i = 2; i < geom.pts.length; i += 2) run += exact.hypot(geom.pts[i] - geom.pts[i - 2], geom.pts[i + 1] - geom.pts[i - 1]);
     run = Math.max(0, run - (geom.ends[0]?.along ?? 0) - (geom.ends[1]?.along ?? 0));
     const joins = ends.flatMap((side, k) => { const e = c[side]; if (!('corridor' in e)) return []; const j = spec.corridors.findIndex(x => x.id === e.corridor), p = geom.ends[k]; return j >= 0 && p ? [{ corridor: j, at: pt(p.x, p.y) }] : []; });
     corridors.push({ index, from: c.from, to: c.to, width: geom.width, doors, length: length(run), ...(joins.length && { joins }), path: geom.pts.map(rnd) });

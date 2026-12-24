@@ -9,6 +9,11 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   with its icon, height and ground, over MCP as `map_hexes`), `map hexes --icons`, `map render --hexes on|off`; in the web app's Terrain Map
   too. The icons, their ids and colours are osr-vtt's, with `deep-water` and `beach` added.
 - New optional field `hexes: { on, set }` in `map.json`. The terrain map format is still 1, and a map without it draws as before.
+- **The same map in every JavaScript engine** (#118): the terrain, dungeon and tile map generators use only maths that gives the same bits
+  everywhere, so a seed or a replayed session makes the same map in Node and in each browser. `generateMap`, `generateDungeon`, `layoutDungeon`,
+  `floorGrid`, `mapTiles` and `hexMap` are compared between Node and Chromium on every change (`npm run accept:mapgen`). Unrounded heights and
+  coordinates can differ from 0.16.0 in their last digits, so a stored hash of them may change; in 80 terrain maps and 47 levels, no terrain, hex,
+  tile or room did. Settlements keep the engine's own maths.
 
 ## 0.16.0 — 2026-12-23
 

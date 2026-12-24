@@ -12,6 +12,7 @@
  * detour may run) come in as numbers.
  */
 import { rng } from 'artgen-primitives/lib/rng.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { CIRCLE, detours, Footprint, LATTICE, plan, raster, routePoints, type Pt } from './router.ts';
 import { roomOutline } from './layout.ts';
 import { DOOR_KINDS, newDungeon, parseDungeon, type Connection, type Corridor, type DoorKind, type DungeonSpec, type DungeonSymbol, type Ring, type Room } from './spec.ts';
@@ -169,7 +170,7 @@ export interface GraphReport {
 /** A room's outline in units from its box's centre: a round room its box's ellipse; an octagon cutting its corners so a square one is regular; a hexagon flat north and south; a poly its points (clockwise). */
 function outlineOf(shape: GraphShape, w: number, h: number, points?: Pt[]): Pt[] {
   const a = w / 2, b = h / 2;
-  if (shape === 'round') return Array.from({ length: CIRCLE }, (_, i) => [a * Math.cos((2 * Math.PI * i) / CIRCLE), b * Math.sin((2 * Math.PI * i) / CIRCLE)] as Pt);
+  if (shape === 'round') return Array.from({ length: CIRCLE }, (_, i) => [a * exact.cos((2 * Math.PI * i) / CIRCLE), b * exact.sin((2 * Math.PI * i) / CIRCLE)] as Pt);
   if (shape === 'octagon') { const c = Math.min(w, h) / (2 + Math.SQRT2); return [[-a + c, -b], [a - c, -b], [a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c]]; }
   if (shape === 'hexagon') return [[-a / 2, -b], [a / 2, -b], [a, 0], [a / 2, b], [-a / 2, b], [-a, 0]];
   if (shape === 'poly' && points?.length) {
@@ -219,7 +220,7 @@ function forms(r: PRoom): Form[] {
 }
 
 /** A compass bearing as a unit vector east and south. */
-const compass = (b: number): Pt => [Math.sin((b * Math.PI) / 180), -Math.cos((b * Math.PI) / 180)];
+const compass = (b: number): Pt => [exact.sin((b * Math.PI) / 180), -exact.cos((b * Math.PI) / 180)];
 /** A stable share in 0..99 for a pair of codes (whether the way is a passage). */
 const share = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0; return h % 100; };
 
@@ -358,14 +359,14 @@ class Packer {
     if (!link) return 0;
     const gap = Math.max(sx, sy, 0), f = this.face(i, j, xi, yi) ?? (touching ? ['set in', 0] : null);
     let e: number;
-    if (link === 2) { e = gap < 2 * GRID ? CLOSE : 0; e += f && gap > 0 ? STRAIGHT : 0; e += Math.hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60; }
-    else e = f ? gap / 80 : CORNER + gap / 80 + Math.hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
+    if (link === 2) { e = gap < 2 * GRID ? CLOSE : 0; e += f && gap > 0 ? STRAIGHT : 0; e += exact.hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60; }
+    else e = f ? gap / 80 : CORNER + gap / 80 + exact.hypot(Math.max(sx, 0), Math.max(sy, 0)) / 60;
     if ((this.round[i] || this.round[j]) && gap < GRID) e += ROUND;
     if (gap > this.far) e += (3 * (gap - this.far)) / GRID;
     const want = this.keepDir[k];
     if (want) {
       const s = i < j ? 1 : -1, dx = (this.x[j] - (xi ?? this.x[i])) * s, dy = (this.y[j] - (yi ?? this.y[i])) * s;
-      e += (this.held[k] ? HOLD : 1.2) * (1 - (dx * want[0] + dy * want[1]) / (Math.hypot(dx, dy) || 1));
+      e += (this.held[k] ? HOLD : 1.2) * (1 - (dx * want[0] + dy * want[1]) / (exact.hypot(dx, dy) || 1));
     }
     const mode = this.fix[k];
     if ((mode === 1 && !(f && gap === 0)) || (mode === 2 && !(f && 2 * GRID <= gap && gap <= 4 * GRID))) e += REPAIR;
@@ -383,7 +384,7 @@ class Packer {
   }
   pin(i: number, x?: number, y?: number): number {
     const p = this.pins.get(i);
-    return p ? (PIN * Math.hypot((x ?? this.x[i]) - p[0], (y ?? this.y[i]) - p[1])) / GRID : 0;
+    return p ? (PIN * exact.hypot((x ?? this.x[i]) - p[0], (y ?? this.y[i]) - p[1])) / GRID : 0;
   }
   over(): boolean { for (const [i, [tx, ty, w, h]] of this.pins) if (!(Math.abs(this.x[i] - tx) < (this.w[i] + w) / 2 && Math.abs(this.y[i] - ty) < (this.h[i] + h) / 2)) return false; return true; }
   /** A mirror term's cost, with room i (if given) at x, y. */
@@ -394,7 +395,7 @@ class Packer {
   }
   local(i: number, x?: number, y?: number): number {
     const cx = (x ?? this.x[i]) - this.side / 2, cy = (y ?? this.y[i]) - this.side / 2;
-    let e = this.inside(i, x, y) + this.pin(i, x, y) + (PULL * (cx * cx + cy * cy)) / GRID ** 2 * 100;
+    let e = this.inside(i, x, y) + this.pin(i, x, y) + (PULL * (cx * cx + cy * cy)) / (GRID * GRID) * 100;
     const n = this.w.length, X = x ?? this.x[i], Y = y ?? this.y[i], hw = this.w[i] / 2, hh = this.h[i] / 2;
     for (let j = 0; j < n; j++) {
       if (j === i) continue;
@@ -414,7 +415,7 @@ class Packer {
   total(): number {
     const n = this.w.length;
     let e = 0;
-    for (let i = 0; i < n; i++) e += this.inside(i) + this.pin(i) + (PULL * 100 * ((this.x[i] - this.side / 2) ** 2 + (this.y[i] - this.side / 2) ** 2)) / GRID ** 2;
+    for (let i = 0; i < n; i++) e += this.inside(i) + this.pin(i) + (PULL * 100 * (exact.pow(this.x[i] - this.side / 2, 2) + exact.pow(this.y[i] - this.side / 2, 2))) / (GRID * GRID);
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) e += this.pair(i, j);
     for (let t = 0; t < this.tri.length; t++) e += this.mirror(t);
     return e;
@@ -445,13 +446,13 @@ class Packer {
     return this.snap(i, x, this.y[j] + this.randint(-s, s));
   }
   anneal(steps = STEPS_N, t0 = 3, again = false): number {
-    const n = this.w.length, t1 = 0.04, accept = (d: number, t: number) => d <= 0 || this.rand() < Math.exp(-d / t);
+    const n = this.w.length, t1 = 0.04, accept = (d: number, t: number) => d <= 0 || this.rand() < exact.exp(-d / t);
     if (!again) this.place();
     if (!this.free.length) return this.total();
     let cur = this.total(), best = cur, bestAt: [number[], number[], number[]] = [this.x.slice(), this.y.slice(), this.o.slice()];
     const keep = () => { if (cur < best - 1e-9) { best = cur; bestAt = [this.x.slice(), this.y.slice(), this.o.slice()]; } };
     for (let s = 0; s < steps; s++) {
-      const t = t0 * (t1 / t0) ** (s / steps);
+      const t = t0 * exact.pow(t1 / t0, s / steps);
       if (this.turners.length && this.rand() < TURN_SHARE) {
         const i = this.choice(this.turners), old = [this.o[i], this.x[i], this.y[i]], before = this.local(i);
         this.lie(i, this.choice(this.lies[i].map((_, k) => k).filter(k => k !== old[0])));
@@ -515,7 +516,7 @@ class Packer {
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const k = i * n + j, want = this.keepDir[k];
       if (!this.held[k] || !want) continue;
-      const dx = this.x[j] - this.x[i], dy = this.y[j] - this.y[i], cos = (dx * want[0] + dy * want[1]) / (Math.hypot(dx, dy) || 1), off = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+      const dx = this.x[j] - this.x[i], dy = this.y[j] - this.y[i], cos = (dx * want[0] + dy * want[1]) / (exact.hypot(dx, dy) || 1), off = (exact.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
       if (off > HELD_OFF) out.push([i, j, Math.round(off)]);
     }
     return out;
@@ -658,7 +659,7 @@ export function validateGraph(g: Graph): string[] {
 function lineCells(pts: Pt[]): string[] {
   const out = new Set<string>();
   for (let i = 0; i + 1 < pts.length; i++) {
-    const [a, b] = [pts[i], pts[i + 1]], n = Math.max(1, Math.ceil((Math.hypot(b[0] - a[0], b[1] - a[1]) / LATTICE) * 4));
+    const [a, b] = [pts[i], pts[i + 1]], n = Math.max(1, Math.ceil((exact.hypot(b[0] - a[0], b[1] - a[1]) / LATTICE) * 4));
     for (let k = 0; k <= n; k++) out.add(`${Math.floor((a[0] + ((b[0] - a[0]) * k) / n) / LATTICE)},${Math.floor((a[1] + ((b[1] - a[1]) * k) / n) / LATTICE)}`);
   }
   return [...out];

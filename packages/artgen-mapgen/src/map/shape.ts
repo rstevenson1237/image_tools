@@ -5,6 +5,7 @@
  * not the edge of a polygon. Each requirement is felt in full inside its area and fades over `blend` outside it.
  */
 import { pGradient } from 'artgen-primitives/lib/noise.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { distanceTo, eachCovered } from './geometry.ts';
 import type { MapSpec, Requirement, Terrain } from './spec.ts';
 
@@ -48,7 +49,7 @@ function weights(spec: MapSpec, f: Grid, area: Parameters<typeof distanceTo>[1],
   // full strength from `lead + amp` inside the outline (wet), and the noise moves the edge by up to `amp`
   const lead = inner ? Math.min(blend * 0.2, core * 0.2) : 0, amp = inner ? Math.min(blend * 0.3, core * 0.3) : blend * 0.4, ramp = blend * 0.25;
   // short waves (4 and 1.8 cells at feature 16), so a wet edge seldom runs straight for more than a few squares; or one wide wave
-  const noise = (scale: number, seed: number) => ({ w: f.w * 4, h: f.h * 4, cells: Math.max(2, Math.round((4 * spec.cols) / (spec.gen.feature * scale))), cellsY: Math.max(2, Math.round((4 * spec.rows) / (spec.gen.feature * scale))), octaves: 2, seed: spec.seed + seed });
+  const noise = (scale: number, seed: number) => ({ w: f.w * 4, h: f.h * 4, cells: Math.max(2, Math.round((4 * spec.cols) / (spec.gen.feature * scale))), cellsY: Math.max(2, Math.round((4 * spec.rows) / (spec.gen.feature * scale))), octaves: 2, seed: spec.seed + seed, exact: true });
   const waves = mode === 'wet' ? [noise(0.26, 303), noise(0.11, 509)] : mode === 'land' ? [noise(1, 709)] : [];
   const w = new Float32Array(f.w * f.h);
   for (let n = 0; n < w.length; n++) {
@@ -59,7 +60,7 @@ function weights(spec: MapSpec, f: Grid, area: Parameters<typeof distanceTo>[1],
     let v = 0;
     if (waves.length) v = Math.max(-1, Math.min(1, (waves.reduce((t, o) => t + pGradient(i + f.w, j + f.h, o), 0) - waves.length / 2) * (wet ? 2.6 : 3)));
     const a = inner ? amp : amp * Math.min(1, signed / ramp), s = Math.max(0, signed + lead + v * a) / (blend + lead);
-    w[n] = s >= 1 ? 0 : (1 - s) ** 3;
+    w[n] = s >= 1 ? 0 : exact.pow(1 - s, 3);
   }
   return w;
 }
@@ -81,7 +82,7 @@ export interface Shaped {
 export function streamCurve(p: number[]): number[] {
   const n = p.length / 2, out: number[] = [p[0], p[1]], P = (i: number) => [p[Math.max(0, Math.min(n - 1, i)) * 2], p[Math.max(0, Math.min(n - 1, i)) * 2 + 1]];
   for (let i = 0; i < n - 1; i++) {
-    const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)], k = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 0.5));
+    const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)], k = Math.max(2, Math.ceil(exact.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 0.5));
     for (let s = 1; s <= k; s++) {
       const t = s / k, t2 = t * t, t3 = t2 * t;
       out.push(...[0, 1].map(a => 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2 + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t3)));
@@ -110,7 +111,7 @@ export function shapeGround(spec: MapSpec, f: Grid, raw: Float32Array, seaLevel:
     if (r.kind !== 'path' || r.path !== 'stream') continue;
     const p = streamCurve(r.points), valley = Math.min(feature * 0.5, 4), steps: [number, number][] = [];
     for (let i = 0; i < p.length - 2; i += 2) {
-      const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), k = Math.max(1, Math.ceil(len * f.res));
+      const len = exact.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), k = Math.max(1, Math.ceil(len * f.res));
       for (let s = 0; s < k; s++) steps.push([p[i] + ((p[i + 2] - p[i]) * s) / k, p[i + 1] + ((p[i + 3] - p[i + 1]) * s) / k]);
     }
     steps.push([p[p.length - 2], p[p.length - 1]]);
@@ -125,13 +126,13 @@ export function shapeGround(spec: MapSpec, f: Grid, raw: Float32Array, seaLevel:
     for (let k = 0; k < strokes; k++) {
       const [sx, sy] = steps[k], x0 = Math.max(0, Math.floor((sx - reach) * f.res)), x1 = Math.min(f.w - 1, Math.ceil((sx + reach) * f.res)), y0 = Math.max(0, Math.floor((sy - reach) * f.res)), y1 = Math.min(f.h - 1, Math.ceil((sy + reach) * f.res));
       for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
-        const d = Math.hypot((i + 0.5) / f.res - sx, (j + 0.5) / f.res - sy), n = j * f.w + i;
+        const d = exact.hypot((i + 0.5) / f.res - sx, (j + 0.5) / f.res - sy), n = j * f.w + i;
         if (d < best[n]) { best[n] = d; bedAt[n] = smooth[k]; }
       }
     }
     for (let n = 0; n < N; n++) {
       if (best[n] >= reach) continue;
-      const wgt = 0.5 + 0.5 * Math.cos((best[n] / reach) * Math.PI), target = Math.min(raw[n], bedAt[n]);
+      const wgt = 0.5 + 0.5 * exact.cos((best[n] / reach) * Math.PI), target = Math.min(raw[n], bedAt[n]);
       raw[n] += (target - raw[n]) * wgt;
     }
   }
@@ -230,7 +231,7 @@ export function routeRoad(points: number[], f: Grid, elev: Float32Array, wet: Ui
     const less = (a: number, b: number) => key[a] < key[b];
     const push = (n: number) => { heap.push(n); let c = heap.length - 1; while (c) { const q = (c - 1) >> 1; if (!less(heap[c], heap[q])) break; [heap[c], heap[q]] = [heap[q], heap[c]]; c = q; } };
     const pop = () => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = c * 2 + 1, r = l + 1; let m = c; if (l < heap.length && less(heap[l], heap[m])) m = l; if (r < heap.length && less(heap[r], heap[m])) m = r; if (m === c) break; [heap[c], heap[m]] = [heap[m], heap[c]]; c = m; } } return top; };
-    const goal = tj * W + ti, h = (i: number, j: number) => Math.hypot(i - ti, j - tj) * unit;
+    const goal = tj * W + ti, h = (i: number, j: number) => exact.hypot(i - ti, j - tj) * unit;
     dist[sj * W + si] = 0; key[sj * W + si] = h(si, sj); push(sj * W + si);
     while (heap.length) {
       const n = pop();
@@ -241,7 +242,7 @@ export function routeRoad(points: number[], f: Grid, elev: Float32Array, wet: Ui
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const x = i + di, y = j + dj, m = y * W + x;
         if ((!di && !dj) || x < 0 || y < 0 || x >= W || y >= H || done[m]) continue;
-        const len = Math.hypot(di, dj) * unit, rise = Math.abs(elev[at(x, y)] - elev[at(i, j)]);
+        const len = exact.hypot(di, dj) * unit, rise = Math.abs(elev[at(x, y)] - elev[at(i, j)]);
         const c = dist[n] + len + rise * 40 + (wet[at(x, y)] ? len * 3 : 0);
         if (c < dist[m]) { dist[m] = c; from[m] = n; key[m] = c + h(x, y); push(m); }
       }

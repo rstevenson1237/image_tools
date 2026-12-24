@@ -4,6 +4,7 @@
  * can be moved, relabelled or removed afterwards like a hand-placed room.
  */
 import { rng } from 'artgen-primitives/lib/rng.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { applyBlock, blockRoomNear, hexPoints } from './blocks.ts';
 import { sharedEdges } from './geom.ts';
 import { roomOutline } from './layout.ts';
@@ -54,7 +55,7 @@ export function generateDungeon(spec: DungeonSpec): DungeonSpec {
   placed.sort((a, b) => Math.floor(a.y / 6) - Math.floor(b.y / 6) || a.x - b.x);
   placed.forEach((p, i) => { p.id = `r${i + 1}`; });
   const c = (p: Room) => [p.x + p.w / 2, p.y + p.h / 2];
-  const dist = (a: Room, b: Room) => Math.hypot(c(a)[0] - c(b)[0], c(a)[1] - c(b)[1]);
+  const dist = (a: Room, b: Room) => exact.hypot(c(a)[0] - c(b)[0], c(a)[1] - c(b)[1]);
 
   // minimum spanning tree (Prim) so every room is reachable, then loops between near neighbours
   const links: [number, number][] = [], inTree = new Set<number>(placed.length ? [0] : []);
@@ -112,7 +113,7 @@ function readingOrder(rooms: Room[]): void {
 function joinTouching(rooms: Room[], r: () => number, loops: number, doors: number): Connection[] {
   const outlines = rooms.map(roomOutline), pairs: [number, number][] = [];
   for (let i = 0; i < rooms.length; i++) for (let j = i + 1; j < rooms.length; j++)
-    if (sharedEdges(outlines[i], outlines[j]).some(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) >= 2 - 1e-6)) pairs.push([i, j]);
+    if (sharedEdges(outlines[i], outlines[j]).some(([a, b]) => exact.hypot(b[0] - a[0], b[1] - a[1]) >= 2 - 1e-6)) pairs.push([i, j]);
   for (let i = pairs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pairs[i], pairs[j]] = [pairs[j], pairs[i]]; }
   const group = rooms.map((_, i) => i), find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i])));
   return pairs.flatMap(([i, j]) => {
@@ -199,7 +200,7 @@ function generateBlocks(spec: DungeonSpec): DungeonSpec {
   const bs = out.blocks ?? [], c = (b: Block) => [b.x + b.w / 2, b.y + b.h / 2], inTree = new Set(bs.length ? [0] : []), links: [number, number][] = [];
   while (inTree.size < bs.length) {
     let best: [number, number] = [0, 0], bd = Infinity;
-    for (const i of inTree) for (let j = 0; j < bs.length; j++) if (!inTree.has(j)) { const d = Math.hypot(c(bs[i])[0] - c(bs[j])[0], c(bs[i])[1] - c(bs[j])[1]); if (d < bd) { bd = d; best = [i, j]; } }
+    for (const i of inTree) for (let j = 0; j < bs.length; j++) if (!inTree.has(j)) { const d = exact.hypot(c(bs[i])[0] - c(bs[j])[0], c(bs[i])[1] - c(bs[j])[1]); if (d < bd) { bd = d; best = [i, j]; } }
     links.push(best); inTree.add(best[1]);
   }
   // each link leaves a block by the wall facing the other block, from a room on that outer wall
@@ -210,7 +211,7 @@ function generateBlocks(spec: DungeonSpec): DungeonSpec {
   const port = (b: Block, other: Block): CorridorEnd => {
     const side = facing(b, other), own = out.rooms.filter(r => r.origin === `block:${b.id}` && r.shape === 'rect');
     const edge = (r: Room) => (side === 'e' ? r.x + r.w === Math.ceil(b.x + b.w) : side === 'w' ? r.x === Math.floor(b.x) : side === 's' ? r.y + r.h === Math.ceil(b.y + b.h) : r.y === Math.floor(b.y));
-    const on = own.filter(edge), o = c(other), d = (r: Room) => Math.hypot(r.x + r.w / 2 - o[0], r.y + r.h / 2 - o[1]);
+    const on = own.filter(edge), o = c(other), d = (r: Room) => exact.hypot(r.x + r.w / 2 - o[0], r.y + r.h / 2 - o[1]);
     if (!on.length) return { room: blockRoomNear(out, b.id, o[0], o[1])! };
     return { room: on.reduce((m, r) => (d(r) < d(m) ? r : m)).id, side };
   };

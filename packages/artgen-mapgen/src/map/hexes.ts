@@ -10,6 +10,7 @@ import { generateMap, type MapField, type River } from './generate.ts';
 import { gridGeometry } from './gridlines.ts';
 import { GROUND_GROUPS, HEX_TILES, type GroundGroup, type HexFit } from './hextiles.ts';
 import { percentShares, roundTo } from 'artgen-primitives/lib/round.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { TERRAINS, type MapSpec, type Terrain } from './spec.ts';
 
 const SQRT3 = Math.sqrt(3);
@@ -123,7 +124,7 @@ export function hexMap(spec: MapSpec, field: MapField = generateMap(spec)): HexM
 export const NEIGHBOURS: [number, number][] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
 
 /** Corner `i` (0 east, then clockwise) of a hex, map units. */
-export const hexCorner = (h: Pick<Hex, 'x' | 'y'>, R: number, i: number): [number, number] => [h.x + R * Math.cos((i * Math.PI) / 3), h.y + R * Math.sin((i * Math.PI) / 3)];
+export const hexCorner = (h: Pick<Hex, 'x' | 'y'>, R: number, i: number): [number, number] => [h.x + R * exact.cos((i * Math.PI) / 3), h.y + R * exact.sin((i * Math.PI) / 3)];
 
 /**
  * A river's centre line on a hex map. One that ends in water whose shore now runs along hex edges is carried on into the
@@ -133,7 +134,7 @@ export function hexRiver(m: HexMap, river: River): number[] {
   const pts = river.pts, x = pts[pts.length - 2], y = pts[pts.length - 1], end = m.at(x, y);
   if (!river.mouth || !end || isSeaTile(end.tile)) return pts;
   let best: Hex | null = null, least = 2.01 * SQRT3 * m.R;
-  for (const h of m.hexes) { const d = Math.hypot(h.x - x, h.y - y); if (isSeaTile(h.tile) && d < least) { least = d; best = h; } }
+  for (const h of m.hexes) { const d = exact.hypot(h.x - x, h.y - y); if (isSeaTile(h.tile) && d < least) { least = d; best = h; } }
   return best ? [...pts, best.x, best.y] : pts;
 }
 

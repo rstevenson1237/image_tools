@@ -1,5 +1,6 @@
 /** Square and hex (flat-top, odd columns shifted down) grid geometry over a `cols × rows` map, in map units. */
 import type { MapSpec } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 export interface GridCell { x: number; y: number; name: string }
 
@@ -20,7 +21,7 @@ export function gridGeometry(spec: Pick<MapSpec, 'cols' | 'rows' | 'grid'>, k = 
     for (let c = 0; c * 1.5 * R - R < W; c++) for (let r = -1; r * s - s < H; r++) {
       const cx = R + c * 1.5 * R, cy = s / 2 + r * s + (c % 2 ? s / 2 : 0);
       // whole hexagons in one path: shared edges overlap but one stroked path never darkens where it overlaps itself
-      const P = (a: number) => `${f(cx + R * Math.cos((a * Math.PI) / 3))} ${f(cy + R * Math.sin((a * Math.PI) / 3))}`;
+      const P = (a: number) => `${f(cx + R * exact.cos((a * Math.PI) / 3))} ${f(cy + R * exact.sin((a * Math.PI) / 3))}`;
       d += `M${P(0)}L${P(1)}L${P(2)}L${P(3)}L${P(4)}L${P(5)}Z`;
       if (r >= 0 && cx < W && cy < H && cx > 0 && cy > 0) cells.push({ x: cx, y: cy, name: `${two(c + 1)}${two(r + 1)}` });
     }

@@ -3,6 +3,7 @@
  * are shared with the terrain map set. Simple, bold shapes so they read at a glance; `angle` turns them on the map.
  */
 import { SYMBOLS as MAP_SYMBOLS } from '../map/symbols.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 /** What the two shaft marks share: a round opening with a ladder down its left half; an arrow beside it says which way. */
 const SHAFT = '<circle r="8.8" fill="{fill}" stroke="{ink}" stroke-width="1.5"/><path d="M-5.2 -6.2V6.2M-1.4 -7.6V7.6M-5.2 -3.6H-1.4M-5.2 0H-1.4M-5.2 3.6H-1.4" stroke="{ink}" stroke-width="1.2" stroke-linecap="round"/>';
@@ -45,7 +46,7 @@ function archStair(): string {
   const R = 9, r = 3, steps = 8;
   let g = `<path d="M${-R} 0A${R} ${R} 0 0 1 ${R} 0L${r} 0A${r} ${r} 0 0 0 ${-r} 0Z" fill="{fill}" stroke="{ink}" stroke-width="1.4" stroke-linejoin="round"/>`;
   let d = '';
-  for (let k = 1; k < steps; k++) { const a = Math.PI + (k / steps) * Math.PI, c = Math.cos(a), s = Math.sin(a); d += `M${(r * c).toFixed(2)} ${(r * s).toFixed(2)}L${(R * c).toFixed(2)} ${(R * s).toFixed(2)}`; }
+  for (let k = 1; k < steps; k++) { const a = Math.PI + (k / steps) * Math.PI, c = exact.cos(a), s = exact.sin(a); d += `M${(r * c).toFixed(2)} ${(r * s).toFixed(2)}L${(R * c).toFixed(2)} ${(R * s).toFixed(2)}`; }
   g += `<path d="${d}" stroke="{ink}" stroke-width="1.1"/><circle r="1.8" fill="{ink}"/>`;
   return `<g transform="translate(0 4.5)">${g}</g>`;
 }
@@ -59,14 +60,14 @@ export const CURVED_ARROW_SWEEP = 120;
  */
 function curvedArrow(sweep: number): string {
   const R = 7, half = (sweep / 2) * (Math.PI / 180), sign = sweep < 0 ? -1 : 1, th0 = -half, th1 = half;
-  const at = (th: number): [number, number] => [R * Math.sin(th), R - R * Math.cos(th)];
+  const at = (th: number): [number, number] => [R * exact.sin(th), R - R * exact.cos(th)];
   const [x0, y0] = at(th0), [x1, y1] = at(th1);
   // the heading at the end: the derivative along the arc, turned by the sign of the sweep
-  const dx = sign * Math.cos(th1), dy = sign * Math.sin(th1), nx = -dy, ny = dx, back = 4.2, wing = 3.4;
+  const dx = sign * exact.cos(th1), dy = sign * exact.sin(th1), nx = -dy, ny = dx, back = 4.2, wing = 3.4;
   const f = (v: number) => v.toFixed(2);
   const head = `M${f(x1 - dx * back + nx * wing)} ${f(y1 - dy * back + ny * wing)}L${f(x1)} ${f(y1)}L${f(x1 - dx * back - nx * wing)} ${f(y1 - dy * back - ny * wing)}`;
   const arc = `M${f(x0)} ${f(y0)}A${R} ${R} 0 ${Math.abs(sweep) > 180 ? 1 : 0} ${sign > 0 ? 1 : 0} ${f(x1)} ${f(y1)}`;
-  return `<g transform="translate(0 ${f(-(R - R * Math.cos(half)) / 2)})"><path d="${arc}${head}" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  return `<g transform="translate(0 ${f(-(R - R * exact.cos(half)) / 2)})"><path d="${arc}${head}" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
 }
 
 Object.assign(SYMBOLS, {

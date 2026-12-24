@@ -5,6 +5,7 @@
  * `dungeon facts` reads it back.
  */
 import { roundTo } from 'artgen-primitives/lib/round.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { inPolygon, type DungeonLayout } from './layout.ts';
 import type { DungeonSpec, GateKind, Wall } from './spec.ts';
 
@@ -54,7 +55,7 @@ const area2 = (r: P[]) => r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length]
 export function offsetRing(ring: P[], d: number): P[] {
   if (!d || ring.length < 3) return ring;
   const sign = area2(ring) > 0 ? 1 : -1, n = ring.length;
-  const normal = (a: P, b: P): P => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [(sign * dy) / l, (-sign * dx) / l]; };
+  const normal = (a: P, b: P): P => { const dx = b[0] - a[0], dy = b[1] - a[1], l = exact.hypot(dx, dy) || 1; return [(sign * dy) / l, (-sign * dx) / l]; };
   return ring.map((p, i) => {
     const a = normal(ring[(i + n - 1) % n], p), b = normal(p, ring[(i + 1) % n]), k = d / (1 + a[0] * b[0] + a[1] * b[1]);
     return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k] as P;
@@ -66,8 +67,8 @@ export function snapToRing(ring: P[], at: P): { x: number; y: number; angle: num
   let best = { x: ring[0][0], y: ring[0][1], angle: 0 }, bd = Infinity;
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
-    const t = L ? Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / L)) : 0, x = a[0] + t * dx, y = a[1] + t * dy, d = Math.hypot(at[0] - x, at[1] - y);
-    if (d < bd) { bd = d; best = { x, y, angle: (Math.atan2(dy, dx) * 180) / Math.PI }; }
+    const t = L ? Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / L)) : 0, x = a[0] + t * dx, y = a[1] + t * dy, d = exact.hypot(at[0] - x, at[1] - y);
+    if (d < bd) { bd = d; best = { x, y, angle: (exact.atan2(dy, dx) * 180) / Math.PI }; }
   });
   return best;
 }
@@ -86,7 +87,7 @@ function wallGeom(w: Wall, index: number, l: DungeonLayout): WallGeom {
   }
   const gates: GateGeom[] = (w.gates ?? []).map(g => {
     const s = snapToRing(ring, g.at), width = g.width ?? (g.kind === 'postern' ? WALL_DEFAULTS.posternWidth : WALL_DEFAULTS.gateWidth);
-    const dx = Math.cos((s.angle * Math.PI) / 180), dy = Math.sin((s.angle * Math.PI) / 180), off = width / 2 + size / 2;
+    const dx = exact.cos((s.angle * Math.PI) / 180), dy = exact.sin((s.angle * Math.PI) / 180), off = width / 2 + size / 2;
     const side = g.kind === 'gate' ? [-1, 1].map(sg => ({ x: s.x + sg * off * dx, y: s.y + sg * off * dy, shape, size, source: 'gate' as const })) : [];
     towers.push(...side);
     return { kind: g.kind, x: s.x, y: s.y, angle: s.angle, width, ...(g.room !== undefined && { room: g.room }), towers: side };
@@ -99,7 +100,7 @@ function wallGeom(w: Wall, index: number, l: DungeonLayout): WallGeom {
   return { index, ...(w.id !== undefined && { id: w.id }), thickness, ring: ring.flat(), towers, gates, enclosed };
 }
 
-const onRing = (ring: P[], x: number, y: number) => { const s = snapToRing(ring, [x, y]); return Math.hypot(s.x - x, s.y - y) < 1e-6; };
+const onRing = (ring: P[], x: number, y: number) => { const s = snapToRing(ring, [x, y]); return exact.hypot(s.x - x, s.y - y) < 1e-6; };
 
 /** The geometry of every wall in the file, in order. */
 export function layoutWalls(spec: DungeonSpec, l: DungeonLayout): WallGeom[] {

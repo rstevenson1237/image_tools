@@ -8,6 +8,7 @@ import { coverage } from './geometry.ts';
 import { samplesOf, shares } from './facts.ts';
 import { generateMap, heightsOf, leastPatch, type MapField } from './generate.ts';
 import { TERRAINS, type MapSpec, type Requirement, type RequirementKind, type Terrain } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 export interface RequirementResult {
   id: string;
@@ -33,7 +34,7 @@ function distanceToLines(lines: number[][], x: number, y: number): number {
   let best = Infinity;
   for (const p of lines) for (let i = 2; i < p.length; i += 2) {
     const ax = p[i - 2], ay = p[i - 1], dx = p[i] - ax, dy = p[i + 1] - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    best = Math.min(best, exact.hypot(x - ax - t * dx, y - ay - t * dy));
   }
   return best;
 }

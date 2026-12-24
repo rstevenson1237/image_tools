@@ -5,6 +5,7 @@
  * JSON path of the entry it is about and a severity: an `error` draws wrongly, a `warning` is most likely a mistake.
  */
 import { overlaps, textBox, type Box } from 'artgen-primitives/lib/page.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { corridorBoundaries, doorStand, floorGrid } from './floor.ts';
 import { fileMarks, withMarks } from './marks.ts';
 import { roomLabelLayout } from './roomlabels.ts';
@@ -74,7 +75,7 @@ const passable = (g: RoomGeom) => g.room.fill === 'cellar' || g.room.fill === 'y
 
 /** A door's opening as a segment along its wall. */
 const opening = (d: { x: number; y: number; angle: number; width: number }): [P, P] => {
-  const a = (d.angle * Math.PI) / 180, tx = -Math.sin(a) * d.width / 2, ty = Math.cos(a) * d.width / 2;
+  const a = (d.angle * Math.PI) / 180, tx = -exact.sin(a) * d.width / 2, ty = exact.cos(a) * d.width / 2;
   return [[d.x - tx, d.y - ty], [d.x + tx, d.y + ty]];
 };
 /** Whether two doors' openings overlap: along one wall line (parallel, within a wall's width, sharing some of their length), or crossing. Openings that only touch end to end, as at a room's corner, do not. */
@@ -92,9 +93,9 @@ function openingsMeet(a: { x: number; y: number; angle: number; width: number },
 function edgeDistance(p: number[], x: number, y: number): number {
   let d = Infinity;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    const ax = p[j], ay = p[j + 1], bx = p[i], by = p[i + 1], L = (bx - ax) ** 2 + (by - ay) ** 2;
+    const ax = p[j], ay = p[j + 1], bx = p[i], by = p[i + 1], L = (bx - ax) * (bx - ax) + (by - ay) * (by - ay);
     const t = L ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L)) : 0;
-    d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+    d = Math.min(d, exact.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
   }
   return d;
 }
@@ -105,7 +106,7 @@ function alongOf(pts: number[], x: number, y: number): number {
   let at = 0, best = Infinity, out = 0;
   for (let i = 0; i + 3 < pts.length; i += 2) {
     const ax = pts[i], ay = pts[i + 1], dx = pts[i + 2] - ax, dy = pts[i + 3] - ay, L2 = dx * dx + dy * dy, len = Math.sqrt(L2);
-    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+    const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = exact.hypot(x - ax - t * dx, y - ay - t * dy);
     if (d < best - 1e-9) { best = d; out = at + t * len; }
     at += len;
   }
@@ -125,7 +126,7 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
       const pts = p.length / 2;
       for (let k = 0; k < pts; k++) {
         const j = (k + 1) % pts;
-        if (Math.hypot(p[2 * j] - p[2 * k], p[2 * j + 1] - p[2 * k + 1]) < 1e-9) { add('zero-wall', 'warning', `${at}.points`, `corner ${j} repeats corner ${k} (a zero-length wall)`); break; }
+        if (exact.hypot(p[2 * j] - p[2 * k], p[2 * j + 1] - p[2 * k + 1]) < 1e-9) { add('zero-wall', 'warning', `${at}.points`, `corner ${j} repeats corner ${k} (a zero-length wall)`); break; }
       }
       const x = selfCrossing(p);
       if (x) { add('outline-crosses', 'error', `${at}.points`, `the outline crosses itself (walls ${x[0]} and ${x[1]}); list the corners in order round the room`); crossed = true; }
@@ -154,7 +155,7 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
   if (!sharedWallsOn(spec)) {
     const floors = l.rooms.filter(g => isFloor(g.room));
     for (let a = 0; a < floors.length; a++) for (let b = a + 1; b < floors.length; b++) {
-      const A = floors[a], B = floors[b], along = sharedEdges(A.outline, B.outline).reduce((s, [p, q]) => s + Math.hypot(q[0] - p[0], q[1] - p[1]), 0);
+      const A = floors[a], B = floors[b], along = sharedEdges(A.outline, B.outline).reduce((s, [p, q]) => s + exact.hypot(q[0] - p[0], q[1] - p[1]), 0);
       if (along > 1e-6) add('rooms-merge', 'warning', `rooms[${B.index}]`, `${B.room.id} touches ${A.room.id} along ${along.toFixed(1)} cells and shared walls are off, so their floors run together; leave style.sharedWalls unset (or true)`);
     }
   }
@@ -185,7 +186,7 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
         // a junction with no `near` is the point of the other corridor nearest this one's far end: at a corner or an end of it, that is rarely the middle
         const target = spec.corridors.findIndex(t => t.id === e.corridor), n = c.pts.length, [x, y] = k === 0 ? [c.pts[0], c.pts[1]] : [c.pts[n - 2], c.pts[n - 1]];
         const line = l.corridors[target]?.pts;
-        if (line && line.length >= 6) for (let v = 0; v < line.length; v += 2) if (Math.hypot(line[v] - x, line[v + 1] - y) < 0.01) {
+        if (line && line.length >= 6) for (let v = 0; v < line.length; v += 2) if (exact.hypot(line[v] - x, line[v + 1] - y) < 0.01) {
           add('junction-at-bend', 'warning', `${at}.${side}`, `joins ${e.corridor} at ${x.toFixed(1)},${y.toFixed(1)}, ${v === 0 || v === line.length - 2 ? 'an end' : 'a corner'} of it: with no \`near\` the junction is the point of ${e.corridor} nearest the other end; set \`near\` ([x, y]) to meet it along a run`);
           break;
         }
@@ -201,7 +202,7 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
     });
     if (c.unrouted) add('maze-no-route', 'warning', at, `no passage fits between its rooms on the lattice${'room' in sc.from && 'room' in sc.to ? ` (if ${sc.from.room} and ${sc.to.room} touch, join them with a connection)` : ''}; it is drawn as an elbow`);
     if (lineLength(c.pts) < 1e-9) add('no-length', 'warning', at, 'the corridor has no length (both ends at one point), so nothing is drawn');
-    else if ('room' in sc.from && 'room' in sc.to && c.ends[0] && c.ends[1] && Math.hypot(c.ends[0].x - c.ends[1].x, c.ends[0].y - c.ends[1].y) < 0.05)
+    else if ('room' in sc.from && 'room' in sc.to && c.ends[0] && c.ends[1] && exact.hypot(c.ends[0].x - c.ends[1].x, c.ends[0].y - c.ends[1].y) < 0.05)
       add('way-no-passage', 'warning', at, `${sc.from.room} and ${sc.to.room} touch where it runs, so it draws no passage${sharedWallsOn(spec) ? ' and no opening in their wall' : ''}; join them with a connection`);
     // through a third room: sample the centre line, outside the rooms it joins
     const hit = new Set<string>();
@@ -257,7 +258,7 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
   for (const b of corridorWallsOn(spec) ? [] : corridorBoundaries(l)) {
     if (!('room' in b.a) || !('corridor' in b.b)) continue;
     const k = `${b.b.corridor},${b.a.room}`;
-    along.set(k, (along.get(k) ?? 0) + Math.hypot(b.seg[1][0] - b.seg[0][0], b.seg[1][1] - b.seg[0][1]));
+    along.set(k, (along.get(k) ?? 0) + exact.hypot(b.seg[1][0] - b.seg[0][0], b.seg[1][1] - b.seg[0][1]));
   }
   // a natural passage wanders over the wall itself, where at its plain width it would have passed the room by
   if (!corridorWallsOn(spec)) l.corridors.forEach((c, i) => {
@@ -287,10 +288,10 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
   l.connections.forEach((c, i) => {
     const at = `connections[${i}]`;
     if (!c.wall) { add('way-no-passage', 'warning', at, `${c.a} and ${c.b} share no wall, so the ${c.kind === 'open' ? 'opening' : c.kind} is not drawn; move one room against the other, or link them with a corridor`); return; }
-    const len = Math.hypot(c.wall[1][0] - c.wall[0][0], c.wall[1][1] - c.wall[0][1]);
+    const len = exact.hypot(c.wall[1][0] - c.wall[0][0], c.wall[1][1] - c.wall[0][1]);
     if (len < c.width - 1e-6) add('wall-too-short', 'warning', at, `the wall ${c.a} and ${c.b} share is ${len.toFixed(1)} cells, narrower than the ${c.width}-cell ${c.kind === 'open' ? 'opening' : c.kind}`);
     const sc = spec.connections![i];
-    if (sc.at && Math.hypot(sc.at[0] - c.x, sc.at[1] - c.y) > 0.75) add('connection-off-wall', 'warning', `${at}.at`, `${sc.at.join(',')} is not on the wall ${c.a} and ${c.b} share; the ${c.kind === 'open' ? 'opening' : c.kind} is at ${c.x.toFixed(1)},${c.y.toFixed(1)}`);
+    if (sc.at && exact.hypot(sc.at[0] - c.x, sc.at[1] - c.y) > 0.75) add('connection-off-wall', 'warning', `${at}.at`, `${sc.at.join(',')} is not on the wall ${c.a} and ${c.b} share; the ${c.kind === 'open' ? 'opening' : c.kind} is at ${c.x.toFixed(1)},${c.y.toFixed(1)}`);
   });
 
   // ground: the floor stays inside the level's bounds and off its rock and voids
@@ -342,7 +343,7 @@ export function lintDungeon(spec: DungeonSpec, l: DungeonLayout = layoutDungeon(
     if (out) { noted.add(source); add('note-off-floor', 'warning', source, `the note "${lb.text}" runs over ${g.room.id}'s wall; shorten it, or make the room wider`); }
   });
   own.symbols.forEach(({ mark: a, source }, i) => {
-    const hit = own.symbols.findIndex(({ mark: b }, j) => j < i && Math.hypot(a.x - b.x, a.y - b.y) < 0.6);
+    const hit = own.symbols.findIndex(({ mark: b }, j) => j < i && exact.hypot(a.x - b.x, a.y - b.y) < 0.6);
     if (hit >= 0) add('marks-overlap', 'warning', source, `${a.kind} at ${a.x.toFixed(1)},${a.y.toFixed(1)} is drawn on ${own.symbols[hit].source}'s mark; give the exits different sides, or set \`at\``);
   });
   marks.symbols.forEach((s, i) => {

@@ -6,6 +6,7 @@
 import type { P } from './geom.ts';
 import type { DungeonLayout } from './layout.ts';
 import type { DungeonSpec, Exit } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 export const EXIT_FADE = 3;
 
@@ -28,7 +29,7 @@ export interface ExitGeom {
 function pointAt(path: number[], d: number): P {
   let at = 0;
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const len = Math.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
+    const len = exact.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1]);
     if (at + len >= d && len > 0) { const t = (d - at) / len; return [path[i] + (path[i + 2] - path[i]) * t, path[i + 1] + (path[i + 3] - path[i + 1]) * t]; }
     at += len;
   }
@@ -41,7 +42,7 @@ function onSheet(path: number[], cols: number, rows: number): number | null {
   if (inside(path[0], path[1])) return 0;
   let at = 0;
   for (let i = 0; i + 3 < path.length; i += 2) {
-    const x0 = path[i], y0 = path[i + 1], x1 = path[i + 2], y1 = path[i + 3], len = Math.hypot(x1 - x0, y1 - y0);
+    const x0 = path[i], y0 = path[i + 1], x1 = path[i + 2], y1 = path[i + 3], len = exact.hypot(x1 - x0, y1 - y0);
     if (inside(x1, y1)) {
       // where the segment enters the sheet (Liang-Barsky): the latest of its entries across the four edges
       const dx = x1 - x0, dy = y1 - y0;
@@ -66,7 +67,7 @@ export function layoutExits(spec: DungeonSpec, l: DungeonLayout): ExitGeom[] {
       const s0 = onSheet(path, spec.cols, spec.rows);
       if (s0 === null) return;
       const fade = e.exit.fade ?? EXIT_FADE, edge = pointAt(path, s0), from = pointAt(path, s0 + fade), back = pointAt(path, s0 + Math.max(0.5, fade));
-      const dx = edge[0] - back[0], dy = edge[1] - back[1], L = Math.hypot(dx, dy) || 1;
+      const dx = edge[0] - back[0], dy = edge[1] - back[1], L = exact.hypot(dx, dy) || 1;
       out.push({ corridor: index, end: end as 0 | 1, exit: e.exit, edge, from, dir: [dx / L, dy / L], off: s0 > 0, width: g.width });
     });
   });

@@ -5,6 +5,7 @@
 import { corridorPieces } from './floor.ts';
 import type { DungeonLayout } from './layout.ts';
 import type { DungeonSpec } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 export interface TurnedGridGeom {
   index: number;
@@ -20,7 +21,7 @@ export function turnedGrids(spec: DungeonSpec, l: DungeonLayout): TurnedGridGeom
     const between = l.corridors.filter(c => [spec.corridors[c.index].from, spec.corridors[c.index].to].every(e => 'room' in e && own.has(e.room)));
     const floor = [...rooms.map(g => g.outline), ...between.flatMap(corridorPieces)];
     const first = rooms.find(g => g.room.id === grid.rooms[0])!.outline, [ax, ay] = grid.at ?? [first[0], first[1]];
-    const a = (grid.angle * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
+    const a = (grid.angle * Math.PI) / 180, ux = exact.cos(a), uy = exact.sin(a);
     // the floor's reach along the grid's own two axes, from the point its lines cross at
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
     for (const p of floor) for (let i = 0; i < p.length; i += 2) {
