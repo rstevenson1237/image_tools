@@ -63,8 +63,9 @@ describe.each(FIXTURES)('fixture %s', name => {
   });
 
   // the billboard-crawler's rigged warden (R7b) and its linen hamper (A5, a static model with levels of detail) came later
-  // and are still in the pipeline: the W2 record is the 10 sprite briefs
-  const spriteBriefs = () => readBriefs(p).filter(b => !b.rigged && b.id !== 'hamper');
+  // and are still in the pipeline, and its ward-kit and the iso-dungeon's urn (#122) are for the recipe bundles alone: the W2
+  // record is the 10 sprite briefs
+  const spriteBriefs = () => readBriefs(p).filter(b => !b.rigged && !['hamper', 'ward-kit', 'urn'].includes(b.id));
 
   test('W2 record (PLAN P3): a 10-asset brief, every asset through r1-r3 + finish, both feedback routes, approved ≥ 6.5 with a passing gate', async () => {
     const briefs = spriteBriefs(), ledger = parseLedger(readFileSync(join(p.art, 'ledger.jsonl'), 'utf8'));

@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "generator": "artgen 0.14.0",
-  "generation": 1,
+  "generator": "artgen 0.17.0",
+  "generation": 2,
   "direction": {
     "theme": {
       "pitch": "Torchdeep - an isometric, turn-based dungeon crawler. A small party pushes down through torch-lit crypts, fighting skeleton knights in tight tactical rooms and looting iron-banded chests. Cold blue-grey stone, warm torchlight, glints of gold.",
