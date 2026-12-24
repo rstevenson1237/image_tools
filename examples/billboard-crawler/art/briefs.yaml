@@ -66,3 +66,18 @@
   notes: "wicker linen hamper on the ward floor: a static 3D model with levels of detail (artgen export --models), loaded
     with staticModel"
   height: 0.9
+- id: ward-kit
+  kind: kit
+  size: [ 176, 144 ]
+  priority: 13
+  importance: hero
+  notes: "the ward's building pieces on a 2 m grid, one model (artgen mesh): checkered linoleum, plaster walls over a
+    green tiled dado, a barred window, blue ward doors"
+  reads: "a room of the ward: checkered floor, green tiled dado, barred window, blue door"
+  kit:
+    cell: 2
+    height: 3
+    wall: 0.4
+    floor: 0.2
+    pieces: [ floor, wall, post, doorway, door, doorway-double, door-double, arch, stairs-down, ceiling ]
+    variants: { floor: 3, wall: 3 }
