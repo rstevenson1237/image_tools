@@ -7,9 +7,12 @@
  *   kit-seams   two of each joining pair (wall and wall, wall and doorway or arch, floor and floor, floor and stairs) are
  *               set side by side and their meeting faces compared: a fail when the outlines differ by more than half a
  *               voxel, a flag when the material along the seam differs on more than 10 % of it
+ *   kit-edges   in the finished mesh, every joining piece's end faces lie exactly on the cell's edge: a fail when a piece
+ *               stops short of it (a line of background shows between two pieces), a flag when it reaches past it, or
+ *               when only a coarser level of detail stops short
  */
 import type { KitLayout, KitPiece, KitPieceKind } from '../anim/kit3d.ts';
-import { kitCellIssue, kitPieceNames } from '../anim/kit3d.ts';
+import { kitCellIssue, kitEnds, kitPieceNames } from '../anim/kit3d.ts';
 
 export { kitCellIssue, kitVoxelFix } from '../anim/kit3d.ts';
 import type { V3 } from '../anim/rig3d.ts';
@@ -37,6 +40,39 @@ function section(f: SceneField, origin: V3, axis: 'x' | 'y', end: 1 | -1, half: 
     out.push({ d, ramp: d <= 0 ? f.paint(p, f.normal(p[0], p[1], p[2])).ramp.join(',') : undefined });
   }
   return out;
+}
+
+/** Within this of the cell's edge (voxels), a vertex is meant to lie on it. */
+const ON_EDGE = 0.1;
+
+/** `kit-edges`: the ends of every joining piece in the meshes themselves, at each level of detail. */
+function edgeCheck(m: ArticulatedModel, kit: KitLayout): MeshCheck {
+  const short = new Set<string>(), coarse = new Set<string>(), past = new Set<string>(), mm = (d: number) => `${Math.round(Math.abs(d) * kit.unit * 1e5) / 100} mm`;
+  let ends = 0;
+  m.lods.forEach((lod, level) => {
+    const { positions: P, indices: I } = lod.result.mesh;
+    for (const p of kit.pieces) for (const { axis, at, side } of kitEnds(kit, p)) {
+      const ji = m.joints.indexOf(p.name);
+      // `reach`: the furthest a vertex goes past the edge (negative: short of it); `off`: the worst miss of a face meant to be on it
+      let reach = -Infinity, off = 0;
+      for (let t = 0; t < lod.joint.length; t++) if (lod.joint[t] === ji) for (let q = 0; q < 3; q++) {
+        const d = side * (P[I[t * 3 + q] * 3 + axis] - Math.fround(at));
+        reach = Math.max(reach, d);
+        if (Math.abs(d) <= ON_EDGE / m.k) off = Math.max(off, Math.abs(d));
+      }
+      // a missing piece is `kit-pieces`'s to report
+      if (reach === -Infinity) continue;
+      ends++;
+      const where = `${p.name}${level ? ` LOD${level}` : ''} at ${side < 0 ? '-' : '+'}${axis ? 'depth' : 'x'}`;
+      if (reach < 0 || off) (level ? coarse : short).add(`${where}: ${mm(reach < 0 ? reach : off)} off the cell's edge`);
+      else if (reach > 0) past.add(`${where}: ${mm(reach)} past the cell's edge`);
+    }
+  });
+  const flags = [...coarse, ...past];
+  return {
+    id: 'kit-edges', status: short.size ? 'fail' : flags.length ? 'flag' : ends ? 'pass' : 'skip',
+    detail: short.size ? [...short].join('; ') : flags.length ? flags.join('; ') : ends ? `${ends} ends lie exactly on the cell's edge` : 'no joining pieces',
+  };
 }
 
 export function kitChecks(m: ArticulatedModel, kit: KitLayout, o: { look?: string; brief?: { pieces: KitPieceKind[]; variants?: Partial<Record<KitPieceKind, number>> } } = {}): MeshCheck[] {
@@ -85,5 +121,6 @@ export function kitChecks(m: ArticulatedModel, kit: KitLayout, o: { look?: strin
     id: 'kit-seams', status: fails.length ? 'fail' : flags.length ? 'flag' : pairs ? 'pass' : 'skip',
     detail: fails.length ? fails.join('; ') : flags.length ? flags.join('; ') : pairs ? `${pairs} joining pairs meet within half a voxel` : 'no joining pieces',
   });
+  out.push(edgeCheck(m, kit));
   return out;
 }

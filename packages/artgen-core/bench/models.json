@@ -1,5 +1,5 @@
 {
-  "about": "sha256 of the .glb files `artgen mesh` and `artgen rig` write for the 3D-mode bench assets, in Node. generateModel must return these bytes. Regenerated once for the A1–A6 release's change of output (A5: game data, levels of detail for static meshes, the planted walk; docs/BREADTH3D.md §13; A6: decimated flat faces, levels from reused samples, the box and height in the file; §14); otherwise they change only with a rise of GENERATION.",
+  "about": "sha256 of the .glb files `artgen mesh` and `artgen rig` write for the 3D-mode bench assets, in Node. generateModel must return these bytes. Regenerated once for the A1–A6 release's change of output (A5: game data, levels of detail for static meshes, the planted walk; docs/BREADTH3D.md §13; A6: decimated flat faces, levels from reused samples, the box and height in the file; §14); otherwise they change only with a rise of GENERATION (2: a kit's pieces end exactly on the cell's edge; only kits changed).",
   "mesh": {
     "p6/car": "7e0d665d9a96a9d15b1dc7f97a6842b2f78938be742642d9cc8316f10430b352",
     "p6/house": "ce5ade80000fbf75c2cc417c14d7f7aeaeb189f57ef057313db0806d317b7d10",
@@ -25,6 +25,6 @@
     "a4/apc": "c2b191b1d1b574734d19d395e1612bfca773058e9c5b23e3bd3990a375b03bdc"
   },
   "kit": {
-    "a4/crypt-kit": "a2dc49a42d2012ac0385c92d5d551bca1c869272636428cddc247e9034f96109"
+    "a4/crypt-kit": "06c1bbbc6600ccdad9750b7c01e8d7201c759ca7d0f2e11afaa7616d3b23d4e8"
   }
 }

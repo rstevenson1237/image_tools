@@ -100,13 +100,15 @@ the view and kind (`artgen new <id> --kind … --view …`, or `make` from a bri
   sprite is a sample room, which is what the review scores. **Change the costume, not the dimensions or the ends**: every
   wall, doorway and arch ends in the shared `profile`, every floor and stair edge in the shared slab; `kit-seams` fails
   when two joining pieces' ends differ by more than half a voxel, and flags when the material along a seam differs on
-  more than 10 % of it. The cell must be a whole number of voxels (`cell / unit × k`): the layout refuses one that is not
+  more than 10 % of it. `kit-edges` fails when a piece's end faces in the finished mesh stop short of the cell's edge, so
+  the shared `profile` and slab must span the whole cell. Keep the post's core a few millimetres proud of the walls
+  (`PROUD` in the template): faces in one plane flicker. The cell must be a whole number of voxels (`cell / unit × k`): the layout refuses one that is not
   and names a cell and a `k` that would be.
 - `artgen mesh <id>` writes `out/<id>.kit.glb`: each piece (`floor`, `floor_2`, `wall`, …) a root node at the origin, its
   meshes about the piece's own origin (a floor at its cell's centre, top at y = 0; a wall at its edge's midpoint, room side
   +z; a post at its corner; stairs going down or up toward −z), one material for the whole kit, `extras.artgen.kit` with
   the dimensions and each piece's kind, variant, origin rule and leaves. Checks beyond the parts checks: `kit-pieces`,
-  `kit-look`, `kit-cell`, `kit-seams`.
+  `kit-look`, `kit-cell`, `kit-seams`, `kit-edges`.
 - In the game: clone a piece's node per grid cell (or one `InstancedMesh` per piece), turned in quarter turns about y;
   pick a variant by a hash of the cell. `RecipeEntry.kit` in the recipe bundle lists the dimensions and pieces, so a
   level can be planned without generating.

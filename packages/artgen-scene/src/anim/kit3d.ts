@@ -81,6 +81,21 @@ export function kitPieceNames(b: Pick<KitBrief, 'pieces' | 'variants'>): { name:
   return b.pieces.flatMap(kind => Array.from({ length: Math.max(1, b.variants?.[kind] ?? 1) }, (_, i) => ({ name: i ? `${kind}_${i + 1}` : kind, kind, variant: i + 1 })));
 }
 
+/** The kinds whose ends join on the cell's edge, and the axes of the model frame they join along (x across the cell, y its depth). */
+const ENDS: Partial<Record<KitPieceKind, readonly (0 | 1)[]>> = {
+  floor: [0, 1], ceiling: [0, 1], 'stairs-down': [0, 1], 'stairs-up': [0, 1],
+  wall: [0], doorway: [0], 'doorway-double': [0], arch: [0], portcullis: [0],
+};
+
+/** A plane a piece's end lies in: `axis` of the model frame, at `at` model units, the outside toward `side`. */
+export interface KitEnd { axis: 0 | 1; at: number; side: 1 | -1 }
+
+/** The cell-edge planes a piece's ends lie in (none for a post or a door, which join nothing). */
+export function kitEnds(kit: Pick<KitLayout, 'dims' | 'unit'>, p: Pick<KitPiece, 'kind' | 'origin'>): KitEnd[] {
+  const half = kit.dims.cell / kit.unit / 2;
+  return (ENDS[p.kind] ?? []).flatMap(axis => ([-1, 1] as const).map(side => ({ axis, at: p.origin[axis] + side * half, side })));
+}
+
 /** The name of a kit's root joint, which holds no geometry. */
 export const KIT_ROOT = 'kit';
 

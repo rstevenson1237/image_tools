@@ -469,7 +469,8 @@ from `artgen-mapgen`. The artgen part of E7 needs A1 and A2. `vary=#true` needs 
 
 - **The package** `packages/artgen-generate`: `src/model.ts` (`generateModel`, and `modelBuild`, which also keeps the
   scene, the first level and the rigged model for the command line), `src/sprites.ts` (`generateSprites`), `src/key.ts`
-  (`requestKey`, `directionHash`, FNV-1a 64), `src/version.ts` (`VERSION`, `GENERATION` = 1), `src/types.ts` (the
+  (`requestKey`, `directionHash`, FNV-1a 64), `src/version.ts` (`VERSION`, `GENERATION`, 1 then and 2 since artgen 0.17.0, when
+  kits changed), `src/types.ts` (the
   request, option, result and bundle-entry types of §4.2 and §5.2). `src/index.ts` is the whole library and
   `src/models.ts` the model path alone. `build.mjs` bundles both with esbuild into one minified ES module each, and
   `artgen-generate.d.ts` is their declarations, written by hand because the file is a bundle
