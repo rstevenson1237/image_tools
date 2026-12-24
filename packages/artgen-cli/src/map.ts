@@ -10,6 +10,8 @@
  *                       | road --points x,y,… | undo   (rivers widen gently from source to mouth and flare into the water they end in)
  *       <shape>: --circle x,y,r | --poly x,y,x,y,… | --stroke x,y,… --width w
  *   artgen map grid <id> hex|square|none [--size n] [--coords on|off]
+ *   artgen map hexmap <id> [on|off] [--set 0304=volcano,0305=auto]   draw the map as hex icons, each the closest fit to its hex's ground
+ *   artgen map hexes <id> [--icons]   every hex with its icon and ground
  *   artgen map label <id> "Text" --at x,y|0304|C4 [--kind region|place|water|note] [--size f] [--angle deg]
  *   artgen map symbol <id> <kind> --at x,y|0304|C4 [--scale f] | artgen map symbols
  *   artgen map overlay <id> rm label|symbol <index> | clear [labels|symbols]
@@ -118,11 +120,12 @@ export interface MapRender {
 }
 
 /** Render a map to SVG and/or PNG in one or both themes. */
-export async function renderMapFiles(p: Project | null, ref: MapRef, o: { themes?: map.ThemeName[]; formats?: ('svg' | 'png')[]; ppu?: number; crop?: Crop; fit?: Fit; pageScale?: number; layers?: Partial<Record<map.MapLayer, boolean>>; out?: string } = {}): Promise<MapRender> {
+export async function renderMapFiles(p: Project | null, ref: MapRef, o: { themes?: map.ThemeName[]; formats?: ('svg' | 'png')[]; ppu?: number; crop?: Crop; fit?: Fit; pageScale?: number; layers?: Partial<Record<map.MapLayer, boolean>>; hexes?: boolean; out?: string } = {}): Promise<MapRender> {
   // a project map renders to its out/ folder as <id>.…; a file renders beside itself as <file name>.…
   const m = readMap(p, ref), field = map.generateMap(m), id = typeof ref === 'string' ? ref : fileStem(ref.file);
   const out = o.out ?? (typeof ref === 'string' ? join(mapsDir(p!), id, 'out') : dirname(mapFile(p, ref)));
   const formats = o.formats ?? ['svg', 'png'], files: string[] = [];
+  if (o.hexes && m.grid.type !== 'hex') throw new Error(`${m.id}: hex icons need a hex grid (artgen map hexmap ${m.id} on)`);
   if (o.fit && o.ppu !== undefined) throw new Error('--fit and --ppu both set the scale: use one');
   const crop = clampCrop(o.crop ?? [0, 0, m.cols, m.rows], m.cols, m.rows), ppu = o.fit ? fitPpu(crop[2], crop[3], o.fit) : o.ppu ?? 40;
   const size: [number, number] = [Math.round(crop[2] * ppu), Math.round(crop[3] * ppu)], unit = o.fit?.unit ?? 'px';
@@ -130,7 +133,7 @@ export async function renderMapFiles(p: Project | null, ref: MapRef, o: { themes
   if (formats.includes('png')) await initNodeMapSvg();
   mkdirSync(out, { recursive: true });
   for (const theme of o.themes ?? ['color']) {
-    const svg = map.renderMapSvg(m, { theme, ppu, layers: o.layers, field, ...(o.crop && { crop }), unit, pageScale }), base = join(out, `${id}.${theme}`);
+    const svg = map.renderMapSvg(m, { theme, ppu, layers: o.layers, hexes: o.hexes, field, ...(o.crop && { crop }), unit, pageScale }), base = join(out, `${id}.${theme}`);
     if (formats.includes('svg')) { writeFileSync(`${base}.svg`, svg); files.push(`${base}.svg`); }
     if (formats.includes('png')) { writeFileSync(`${base}.png`, encodePNG(rasterizeSvg(svg, size[0], size[1]))); files.push(`${base}.png`); }
   }
@@ -182,6 +185,7 @@ export function describeMap(m: MapSpec): string {
     `  gen: land ${g.land}, sea ${g.sea}, moisture ${g.moisture}, roughness ${g.roughness}, relief ${g.relief}, rivers ${g.rivers}, simplify ${g.simplify}, feature ${g.feature}`,
     `  topo: every ${m.topo.interval} ${m.topo.unit} up to ${m.topo.maxElevation}, major every ${m.topo.majorEvery}${m.topo.labels ? ', labelled' : ''}`,
     `  grid: ${m.grid.type}${m.grid.type !== 'none' ? ` size ${m.grid.size}${m.grid.coords ? ', coordinates' : ''}` : ''}; legend ${m.legend ? 'on' : 'off'}, scale bar ${m.scaleBar ? 'on' : 'off'}, compass ${m.compass ? 'on' : 'off'}`,
+    ...(m.hexes ? [`  hex icons: ${m.hexes.on ? 'on' : 'off'}${m.hexes.set ? `; set by hand: ${Object.entries(m.hexes.set).map(([h, t]) => `${h} ${t}`).join(', ')}` : ''}`] : []),
     ...(m.require?.length ? [`  require (${m.require.length}):${m.require.map(r => `\n    ${r.id} ${r.kind}${r.kind === 'terrain' ? ` ${r.terrain} ${r.share}` : r.kind === 'height' ? ` ${r.low}-${r.high} ${m.topo.unit}` : r.kind === 'path' ? ` ${r.path}` : ''}`).join('')}`] : []),
     `  edits (${m.edits.length}):${m.edits.map((e, i) => `\n    ${i}. ${e.op}${e.op === 'paint' ? ` ${e.terrain}` : e.op === 'elevate' ? ` ${e.amount}` : ''} ${'shape' in e ? JSON.stringify(e.shape) : JSON.stringify(e.points)}`).join('')}`,
     `  labels (${m.overlay.labels.length}):${m.overlay.labels.map((l, i) => `\n    ${i}. ${l.kind} "${l.text}" at ${l.x},${l.y}`).join('')}`,

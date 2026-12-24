@@ -77,16 +77,18 @@ _OPS: dict[str, tuple[tuple[str, ...], tuple[str, ...], dict[str, tuple[str, str
     "map.list": (("map", "list"), (), {"file": ("--file", "value")}),
     "map.symbols": (("map", "symbols"), (), {}),
     "map.show": (("map", "show"), ("id",), {"file": ("--file", "value")}),
-    "map.new": (("map", "new"), ("id",), {"file": ("--file", "value"), "preset": ("--preset", "value"), "size": ("--size", "value"), "seed": ("--seed", "value"), "title": ("--title", "value"), "grid": ("--grid", "value"), "force": ("--force", "switch")}),
+    "map.new": (("map", "new"), ("id",), {"file": ("--file", "value"), "preset": ("--preset", "value"), "size": ("--size", "value"), "seed": ("--seed", "value"), "title": ("--title", "value"), "grid": ("--grid", "value"), "hexes": ("--hexes", "onoff"), "force": ("--force", "switch")}),
     "map.gen": (("map", "gen"), ("id",), {"file": ("--file", "value"), "seed": ("--seed", "value"), "land": ("--land", "value"), "sea": ("--sea", "value"), "moisture": ("--moisture", "value"), "roughness": ("--roughness", "value"), "relief": ("--relief", "value"), "rivers": ("--rivers", "value"), "simplify": ("--simplify", "value"), "feature": ("--feature", "value"), "interval": ("--interval", "value"), "max_elevation": ("--max-elevation", "value"), "major_every": ("--major-every", "value"), "topo_labels": ("--topo-labels", "onoff")}),
-    "map.update": (("map", "update"), ("id",), {"file": ("--file", "value"), "seed": ("--seed", "value"), "gen": ("--gen", "json"), "topo": ("--topo", "json"), "grid": ("--grid", "json"), "scale": ("--scale", "json"), "title": ("--title", "value"), "legend": ("--legend", "onoff"), "scale_bar": ("--scale-bar", "onoff"), "compass": ("--compass", "onoff")}),
+    "map.update": (("map", "update"), ("id",), {"file": ("--file", "value"), "seed": ("--seed", "value"), "gen": ("--gen", "json"), "topo": ("--topo", "json"), "grid": ("--grid", "json"), "scale": ("--scale", "json"), "hexes": ("--hexes", "json"), "title": ("--title", "value"), "legend": ("--legend", "onoff"), "scale_bar": ("--scale-bar", "onoff"), "compass": ("--compass", "onoff")}),
     "map.edit": (("map", "edit"), ("id", "op"), {"file": ("--file", "value"), "ops": ("--ops", "json"), "undo": ("--undo", "value"), "terrain": ("--terrain", "value"), "circle": ("--circle", "value"), "poly": ("--poly", "value"), "stroke": ("--stroke", "value"), "width": ("--width", "value"), "amount": ("--amount", "value"), "points": ("--points", "points"), "delta": ("--delta", "onoff"), "origin": ("--origin", "value")}),
     "map.grid": (("map", "grid"), ("id", "type"), {"file": ("--file", "value"), "size": ("--size", "value"), "coords": ("--coords", "onoff")}),
+    "map.hexmap": (("map", "hexmap"), ("id", "state"), {"file": ("--file", "value"), "set": ("--set", "value")}),
+    "map.hexes": (("map", "hexes"), ("id",), {"file": ("--file", "value"), "icons": ("--icons", "switch")}),
     "map.label": (("map", "label"), ("id", "text"), {"file": ("--file", "value"), "at": ("--at", "value"), "kind": ("--kind", "value"), "size": ("--size", "value"), "angle": ("--angle", "value"), "origin": ("--origin", "value")}),
     "map.symbol": (("map", "symbol"), ("id", "kind"), {"file": ("--file", "value"), "at": ("--at", "value"), "scale": ("--scale", "value"), "angle": ("--angle", "value"), "origin": ("--origin", "value")}),
     "map.overlay": (("map", "overlay"), ("id", "action", "which", "index"), {"file": ("--file", "value"), "add_labels": ("--add-labels", "json"), "add_symbols": ("--add-symbols", "json"), "remove_labels": ("--remove-labels", "list"), "remove_symbols": ("--remove-symbols", "list"), "clear": ("--clear", "value")}),
     "map.set": (("map", "set"), ("id",), {"file": ("--file", "value"), "title": ("--title", "value"), "legend": ("--legend", "onoff"), "scale_bar": ("--scale-bar", "onoff"), "compass": ("--compass", "onoff"), "per_cell": ("--per-cell", "value"), "unit": ("--unit", "value")}),
-    "map.render": (("map", "render"), ("id",), {"file": ("--file", "value"), "theme": ("--theme", "value"), "ppu": ("--ppu", "value"), "layers": ("--layers", "value"), "format": ("--format", "value"), "fit": ("--fit", "value"), "page_scale": ("--page-scale", "value"), "crop": ("--crop", "value"), "out": ("--out", "value")}),
+    "map.render": (("map", "render"), ("id",), {"file": ("--file", "value"), "theme": ("--theme", "value"), "ppu": ("--ppu", "value"), "layers": ("--layers", "value"), "hexes": ("--hexes", "onoff"), "format": ("--format", "value"), "fit": ("--fit", "value"), "page_scale": ("--page-scale", "value"), "crop": ("--crop", "value"), "out": ("--out", "value")}),
     "map.facts": (("map", "facts"), ("id",), {"file": ("--file", "value"), "at": ("--at", "multi"), "area": ("--area", "repeat"), "above": ("--above", "value"), "radius": ("--radius", "value")}),
     "map.check": (("map", "check"), ("id",), {"file": ("--file", "value")}),
     "map.sync": (("map", "sync"), ("id",), {"origin": ("--origin", "value"), "from_": ("--from", "value"), "file": ("--file", "value")}),
@@ -453,17 +455,17 @@ class Ops:
         """Show a terrain map: its settings, edits, labels and symbols with their indices. (artgen map show)"""
         return self._op("map.show", [id], {"file": file})
 
-    def map_new(self, id: Optional[str] = None, *, file: Optional[str] = None, preset: Optional[Literal["regional", "local"]] = None, size: Optional[str] = None, seed: Optional[float] = None, title: Optional[str] = None, grid: Optional[Literal["none", "square", "hex"]] = None, force: Optional[bool] = None) -> "Result":
+    def map_new(self, id: Optional[str] = None, *, file: Optional[str] = None, preset: Optional[Literal["regional", "local"]] = None, size: Optional[str] = None, seed: Optional[float] = None, title: Optional[str] = None, grid: Optional[Literal["none", "square", "hex"]] = None, hexes: Optional[bool] = None, force: Optional[bool] = None) -> "Result":
         """Create a terrain map from a preset. (artgen map new)"""
-        return self._op("map.new", [id], {"file": file, "preset": preset, "size": size, "seed": seed, "title": title, "grid": grid, "force": force})
+        return self._op("map.new", [id], {"file": file, "preset": preset, "size": size, "seed": seed, "title": title, "grid": grid, "hexes": hexes, "force": force})
 
     def map_gen(self, id: Optional[str] = None, *, file: Optional[str] = None, seed: Optional[float] = None, land: Optional[Literal["mixed", "island", "inland"]] = None, sea: Optional[float] = None, moisture: Optional[float] = None, roughness: Optional[float] = None, relief: Optional[float] = None, rivers: Optional[float] = None, simplify: Optional[float] = None, feature: Optional[float] = None, interval: Optional[float] = None, max_elevation: Optional[float] = None, major_every: Optional[float] = None, topo_labels: Optional[bool] = None) -> "Result":
         """Regenerate a terrain map's ground with new generator settings. (artgen map gen)"""
         return self._op("map.gen", [id], {"file": file, "seed": seed, "land": land, "sea": sea, "moisture": moisture, "roughness": roughness, "relief": relief, "rivers": rivers, "simplify": simplify, "feature": feature, "interval": interval, "max_elevation": max_elevation, "major_every": major_every, "topo_labels": topo_labels})
 
-    def map_update(self, id: Optional[str] = None, *, file: Optional[str] = None, seed: Optional[float] = None, gen: Optional[Any] = None, topo: Optional[Any] = None, grid: Optional[Any] = None, scale: Optional[Any] = None, title: Optional[str] = None, legend: Optional[bool] = None, scale_bar: Optional[bool] = None, compass: Optional[bool] = None) -> "Result":
+    def map_update(self, id: Optional[str] = None, *, file: Optional[str] = None, seed: Optional[float] = None, gen: Optional[Any] = None, topo: Optional[Any] = None, grid: Optional[Any] = None, scale: Optional[Any] = None, hexes: Optional[Any] = None, title: Optional[str] = None, legend: Optional[bool] = None, scale_bar: Optional[bool] = None, compass: Optional[bool] = None) -> "Result":
         """Change a terrain map's settings. (artgen map update)"""
-        return self._op("map.update", [id], {"file": file, "seed": seed, "gen": gen, "topo": topo, "grid": grid, "scale": scale, "title": title, "legend": legend, "scale_bar": scale_bar, "compass": compass})
+        return self._op("map.update", [id], {"file": file, "seed": seed, "gen": gen, "topo": topo, "grid": grid, "scale": scale, "hexes": hexes, "title": title, "legend": legend, "scale_bar": scale_bar, "compass": compass})
 
     def map_edit(self, id: Optional[str] = None, op: Optional[str] = None, *, file: Optional[str] = None, ops: Optional[Any] = None, undo: Optional[float] = None, terrain: Optional[Literal["deep", "water", "marsh", "sand", "desert", "grass", "scrub", "forest", "rock", "snow"]] = None, circle: Optional[str] = None, poly: Optional[str] = None, stroke: Optional[str] = None, width: Optional[str] = None, amount: Optional[float] = None, points: Optional[Sequence[float]] = None, delta: Optional[bool] = None, origin: Optional[str] = None) -> "Result":
         """Edit a terrain map's ground: paint, elevate, river, road, undo; or a batch of edits as JSON. (artgen map edit)"""
@@ -472,6 +474,14 @@ class Ops:
     def map_grid(self, id: Optional[str] = None, type: Optional[str] = None, *, file: Optional[str] = None, size: Optional[float] = None, coords: Optional[bool] = None) -> "Result":
         """Set a terrain map's grid. (artgen map grid)"""
         return self._op("map.grid", [id, type], {"file": file, "size": size, "coords": coords})
+
+    def map_hexmap(self, id: Optional[str] = None, state: Optional[str] = None, *, file: Optional[str] = None, set: Optional[str] = None) -> "Result":
+        """Draw a terrain map as a hex map: an icon in every hex, the closest fit to the ground generated under it; or set icons by hand. (artgen map hexmap)"""
+        return self._op("map.hexmap", [id, state], {"file": file, "set": set})
+
+    def map_hexes(self, id: Optional[str] = None, *, file: Optional[str] = None, icons: Optional[bool] = None) -> "Result":
+        """Every hex of a terrain map with its closest icon, its height and the ground in it; or the icons there are (--icons). (artgen map hexes)"""
+        return self._op("map.hexes", [id], {"file": file, "icons": icons})
 
     def map_label(self, id: Optional[str] = None, text: Optional[str] = None, *, file: Optional[str] = None, at: Optional[str] = None, kind: Optional[Literal["region", "place", "water", "note"]] = None, size: Optional[float] = None, angle: Optional[float] = None, origin: Optional[str] = None) -> "Result":
         """Add a label to a terrain map. (artgen map label)"""
@@ -489,9 +499,9 @@ class Ops:
         """Set a terrain map's title, legend, scale bar, compass and scale. (artgen map set)"""
         return self._op("map.set", [id], {"file": file, "title": title, "legend": legend, "scale_bar": scale_bar, "compass": compass, "per_cell": per_cell, "unit": unit})
 
-    def map_render(self, id: Optional[str] = None, *, file: Optional[str] = None, theme: Optional[Literal["color", "bw", "both"]] = None, ppu: Optional[float] = None, layers: Optional[str] = None, format: Optional[Literal["svg", "png", "both"]] = None, fit: Optional[str] = None, page_scale: Optional[str] = None, crop: Optional[str] = None, out: Optional[str] = None) -> "Result":
+    def map_render(self, id: Optional[str] = None, *, file: Optional[str] = None, theme: Optional[Literal["color", "bw", "both"]] = None, ppu: Optional[float] = None, layers: Optional[str] = None, hexes: Optional[bool] = None, format: Optional[Literal["svg", "png", "both"]] = None, fit: Optional[str] = None, page_scale: Optional[str] = None, crop: Optional[str] = None, out: Optional[str] = None) -> "Result":
         """Render a terrain map to SVG and/or PNG, in colour and/or black and white. (artgen map render)"""
-        return self._op("map.render", [id], {"file": file, "theme": theme, "ppu": ppu, "layers": layers, "format": format, "fit": fit, "page_scale": page_scale, "crop": crop, "out": out})
+        return self._op("map.render", [id], {"file": file, "theme": theme, "ppu": ppu, "layers": layers, "hexes": hexes, "format": format, "fit": fit, "page_scale": page_scale, "crop": crop, "out": out})
 
     def map_facts(self, id: Optional[str] = None, *, file: Optional[str] = None, at: Optional[Sequence[str]] = None, area: Optional[Sequence[str]] = None, above: Optional[Literal["river", "lowest"]] = None, radius: Optional[float] = None) -> "Result":
         """The ground of a terrain map as numbers: points, areas, or the whole map's rivers, roads, hilltops and hollows. (artgen map facts)"""

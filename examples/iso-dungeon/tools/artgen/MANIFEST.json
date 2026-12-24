@@ -1,6 +1,6 @@
 {
   "version": "0.16.0",
-  "build": "ffecdee",
+  "build": "099ab89",
   "modules": {
     "core": "0.16.0",
     "art": "0.16.0",
@@ -38,8 +38,8 @@
     ".claude/skills/artgen/references/t2.md": "732416262a407fe5",
     ".claude/skills/asset-production/SKILL.md": "ff368526f8ace81a",
     ".claude/skills/sound-and-music/SKILL.md": "bc5a654648145cd8",
-    "tools/artgen/artgen-mcp.js": "8e060e92d81ecbbc",
-    "tools/artgen/artgen.js": "b26255f12dc4e106",
+    "tools/artgen/artgen-mcp.js": "9e81a5610487145b",
+    "tools/artgen/artgen.js": "cd95eefa4dae39e8",
     "tools/artgen/runtime/adapters/canvas2d.ts": "e3983c0406cc9757",
     "tools/artgen/runtime/adapters/pixi.ts": "93c562c2f0badb5a",
     "tools/artgen/runtime/adapters/three.ts": "0f5637e2a3cdd620",
@@ -132,8 +132,8 @@
     ".claude/skills/dungeon-design/SKILL.md": "058555d0d34604ce",
     ".claude/skills/dungeon-map/SKILL.md": "efe1804f303df154",
     ".claude/skills/settlement-map/SKILL.md": "1e449bbd60cad6eb",
-    ".claude/skills/terrain-map/SKILL.md": "72ad63c37779027e",
-    "tools/artgen/artgen-maps.js": "589873e5e456d3f5"
+    ".claude/skills/terrain-map/SKILL.md": "81f6754e4d6ace56",
+    "tools/artgen/artgen-maps.js": "53f2f5f086c25a5b"
   },
   "sources": {
     ".claude/commands/artgen-image.md": "packages/artgen-dist/content/core/commands/image.md",

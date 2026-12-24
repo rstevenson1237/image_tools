@@ -48,19 +48,20 @@ const create = defineOp({
     preset: p.oneOf(map.PRESETS, 'regional (hex crawl, 6 mi hexes) or local (battle map, 5 ft squares); default regional', { error: map.PRESETS.join(' or ') }),
     size: p.str('COLSxROWS, e.g. 30x22', { mcp: false }), cols: p.num('columns', { cli: false }), rows: p.num('rows', { cli: false }),
     seed: p.num('the generator seed (default: random)'), title: p.str('the title'),
-    grid: p.oneOf(map.GRID_TYPES, 'the grid: hex, square or none'), force: p.bool('overwrite an existing file (with --file)', { mcp: false }),
+    grid: p.oneOf(map.GRID_TYPES, 'the grid: hex, square or none'), hexes: p.bool('draw it as a hex map: an icon in every hex, the closest fit to its ground (on a hex grid)', { style: 'onoff' }), force: p.bool('overwrite an existing file (with --file)', { mcp: false }),
   },
   run(i: Inp, ctx) {
     const P = projectOf(i, ctx), preset = (i.preset ?? 'regional') as map.Preset;
     const sz = typeof i.size === 'string' ? i.size.match(/^(\d+)x(\d+)$/) : null;
     if (i.size && !sz) throw new Error('--size: COLSxROWS, e.g. 30x22');
     const cols = sz ? +sz[1] : typeof i.cols === 'number' ? i.cols : undefined, rows = sz ? +sz[2] : typeof i.rows === 'number' ? i.rows : undefined;
+    if (i.hexes && i.grid && i.grid !== 'hex') throw new Error('--hexes needs a hex grid');
     return createMap(P, i.path ? i.id ?? fileId(i.path) : i.id, preset, {
       seed: typeof i.seed === 'number' ? i.seed : Math.floor(Math.random() * 1e6), ...(cols !== undefined && { cols }), ...(rows !== undefined && { rows }), ...(i.title && { title: i.title }),
-      ...(typeof i.grid === 'string' && { grid: { ...map.PRESET_DEFAULTS[preset].grid, type: i.grid as map.GridType } }),
+      ...((typeof i.grid === 'string' || i.hexes) && { grid: { ...map.PRESET_DEFAULTS[preset].grid, type: i.hexes ? 'hex' : i.grid as map.GridType } }), ...(i.hexes && { hexes: { on: true } }),
     }, i.force === true, i.path ? { file: i.path } : undefined);
   },
-  cli: { usage: '       artgen map new <id> [--preset regional|local] [--size 30x22] [--grid hex|square|none] [--seed n] [--title "..."]', text: (r, i) => `${r.file}\n${describeMap(r.map)}\n${next(i, r.map.id)}`, json: r => V({ file: r.file, map: r.map }) },
+  cli: { usage: '       artgen map new <id> [--preset regional|local] [--size 30x22] [--grid hex|square|none] [--hexes on] [--seed n] [--title "..."]', text: (r, i) => `${r.file}\n${describeMap(r.map)}\n${next(i, r.map.id)}`, json: r => V({ file: r.file, map: r.map }) },
   mcp: { content: r => [text({ file: r.file, summary: describeMap(r.map) })] }, python: {},
 });
 
@@ -91,16 +92,18 @@ const gen = defineOp({
 
 const update = defineOp({
   name: 'map.update', module: 'maps', effect: 'write', summary: 'Change a terrain map\'s settings.',
-  description: 'Change a terrain map\'s settings. gen: {land: mixed|island|inland, sea 0..0.9 (water fraction), moisture 0..1, roughness 0..1, relief 0..1, rivers 0..20, simplify 0..6 (higher = fewer, larger, smoother patches), feature (hill size in cells)}; topo: {interval, maxElevation, majorEvery, unit, labels}; grid: {type none|square|hex, size, coords}; scale: {perCell, unit}; title, legend, scale_bar, compass.',
+  description: 'Change a terrain map\'s settings. gen: {land: mixed|island|inland, sea 0..0.9 (water fraction), moisture 0..1, roughness 0..1, relief 0..1, rivers 0..20, simplify 0..6 (higher = fewer, larger, smoother patches), feature (hill size in cells)}; topo: {interval, maxElevation, majorEvery, unit, labels}; grid: {type none|square|hex, size, coords}; scale: {perCell, unit}; hexes: {on, set: {"0304": icon or "auto"}} draws the map as hex icons, each the closest fit to its hex (map_hexes lists them); title, legend, scale_bar, compass.',
   params: {
     id: idParam('the map id', 'map update: <id>'), path: pathParam('map'), seed: p.num('the generator seed'),
     gen: p.json({ type: 'object' }, 'generator settings, as JSON'), topo: p.json({ type: 'object' }, 'contour settings, as JSON'), grid: p.json({ type: 'object' }, 'grid settings, as JSON'), scale: p.json({ type: 'object' }, 'scale settings, as JSON'),
+    hexes: p.json({ type: 'object' }, 'hex icons, as JSON: {on, set}'),
     title: p.str('the title ("" removes it)'), legend: p.bool('show the legend', { style: 'onoff' }), scale_bar: p.bool('show the scale bar', { style: 'onoff' }), compass: p.bool('show the compass', { style: 'onoff' }),
   },
   run(i: Inp, ctx) {
     return updateMap(projectOf(i, ctx), refOf(i), m => {
       if (typeof i.seed === 'number') m.seed = i.seed;
       for (const k of ['gen', 'topo', 'grid', 'scale'] as const) if (i[k] && typeof i[k] === 'object') Object.assign(m[k], i[k]);
+      if (i.hexes && typeof i.hexes === 'object') map.setHexes(m, i.hexes);
       if (typeof i.title === 'string') { if (i.title) m.title = i.title; else delete m.title; }
       if (typeof i.legend === 'boolean') m.legend = i.legend;
       if (typeof i.scale_bar === 'boolean') m.scaleBar = i.scale_bar;
@@ -108,7 +111,7 @@ const update = defineOp({
     });
   },
   cli: {
-    usage: `       artgen map update <id> [--seed n] [--gen '<json>'] [--topo '<json>'] [--grid '<json>'] [--scale '<json>'] [--title "..."] [--legend on|off] [--scale-bar on|off] [--compass on|off]   (the settings as JSON, or @file.json)`,
+    usage: `       artgen map update <id> [--seed n] [--gen '<json>'] [--topo '<json>'] [--grid '<json>'] [--scale '<json>'] [--hexes '<json>'] [--title "..."] [--legend on|off] [--scale-bar on|off] [--compass on|off]   (the settings as JSON, or @file.json)`,
     text: (m, i) => `${describeMap(m)}\n${next(i, m.id)}`, json: m => V(m),
   },
   mcp: { content: m => [text(describeMap(m))] }, python: {},
@@ -181,6 +184,52 @@ const grid = defineOp({
     text: (m, i) => `${m.id}: grid ${m.grid.type}${m.grid.type !== 'none' ? ` size ${m.grid.size}${m.grid.coords ? ', coordinates' : ''}` : ''}\n${next(i, m.id)}`, json: m => V(m.grid),
   },
   mcp: { exclude: 'map_update covers it' }, python: {},
+});
+
+/** `0304=volcano,0305=auto` → hex coordinates to icons. */
+function hexSet(v: string): Record<string, string> {
+  return Object.fromEntries(v.split(',').map(s => s.trim()).filter(Boolean).map(s => {
+    const m = s.match(/^(\d{4})=([\w-]+)$/);
+    if (!m) throw new Error(`--set ${s}: a hex and its icon, e.g. 0304=volcano (or 0304=auto)`);
+    if (m[2] !== 'auto' && !Object.hasOwn(map.HEX_TILES, m[2])) throw new Error(`unknown hex icon ${m[2]} (have: ${map.HEX_TILE_KINDS.join(', ')})`);
+    return [m[1], m[2]];
+  }));
+}
+
+const hexmap = defineOp({
+  name: 'map.hexmap', module: 'maps', effect: 'write', summary: 'Draw a terrain map as a hex map: an icon in every hex, the closest fit to the ground generated under it; or set icons by hand.',
+  params: {
+    id: idParam('the map id', 'map hexmap: <id>'), path: pathParam('map'), state: p.str('on (default) or off', { positional: true }),
+    set: p.str('icons set by hand: 0304=volcano,0305=auto (auto: the closest fit again)'),
+  },
+  run(i: Inp, ctx) {
+    if (i.state !== undefined && i.state !== 'on' && i.state !== 'off') throw new Error('map hexmap <id> on|off');
+    return updateMap(projectOf(i, ctx), refOf(i), m => map.setHexes(m, { ...(i.state !== undefined || i.set === undefined ? { on: i.state !== 'off' } : {}), ...(i.set !== undefined && { set: hexSet(i.set) }) }));
+  },
+  cli: {
+    usage: '       artgen map hexmap <id> [on|off] [--set 0304=volcano,0305=auto]   draw the map as hex icons, each the closest fit to its hex\'s ground (artgen map hexes --icons lists them)',
+    text: (m, i) => `${m.id}: hex icons ${m.hexes?.on ? 'on' : 'off'}${m.hexes?.set ? `, ${Object.keys(m.hexes.set).length} set by hand` : ''}\n${next(i, m.id)}`, json: m => V(m.hexes),
+  },
+  mcp: { exclude: 'map_update covers it' }, python: {},
+});
+
+const hexes = defineOp({
+  name: 'map.hexes', module: 'maps', effect: 'read', summary: 'Every hex of a terrain map with its closest icon, its height and the ground in it; or the icons there are (--icons).',
+  description: 'A terrain map read hex by hex (it needs a hex grid): each hex\'s coordinates (0304, and axial q,r), its icon (the closest fit to its ground, or set by hand), its height and the terrain shares in it. icons: list the icons instead, with which of them the generator chooses.',
+  params: { id: { ...idParam('the map id', 'map hexes: <id>'), required: false }, path: pathParam('map'), icons: p.bool('list the hex icons instead') },
+  run(i: Inp, ctx): { icons: { icon: string; name: string; matched: boolean }[] } | { id: string; hexes: map.HexFact[] } {
+    if (i.icons) return { icons: map.HEX_TILE_KINDS.map(icon => ({ icon, name: map.HEX_TILES[icon].name, matched: !!map.HEX_TILES[icon].fits })) };
+    if (!i.id && !i.path) throw new Error('map hexes: <id>, or --icons for the icons there are');
+    const m = readMap(projectOf(i, ctx), refOf(i));
+    return { id: m.id, hexes: map.hexFacts(m) };
+  },
+  cli: {
+    usage: '       artgen map hexes <id> [--json] | --icons   every hex: its icon, height and the ground in it; or the icons there are',
+    text: r => ('icons' in r ? r.icons.map(t => `${t.icon.padEnd(24)} ${t.name}${t.matched ? '' : '  (set by hand only)'}`)
+      : r.hexes.map(h => `${h.hex} ${(h.tile + (h.set ? ' (set)' : '')).padEnd(24)} ${String(h.height).padStart(6)}  ${h.ground.map(g => `${g.terrain} ${g.share}%`).join(', ')}`)).join('\n'),
+    json: r => V(r),
+  },
+  mcp: {}, python: {},
 });
 
 const label = defineOp({
@@ -268,7 +317,7 @@ const set = defineOp({
 async function renderPreview(r: Inp, i: Inp, ctx: Ctx): Promise<Content[]> {
   const P = ctx.project(), theme = i.theme ?? 'color', themes: map.ThemeName[] = theme === 'both' ? ['color', 'bw'] : [theme === 'bw' ? 'bw' : 'color'], layers = layersOf(i.layers, v => parseLayers(v));
   const files = r.files.map((f: string) => ctx.rel(f));
-  const look = typeof i.ppu === 'number' ? files.filter((f: string) => f.endsWith('.png')) : (await renderMapFiles(P, i.id, { themes, ppu: 24, layers, formats: ['png'], out: join(P.art, 'maps', i.id, 'out', 'preview') })).files.map((f: string) => ctx.rel(f));
+  const look = typeof i.ppu === 'number' ? files.filter((f: string) => f.endsWith('.png')) : (await renderMapFiles(P, i.id, { themes, ppu: 24, layers, hexes: i.hexes, formats: ['png'], out: join(P.art, 'maps', i.id, 'out', 'preview') })).files.map((f: string) => ctx.rel(f));
   return [text({ ...r, files }), ...look.map((f: string) => pngFile(join(P.root, f)))];
 }
 
@@ -279,6 +328,7 @@ const render = defineOp({
     id: idParam('the map id', 'map render: <id>'), path: pathParam('map'),
     theme: p.oneOf(['color', 'bw', 'both'], 'color, bw or both (command line default: both; MCP: color)', { error: 'color, bw or both' }),
     ppu: p.num('pixels per cell (default 40)'), layers: p.str(LAYER_DOC, { schema: { type: 'object', description: 'layers to turn off/on, e.g. { grid: false }' } }),
+    hexes: p.bool('draw as hex icons (on) or smooth terrain (off), whatever the file says', { style: 'onoff' }),
     format: p.oneOf(['svg', 'png', 'both'], 'svg, png or both (default both)', { mcp: false, error: 'svg, png or both' }),
     fit: p.str('180x260mm or 800x600px: pick the scale that fits the window in the box', { mcp: false }), page_scale: p.str('output pixels per millimetre on the page', { mcp: false }),
     crop: p.str('x,y,w,h in map units (or cells, with "cells" after it): a window on the render', { mcp: false }), out: p.str('the folder to render into', { mcp: false }),
@@ -287,12 +337,12 @@ const render = defineOp({
     const P = projectOf(i, ctx), theme = i.theme ?? (ctx.surface === 'cli' ? 'both' : 'color'), format = i.format ?? 'both';
     return renderMapFiles(P, refOf(i), {
       themes: theme === 'both' ? ['color', 'bw'] : [theme === 'bw' ? 'bw' : 'color'], formats: format === 'both' ? ['svg', 'png'] : [format as 'svg' | 'png'],
-      ppu: i.ppu, pageScale: pageScaleOf(i.page_scale), ...viewOf(i, () => readMap(P, refOf(i)).grid.size), layers: layersOf(i.layers, v => parseLayers(v)), out: i.out,
+      ppu: i.ppu, pageScale: pageScaleOf(i.page_scale), ...viewOf(i, () => readMap(P, refOf(i)).grid.size), layers: layersOf(i.layers, v => parseLayers(v)), hexes: i.hexes, out: i.out,
     });
   },
   cli: {
     usage: [
-      '       artgen map render <id> [--theme color|bw|both] [--format svg|png|both] [--ppu 40 | --fit 180x260mm|px] [--page-scale px/mm] [--crop x,y,w,h[cells]] [--layers grid=off,labels=off] [--out dir]',
+      '       artgen map render <id> [--theme color|bw|both] [--format svg|png|both] [--ppu 40 | --fit 180x260mm|px] [--page-scale px/mm] [--crop x,y,w,h[cells]] [--layers grid=off,labels=off] [--hexes on|off] [--out dir]',
       '         (--fit and --page-scale set label, symbol and stroke sizes in points and millimetres on the page, 9 pt place labels, 7 pt notes, 5 mm symbols, and keep labels off one another; --json lists any that found no room.',
       '          --crop is a window on the full render, in map units or, with "cells" after it, grid cells; --fit picks the ppu that fits the crop or the whole map in the box)',
     ],
@@ -362,4 +412,4 @@ const sync = defineOp({
   mcp: { exclude: 'reads --from by path (consumer tooling)' }, python: {},
 });
 
-export const MAP_MAP_OPS: OpDef[] = [list, symbols, show, create, gen, update, edit, grid, label, symbol, overlay, set, render, facts, check, sync];
+export const MAP_MAP_OPS: OpDef[] = [list, symbols, show, create, gen, update, edit, grid, hexmap, hexes, label, symbol, overlay, set, render, facts, check, sync];

@@ -1,5 +1,5 @@
 // `artgen map`: create, generate, edit, overlay and render a terrain map in a project, both themes, SVG and PNG.
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
@@ -41,6 +41,31 @@ describe('artgen map', () => {
     const list = await run('map', 'list', '--json', ...R);
     expect(JSON.parse(list.out)).toMatchObject({ version: 1 });
     expect(JSON.parse(list.out).items).toEqual([expect.objectContaining({ id: 'vale', size: '20x14', edits: 2, labels: 1, symbols: 1 })]);
+  });
+
+  test('a hex map: new --hexes, icons set by hand, every hex listed, rendered either way', async () => {
+    const hexed = () => JSON.parse(readFileSync(join(root, 'art', 'maps', 'crawl', 'map.json'), 'utf8'));
+    await run('map', 'new', 'crawl', '--preset', 'local', '--size', '12x9', '--seed', '3', '--hexes', 'on', ...R);
+    expect(hexed()).toMatchObject({ grid: { type: 'hex' }, hexes: { on: true } });
+    await expect(run('map', 'new', 'sq', '--grid', 'square', '--hexes', 'on', ...R)).rejects.toThrow(/hex grid/);
+    expect((await run('map', 'hexmap', 'crawl', '--set', '0304=volcano,0101=town', ...R).catch(e => ({ out: String(e) }))).out).toMatch(/unknown hex icon town/);
+    await run('map', 'hexmap', 'crawl', '--set', '0304=volcano,0305=jungle', ...R);
+    await run('map', 'hexmap', 'crawl', '--set', '0305=auto', ...R);
+    expect(hexed().hexes).toEqual({ on: true, set: { '0304': 'volcano' } });
+    const list = JSON.parse((await run('map', 'hexes', 'crawl', '--json', ...R)).out);
+    expect(list).toMatchObject({ version: 1, id: 'crawl' });
+    expect(list.hexes.find((h: { hex: string }) => h.hex === '0304')).toMatchObject({ q: 2, r: 2, tile: 'volcano', set: true });
+    expect((await run('map', 'hexes', '--icons')).out).toMatch(/volcano +Volcano +\(set by hand only\)/);
+    const dir = join(root, 'hexes');
+    await run('map', 'render', 'crawl', '--ppu', '20', '--theme', 'color', '--out', dir, ...R);
+    expect(existsSync(join(dir, 'crawl.color.png'))).toBe(true);
+    expect(readFileSync(join(dir, 'crawl.color.svg'), 'utf8')).not.toContain('id="contours"');
+    await run('map', 'render', 'crawl', '--ppu', '20', '--theme', 'color', '--hexes', 'off', '--format', 'svg', '--out', dir, ...R);
+    expect(readFileSync(join(dir, 'crawl.color.svg'), 'utf8')).toContain('id="contours"');
+    await run('map', 'hexmap', 'crawl', 'off', ...R);
+    expect(hexed().hexes).toEqual({ on: false, set: { '0304': 'volcano' } });
+    await run('map', 'overlay', 'crawl', 'clear', ...R);
+    rmSync(join(root, 'art', 'maps', 'crawl'), { recursive: true });
   });
 
   test('render writes SVG and PNG in both themes; layers turn off', async () => {

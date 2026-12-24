@@ -6,7 +6,7 @@ import { map } from 'artgen-core';
 import type { FileStat } from '../../core/project/files';
 import { commandId, createHistory } from '../../core/stores/history.svelte';
 
-export type MapTool = 'pan' | 'paint' | 'raise' | 'lower' | 'river' | 'road' | 'label' | 'symbol' | 'erase';
+export type MapTool = 'pan' | 'paint' | 'raise' | 'lower' | 'river' | 'road' | 'label' | 'symbol' | 'hex' | 'erase';
 
 const randomSeed = () => Math.floor(Math.random() * 1_000_000);
 
@@ -22,6 +22,8 @@ export class TerrainMapStore {
   brush = $state(2);
   strength = $state(0.25);
   symbol = $state('town');
+  /** The icon the Hex tool sets; `auto` gives a hex its closest fit again. */
+  hexTile = $state('auto');
   labelKind = $state<map.LabelKind>('place');
   labelText = $state('New place');
   exportPpu = $state(40);

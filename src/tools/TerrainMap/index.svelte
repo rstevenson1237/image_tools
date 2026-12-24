@@ -41,6 +41,7 @@
     { id: 'road', label: 'Road', hint: 'click points, double-click or Enter to finish' },
     { id: 'label', label: 'Label', hint: 'click to place the text below' },
     { id: 'symbol', label: 'Symbol', hint: 'click to place the symbol below' },
+    { id: 'hex', label: 'Hex icon', hint: 'click or drag across hexes to set their icon by hand' },
     { id: 'erase', label: 'Erase', hint: 'click a label or symbol to remove it' },
   ];
   const VIEW_LAYERS: map.MapLayer[] = ['terrain', 'rivers', 'roads', 'contours', 'grid', 'symbols', 'labels'];
@@ -89,11 +90,28 @@
   }
 
   function onstroke(pts: number[]) {
+    if (store.tool === 'hex') return setHexIcons(pts);
     const r = store.brush, shape: map.Shape = pts.length <= 2 ? { circle: [pts[0], pts[1], r] } : { stroke: pts, width: r * 2 };
     attempt(() => {
       if (store.tool === 'paint') store.change(`paint ${store.terrain}`, m => { m.edits.push({ op: 'paint', terrain: store.terrain, shape }); });
       else store.change(store.tool, m => { m.edits.push({ op: 'elevate', amount: store.tool === 'lower' ? -store.strength : store.strength, shape }); });
     });
+  }
+
+  /** Set the chosen icon on every hex a drag passes over. */
+  function setHexIcons(pts: number[]) {
+    const cells = map.gridGeometry({ ...spec, grid: { ...spec.grid, type: 'hex' } }).cells, set: Record<string, string> = {};
+    // a fast drag leaves its points far apart: walk the line between them
+    const walk: [number, number][] = [[pts[0], pts[1]]];
+    for (let i = 2; i < pts.length; i += 2) {
+      const [ax, ay] = [pts[i - 2], pts[i - 1]], n = Math.max(1, Math.ceil(Math.hypot(pts[i] - ax, pts[i + 1] - ay) / (spec.grid.size / 4)));
+      for (let k = 1; k <= n; k++) walk.push([ax + ((pts[i] - ax) * k) / n, ay + ((pts[i + 1] - ay) * k) / n]);
+    }
+    for (const [x, y] of walk) {
+      const d = (c: { x: number; y: number }) => Math.hypot(c.x - x, c.y - y), near = cells.reduce((a, b) => (d(b) < d(a) ? b : a));
+      if (d(near) <= spec.grid.size / Math.sqrt(3)) set[near.name] = store.hexTile;
+    }
+    if (Object.keys(set).length) attempt(() => store.change('hex icons', m => map.setHexes(m, { on: true, set })));
   }
 
   function onpoint(x: number, y: number) {
@@ -209,6 +227,12 @@
     <label class="inline"><input type="checkbox" checked={spec.compass} onchange={e => store.change('compass', m => { m.compass = checked(e); })} /> compass</label>
   </div>
 
+  <h3>Hex map</h3>
+  <label class="inline" title="each hex gets the icon closest to the terrain generated under it"><input type="checkbox" checked={!!spec.hexes?.on && spec.grid.type === 'hex'} onchange={e => attempt(() => store.change('hex icons', m => map.setHexes(m, { on: checked(e) })))} /> draw as hex icons</label>
+  {#if spec.hexes?.set}
+    <p class="dim small">{Object.keys(spec.hexes.set).length} set by hand <button type="button" onclick={() => store.change('clear hex icons', m => { m.hexes = { on: !!m.hexes?.on }; })}>Clear</button></p>
+  {/if}
+
   <h3>Edits ({spec.edits.length})</h3>
   <ul class="items">
     {#each spec.edits as ed, i (i)}
@@ -260,6 +284,11 @@
         <select bind:value={store.labelKind}><option value="region">region</option><option value="place">place</option><option value="water">water</option><option value="note">note</option></select>
       </label>
     {/if}
+    {#if store.tool === 'hex'}
+      <label class="inline">icon
+        <select bind:value={store.hexTile}><option value="auto">closest fit</option>{#each map.HEX_TILE_KINDS as k (k)}<option value={k}>{map.HEX_TILES[k].name}</option>{/each}</select>
+      </label>
+    {/if}
     {#if store.tool === 'symbol'}
       <label class="inline">symbol
         <select bind:value={store.symbol}>{#each map.SYMBOL_KINDS as k (k)}<option value={k}>{map.SYMBOLS[k].name}</option>{/each}</select>
@@ -272,7 +301,7 @@
     <span class="dim small">{TOOLS.find(t => t.id === store.tool)?.hint}</span>
   </div>
   <div class="stage">
-    <MapView bind:this={view} {svg} cols={spec.cols} rows={spec.rows} ppu={PREVIEW_PPU} tool={store.tool} brushTools={['paint', 'raise', 'lower']} brush={store.brush} {pending} {onstroke} {onpoint} onfinish={finishLine} />
+    <MapView bind:this={view} {svg} cols={spec.cols} rows={spec.rows} ppu={PREVIEW_PPU} tool={store.tool} brushTools={['paint', 'raise', 'lower', 'hex']} brush={store.tool === 'hex' ? spec.grid.size / 2 : store.brush} {pending} {onstroke} {onpoint} onfinish={finishLine} />
   </div>
   <div class="footer">
     <span class="layers">
