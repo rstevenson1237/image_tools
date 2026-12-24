@@ -7,7 +7,7 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
 - **Hex maps**: a terrain map drawn with an icon in every hex, each the closest fit to the ground generated under it (its terrain
   shares and height). `artgen map new --hexes on`, `map hexmap <id> on|off [--set 0304=volcano,0305=auto]`, `map hexes <id>` (every hex
   with its icon, height and ground, over MCP as `map_hexes`), `map hexes --icons`, `map render --hexes on|off`; in the web app's Terrain Map
-  too. The icons, their ids and colours are solo_vtt's, with `deep-water` and `beach` added.
+  too. The icons, their ids and colours are osr-vtt's, with `deep-water` and `beach` added.
 - New optional field `hexes: { on, set }` in `map.json`. The terrain map format is still 1, and a map without it draws as before.
 
 ## 0.16.0 — 2026-12-23

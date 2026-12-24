@@ -1,8 +1,8 @@
 /**
  * The hex icons: what each kind of hex looks like (a fill and one to four small ink drawings) and, for the kinds the
  * generator can choose, the ground each one stands for (`fits`, read by `hexes.ts`). Ids, names, colours and drawings are
- * those of solo_vtt (https://github.com/rstevenson1237/solo_vtt), so a hex named here is the same hex there;
- * `deep-water` and `beach` are added for ground this generator makes and solo_vtt has no hex for.
+ * those of osr-vtt (https://github.com/rstevenson1237/osr-vtt), so a hex named here is the same hex there;
+ * `deep-water` and `beach` are added for ground this generator makes and osr-vtt has no hex for.
  */
 import type { Terrain } from './spec.ts';
 

@@ -66,7 +66,7 @@ describe('a hex map', () => {
       expect((a.x + b.x) / 2).toBeCloseTo((x0 + x1) / 2);
       expect((a.y + b.y) / 2).toBeCloseTo((y0 + y1) / 2);
     });
-    // solo_vtt's centre of q,r, for a hex of circumradius 1 with 0,0 at the origin
+    // osr-vtt's centre of q,r, for a hex of circumradius 1 with 0,0 at the origin
     const o = h.hexes.find(x => x.name === '0101')!;
     for (const x of h.hexes) { expect((x.x - o.x) / h.R).toBeCloseTo(1.5 * x.q); expect((x.y - o.y) / h.R).toBeCloseTo(Math.sqrt(3) * (x.r + x.q / 2)); }
   });
