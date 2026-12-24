@@ -8,6 +8,8 @@ import { gridGeometry } from './gridlines.ts';
 import { TERRAIN_NAMES, TERRAINS, type MapLabel, type MapSpec, type MapSymbol, type Terrain } from './spec.ts';
 import { SYMBOLS } from './symbols.ts';
 import { PAGE_PT, PAGE_SYMBOL_MM, pageUnit, placeLabels, pointsToPx, textBox, type Box, type PlaceLabel } from 'artgen-primitives/lib/page.ts';
+import { hexCorner, hexMap, hexMode, hexRiver, isSeaTile, NEIGHBOURS, type Hex, type HexMap } from './hexes.ts';
+import { HEX_TILE_KINDS, HEX_TILES, hexGlyphsSvg } from './hextiles.ts';
 import { PATTERNS, THEME, type MapTheme, type ThemeName } from './theme.ts';
 import { clipped, compassSvg, esc, FONT, FONT_FAMILY, haloText, n1, windowRect } from 'artgen-primitives/lib/svgdraw.ts';
 import { frameOf, sizeAttrs, type Crop, type SizeUnit } from 'artgen-primitives/lib/view.ts';
@@ -54,6 +56,8 @@ export interface RenderMapOptions {
   field?: MapField;
   /** A window on the sheet, in map units: the render is the full sheet's, cut to it, with the furniture inside the window. */
   crop?: Crop;
+  /** Draw as hex icons (true) or as smooth terrain (false), whatever the file's `hexes.on` says; hex icons need a hex grid. */
+  hexes?: boolean;
   /** The unit of the SVG's width and height (default px). */
   unit?: SizeUnit;
   /**
@@ -94,10 +98,10 @@ function labelSize(l: MapLabel, u: number, pageScale?: number): number {
 /** The part of a map that decides its terrain: when this key is unchanged, the generated field can be reused. */
 export const fieldKey = (s: MapSpec): string => JSON.stringify([s.preset, s.cols, s.rows, s.seed, s.gen, s.edits]);
 
-/** Which layers render: everything on, decorations as the map says, then the caller's overrides. */
-export function layersFor(spec: MapSpec, over: Partial<Record<MapLayer, boolean>> = {}): Record<MapLayer, boolean> {
+/** Which layers render: everything on (no contours over hex icons), decorations as the map says, then the caller's overrides. */
+export function layersFor(spec: MapSpec, over: Partial<Record<MapLayer, boolean>> = {}, hexes = hexMode(spec)): Record<MapLayer, boolean> {
   const on = Object.fromEntries(MAP_LAYERS.map(l => [l, true])) as Record<MapLayer, boolean>;
-  on.grid = spec.grid.type !== 'none'; on.legend = spec.legend; on.scale = spec.scaleBar; on.compass = spec.compass; on.title = !!spec.title;
+  on.contours = !hexes; on.grid = spec.grid.type !== 'none'; on.legend = spec.legend; on.scale = spec.scaleBar; on.compass = spec.compass; on.title = !!spec.title;
   return { ...on, ...over };
 }
 
@@ -177,17 +181,65 @@ function scaleCells(width: number): number {
   return Math.max(1, Math.round(target));
 }
 
+const polygon = (pts: [number, number][], k: number): string => `M${pts.map(([x, y]) => `${n1(x * k)} ${n1(y * k)}`).join('L')}Z`;
+const outline = (h: Pick<Hex, 'x' | 'y'>, R: number, k: number): string => polygon([0, 1, 2, 3, 4, 5].map(i => hexCorner(h, R, i)), k);
+const hexFill = (tile: string, th: MapTheme): string => (th.name === 'bw' ? th.paper : HEX_TILES[tile].fill);
+const hexInk = (tile: string, th: MapTheme): string => (th.name === 'bw' ? th.ink : HEX_TILES[tile].ink);
+
+/** The kinds of hex whose icons show in a window (map units), in the order the icons are listed. */
+const tilesUsed = (m: HexMap, [x, y, w, h]: Crop): string[] => { const on = new Set(m.hexes.filter(c => c.name && c.x > x && c.x < x + w && c.y > y && c.y < y + h).map(c => c.tile)); return HEX_TILE_KINDS.filter(t => on.has(t)); };
+
+/**
+ * The ground of a hex map: land hexes, the rivers over them, then the water hexes over the rivers, so a river ends at the
+ * shore it runs into, and the coast along the hexes' edges. The icons lie under the rivers. Coordinates, when shown, take
+ * the top of each hex, so the icons stand a little lower.
+ */
+function hexGroundSvg(spec: MapSpec, m: HexMap, f: MapField, th: MapTheme, k: number, u: number, on: Record<MapLayer, boolean>): string {
+  const s = spec.grid.size, drop = on.grid && spec.grid.coords ? 0.09 * s : 0, scale = drop ? 0.86 : 1;
+  const ground = (hexes: Hex[], id: string): string => {
+    if (!on.terrain || !hexes.length) return '';
+    const kinds = new Map<string, Hex[]>();
+    for (const h of hexes) kinds.set(h.tile, [...(kinds.get(h.tile) ?? []), h]);
+    let fills = '', icons = '';
+    for (const [tile, of] of kinds) {
+      const fill = hexFill(tile, th), glyphs = hexGlyphsSvg(tile, m.R * k * scale, hexInk(tile, th));
+      // stroked in its own fill, so no paper shows between hexes when the grid is off
+      fills += `<path d="${of.map(h => outline(h, m.R, k)).join('')}" fill="${fill}" stroke="${fill}" stroke-width="${n1(0.6 * u)}"/>`;
+      for (const h of of) if (h.name) icons += `<g transform="translate(${n1(h.x * k)} ${n1((h.y + drop) * k)})">${glyphs}</g>`;
+    }
+    return `<g id="${id}">${fills}${icons}</g>`;
+  };
+  let g = ground(m.hexes.filter(h => !isSeaTile(h.tile)), 'terrain');
+  if (on.rivers && f.rivers.length) {
+    const d = pathData(f.rivers.map(r => ({ pts: hexRiver(m, r), closed: false })), k), w = 0.1 * s * k, bw = th.name === 'bw';
+    g += `<g id="rivers" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${d}" stroke="${bw ? th.ink : '#ffffff'}"${bw ? '' : ' stroke-opacity="0.7"'} stroke-width="${n1(w * 1.8)}"/><path d="${d}" stroke="${bw ? th.paper : '#2f74a3'}" stroke-width="${n1(w)}"/></g>`;
+  }
+  const sea = m.hexes.filter(h => isSeaTile(h.tile)), wet = new Set(sea.map(h => `${h.q},${h.r}`)), known = new Set(m.hexes.map(h => `${h.q},${h.r}`));
+  g += ground(sea, 'water');
+  let coast = '';
+  if (on.terrain) for (const h of sea) NEIGHBOURS.forEach(([dq, dr], i) => {
+    const key = `${h.q + dq},${h.r + dr}`;
+    if (!known.has(key) || wet.has(key)) return;
+    const [ax, ay] = hexCorner(h, m.R, i), [bx, by] = hexCorner(h, m.R, i + 1);
+    coast += `M${n1(ax * k)} ${n1(ay * k)}L${n1(bx * k)} ${n1(by * k)}`;
+  });
+  if (coast) g += `<path id="coast" d="${coast}" fill="none" stroke="${th.coast}" stroke-width="${n1(th.coastWidth * 1.6 * u)}" stroke-linecap="round"/>`;
+  return g;
+}
+
 export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
   const th = THEME[o.theme ?? 'color'], k = o.ppu ?? 40, W = spec.cols * k, H = spec.rows * k, u = o.lineUnit ?? (o.pageScale ? pageUnit(o.pageScale) : k / 40), fr = frameOf(o.crop, spec.cols, spec.rows, k);
-  const f = o.field ?? generateMap(spec), on = layersFor(spec, o.layers), tile = Math.max(9, Math.min(24, k * 0.4)) * (th.name === 'bw' ? 1.4 : 1);
+  const f = o.field ?? generateMap(spec), hex = (o.hexes ?? !!spec.hexes?.on) && spec.grid.type === 'hex', on = layersFor(spec, o.layers, hex), tile = Math.max(9, Math.min(24, k * 0.4)) * (th.name === 'bw' ? 1.4 : 1);
   const parts: string[] = [];
   // a window's layers are not nested (see `clipped`): the masked groups stand outside the clip, and the mask's own box cuts them to the window
   const own = new Set<number>(), pushOwn = (g: string) => { own.add(parts.length); parts.push(g); };
   const part = fr.w < W || fr.h < H, cover = part ? windowRect(fr) : '', maskBox = part ? `x="${fr.x}" y="${fr.y}" width="${fr.w}" height="${fr.h}"` : `x="0" y="0" width="${W}" height="${H}"`;
   const used = terrainsUsed(f);
 
-  const ground = on.terrain || (on.rivers && f.rivers.length) ? terrainLayers(f) : [];
-  if (on.terrain) {
+  const hexes = hex ? hexMap(spec, f) : null;
+  if (hexes) parts.push((on.terrain ? '' : `<rect width="${W}" height="${H}" fill="${th.paper}"/>`) + hexGroundSvg(spec, hexes, f, th, k, u, on));
+  const ground = !hexes && (on.terrain || (on.rivers && f.rivers.length)) ? terrainLayers(f) : [];
+  if (hexes) { /* drawn above */ } else if (on.terrain) {
     let g = '';
     ground.forEach(({ terrain: t, lines }, i) => {
       const st = th.terrain[t], water = t === 'water' || t === 'deep', d = i ? pathData(lines, k) : `M0 0H${n1(W)}V${n1(H)}H0Z`;
@@ -202,7 +254,7 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
   const lineGroup = (id: string, lines: { pts: number[]; width: number }[], draw: (d: string, w: number) => string) =>
     lines.length ? `<g id="${id}" fill="none" stroke-linecap="round" stroke-linejoin="round">${lines.map(l => draw(pathData([{ pts: l.pts, closed: false }], k), Math.max(1.2 * u, l.width * k))).join('')}</g>` : '';
   const defs: string[] = [];
-  const riverD = on.rivers && f.rivers.length ? pathData(f.rivers.map(r => ({ pts: r.outline, closed: true })), k) : '';
+  const riverD = !hexes && on.rivers && f.rivers.length ? pathData(f.rivers.map(r => ({ pts: r.outline, closed: true })), k) : '';
   if (riverD) {
     // each river is a filled ribbon. Banks first: every outline in the bank colour with a wide stroke, masked out
     // over open water so the banks stop at the coastline and run into it; then every outline filled with the
@@ -243,7 +295,11 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
   }
 
   if (on.symbols && spec.overlay.symbols.length)
-    parts.push(`<g id="symbols">${spec.overlay.symbols.map(s => symbolSvg(s.kind, s.x * k, s.y * k, (o.pageScale ? PAGE_SYMBOL_MM * o.pageScale : 22 * u) * (s.scale ?? 1), th, s.angle)).join('')}</g>`);
+    parts.push(`<g id="symbols">${spec.overlay.symbols.map(s => {
+      const size = (o.pageScale ? PAGE_SYMBOL_MM * o.pageScale : 22 * u) * (s.scale ?? 1);
+      // over hex icons a symbol stands on a disc, clear of the drawing under it
+      return (hexes ? `<circle cx="${n1(s.x * k)}" cy="${n1(s.y * k)}" r="${n1(size * 0.62)}" fill="${th.halo}" fill-opacity="${th.name === 'bw' ? 1 : 0.85}"/>` : '') + symbolSvg(s.kind, s.x * k, s.y * k, size, th, s.angle);
+    }).join('')}</g>`);
 
   if (on.labels && spec.overlay.labels.length) {
     const at = mapLabelLayout(spec, k, o.pageScale).at;
@@ -261,15 +317,20 @@ export function renderMapSvg(spec: MapSpec, o: RenderMapOptions = {}): string {
   const pad = 12 * u;
 
   if (on.legend) {
-    const rows: [string, string][] = used.map(t => [t, TERRAIN_NAMES[t]]);
+    const rows: [string, string][] = hexes ? tilesUsed(hexes, [fr.x / k, fr.y / k, fr.w / k, fr.h / k]).map(t => [`hex:${t}`, HEX_TILES[t].name]) : used.map(t => [t, TERRAIN_NAMES[t]]);
     if (f.rivers.length) rows.push(['river', 'River']);
     if (f.roads.length) rows.push(['road', 'Road']);
     for (const kind of LEGEND_SYMBOLS) if (on.symbols && spec.overlay.symbols.some(s => s.kind === kind)) rows.push([`symbol:${kind}`, SYMBOLS[kind].name.split(' (')[0]]);
-    const rh = 18 * u, fs = 12 * u, bw = 150 * u, bh = rows.length * rh + 12 * u, x = fr.r - bw - pad, y = fr.b - bh - pad;
+    // a hex map can have many kinds: a second column from the 13th on
+    const columns = rows.length > 12 ? 2 : 1, per = Math.ceil(rows.length / columns), rh = (hexes ? 20 : 18) * u, fs = 12 * u, cw = (hexes ? 165 : 150) * u, bw = cw * columns, bh = per * rh + 12 * u, x = fr.r - bw - pad, y = fr.b - bh - pad;
     let g = box(x, y, bw, bh);
     rows.forEach(([t, name], i) => {
-      const sx = x + 8 * u, sy = y + 6 * u + i * rh + 2 * u, sw = 24 * u, sh = rh - 5 * u;
+      const sx = x + 8 * u + Math.floor(i / per) * cw, sy = y + 6 * u + (i % per) * rh + 2 * u, sw = 24 * u, sh = rh - 5 * u;
       if (t === 'river') g += `<path d="M${n1(sx)} ${n1(sy + sh / 2)}h${n1(sw)}" stroke="${th.riverBank}" stroke-width="${n1(5 * u)}"/><path d="M${n1(sx + th.riverBankWidth * u)} ${n1(sy + sh / 2)}h${n1(sw - 2 * th.riverBankWidth * u)}" stroke="${th.terrain.water.fill}" stroke-width="${n1(5 * u - 2 * th.riverBankWidth * u)}"/>`;
+      else if (t.startsWith('hex:')) {
+        const tile = t.slice(4), R = sh * 0.64, cx = sx + sw / 2, cy = sy + sh / 2;
+        g += `<path d="${outline({ x: cx, y: cy }, R, 1)}" fill="${hexFill(tile, th)}" stroke="${th.ink}" stroke-width="${n1(0.6 * u)}"/><g transform="translate(${n1(cx)} ${n1(cy)})">${hexGlyphsSvg(tile, R, hexInk(tile, th))}</g>`;
+      }
       else if (t.startsWith('symbol:')) g += symbolSvg(t.slice(7), sx + sw / 2, sy + sh / 2, 15 * u, th);
       else if (t === 'road') g += `<path d="M${n1(sx)} ${n1(sy + sh / 2)}h${n1(sw)}" stroke="${th.road}" stroke-width="${n1(2 * u)}" stroke-dasharray="${n1(5 * u)} ${n1(3 * u)}"/>`;
       else {

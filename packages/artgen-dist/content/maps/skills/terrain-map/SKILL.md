@@ -1,6 +1,6 @@
 ---
 name: terrain-map
-description: Make terrain maps for tabletop RPGs with artgen — a regional hex-crawl map or a local battle map, generated from a seed and then shaped with edits — with topographic contour lines and shaded terrain (water, rivers, marsh, sand, desert, grassland, scrub, forest, rock, snow), an optional square or hex grid, and optional labels and symbols. Renders in full colour and in black and white as SVG and PNG. Use when the user wants a world, region, overland, hex-crawl, encounter or battle map, or wants to change, label or export one.
+description: Make terrain maps for tabletop RPGs with artgen — a regional hex-crawl map or a local battle map, generated from a seed and then shaped with edits — with topographic contour lines and shaded terrain (water, rivers, marsh, sand, desert, grassland, scrub, forest, rock, snow), an optional square or hex grid, and optional labels and symbols. Renders in full colour and in black and white as SVG and PNG. Use when the user wants a world, region, overland, hex-crawl, encounter or battle map, or wants to change, label or export one. Also draws classic hex maps, with a terrain icon in every hex.
 ---
 
 # Terrain maps
@@ -79,6 +79,21 @@ may not exceed `topo.maxElevation` (`map gen <id> --max-elevation 450`). Most te
 {{ARTGEN}} map overlay <id> rm label 2 | clear labels
 {{ARTGEN}} map set <id> --title "The Drowned Marches" --legend on --scale-bar on --compass on
 ```
+
+## 3b. A hex map: an icon in every hex
+For a classic hex-crawl map (a colour and a small drawing in each hex: hills, heavy forest, swamp, mountains…), generate and
+shape the terrain as above, then draw it as hexes. Each hex takes the icon that fits the ground under it closest: its terrain
+shares and its height.
+```
+{{ARTGEN}} map new <id> --hexes on                    # or, for a map there is: map hexmap <id> on
+{{ARTGEN}} map hexmap <id> --set 0304=volcano,0512=cultivatedfarmland   # icons set by hand; 0304=auto takes it back
+{{ARTGEN}} map hexes <id> [--json]                    # every hex: icon, height, terrain shares, axial q,r
+{{ARTGEN}} map hexes --icons                          # the icons; some (volcano, jungle, farmland) are only set by hand
+{{ARTGEN}} map render <id> --hexes off --out smooth   # the same ground as smooth terrain
+```
+To change the land, edit the terrain (`map edit`, `map gen`) and let the icons follow; set icons by hand for what the ground
+can't say. A hex half under water is water, so islands and lakes smaller than half a hex vanish: paint them larger, or set the hex.
+Contours are off on a hex map (`--layers contours=on` draws them). The legend can grow long: `map set <id> --legend off`.
 
 ## 4. Render and hand over
 ```

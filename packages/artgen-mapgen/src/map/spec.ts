@@ -6,6 +6,7 @@
  * Coordinates are map units: one unit is one grid cell (a square, or a hex across its flats). `cols × rows` units.
  */
 import { readFormat, type Migration } from 'artgen-primitives/format.ts';
+import { HEX_TILES } from './hextiles.ts';
 
 export const TERRAINS = ['deep', 'water', 'marsh', 'sand', 'desert', 'grass', 'scrub', 'forest', 'rock', 'snow'] as const;
 export type Terrain = (typeof TERRAINS)[number];
@@ -91,6 +92,11 @@ export interface MapSpec {
   topo: { maxElevation: number; interval: number; majorEvery: number; unit: string; labels: boolean };
   grid: { type: GridType; size: number; coords: boolean };
   scale: { perCell: number; unit: string };
+  /**
+   * Optional: draw the map as hex icons (`on`, on a hex grid), each hex the icon its ground fits closest (`hexes.ts`), but
+   * for those named in `set` (hex coordinates → icon). A file without it draws as smooth terrain, as it always did.
+   */
+  hexes?: { on: boolean; set?: Record<string, string> };
   legend: boolean;
   scaleBar: boolean;
   compass: boolean;
@@ -211,6 +217,17 @@ export function validateMap(raw: unknown): string[] {
     e.push('topo: maxElevation > 0, 0 < interval ≤ maxElevation, majorEvery ≥ 1');
   else if (t.maxElevation / t.interval > 60) e.push('topo.interval: at most 60 contour levels (raise the interval)');
   if (!m.grid || !GRID_TYPES.includes(m.grid.type) || !isNum(m.grid.size) || m.grid.size < 0.25) e.push(`grid: type ${GRID_TYPES.join('|')}, size ≥ 0.25`);
+  if (m.hexes !== undefined) {
+    const x = m.hexes;
+    if (!x || typeof x !== 'object' || typeof x.on !== 'boolean') e.push('hexes: { on: true or false, set?: { "0304": icon } }');
+    else if (x.set !== undefined) {
+      if (!x.set || typeof x.set !== 'object' || Array.isArray(x.set)) e.push('hexes.set: hex coordinates → icon, e.g. { "0304": "volcano" }');
+      else for (const [ref, tile] of Object.entries(x.set)) {
+        if (!/^\d{4}$/.test(ref)) e.push(`hexes.set.${ref}: a hex by its coordinates, e.g. 0304`);
+        if (typeof tile !== 'string' || !Object.hasOwn(HEX_TILES, tile)) e.push(`hexes.set.${ref}: unknown icon ${JSON.stringify(tile)} (artgen map hexes --icons lists them)`);
+      }
+    }
+  }
   if (!m.scale || !isNum(m.scale.perCell) || typeof m.scale.unit !== 'string') e.push('scale: perCell (number) and unit');
   (Array.isArray(m.edits) ? m.edits : (e.push('edits: an array'), [])).forEach((ed, i) => {
     const at = `edits[${i}]`;

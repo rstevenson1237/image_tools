@@ -87,7 +87,7 @@ describe('schemas', () => {
 
   test('map: every key the validator reads is declared', () => {
     const area = { circle: [3, 3, 2] }, full = {
-      ...M.newMap('m', 'local'), title: 't',
+      ...M.newMap('m', 'local'), title: 't', hexes: { on: true, set: { '0101': 'volcano' } },
       edits: [{ op: 'paint', terrain: 'forest', shape: { poly: [1, 1, 4, 1, 4, 4] }, origin: 'x' }, { op: 'elevate', amount: 0.2, shape: { stroke: [1, 1, 5, 5], width: 2 } }, { op: 'river', points: [1, 1, 6, 6], width: 1, delta: false }, { op: 'road', points: [1, 1, 6, 6] }],
       require: [{ id: 'a', kind: 'terrain', area, terrain: 'grass', share: 0.5, blend: 1, origin: 'x' }, { id: 'b', kind: 'height', area, low: 0, high: 10, share: 0.5 }, { id: 'c', kind: 'path', path: 'stream', points: [1, 1, 5, 5], tolerance: 1, width: 1, delta: true }, { id: 'd', kind: 'clear', area }],
       overlay: { labels: [{ text: 'x', x: 1, y: 1, kind: 'place', size: 1, angle: 0, origin: 'x' }], symbols: [{ kind: 'tower', x: 1, y: 1, scale: 1, angle: 0, origin: 'x' }] },

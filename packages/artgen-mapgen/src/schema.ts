@@ -11,6 +11,7 @@ import { GRAPH_SHAPES, ROOM_DRAW_KEYS, WAY_DRAW_KEYS } from './dungeon/graph.ts'
 import { CHECK_IDS } from './dungeon/lint.ts';
 import { BUILDING_DRAW_KEYS } from './settlement/graph.ts';
 import * as M from './map/spec.ts';
+import { HEX_TILE_KINDS } from './map/hextiles.ts';
 import * as St from './settlement/spec.ts';
 
 type Schema = Record<string, unknown>;
@@ -234,7 +235,9 @@ export const MAP_SCHEMA: Schema = {
     }),
     topo: obj('contours', { maxElevation: num('the highest ground, topo units'), interval: num('between contours'), majorEvery: num('every nth contour is major'), unit: str('the height unit'), labels: bool('label the major contours') }),
     grid: obj('the grid', { type: oneOf('hex, square or none', M.GRID_TYPES), size: num('map units a cell'), coords: bool('cell names') }),
-    scale: obj('the scale', { perCell: num('scale units a map unit'), unit: str('mi, ft, …') }), legend: bool('a key'), scaleBar: bool('a scale bar'), compass: bool('a compass'),
+    scale: obj('the scale', { perCell: num('scale units a map unit'), unit: str('mi, ft, …') }),
+    hexes: obj('draw it as hex icons, each hex the icon its ground fits closest (on a hex grid)', { on: bool('hex icons (true) or smooth terrain (false)'), set: { type: 'object', description: 'icons set by hand: hex coordinates (0304) to an icon (`artgen map hexes --icons`)', additionalProperties: { enum: HEX_TILE_KINDS } } }, ['on']),
+    legend: bool('a key'), scaleBar: bool('a scale bar'), compass: bool('a compass'),
     edits: arr('edits, in order', anyOf('an edit',
       obj('paint terrain', { op: { const: 'paint' }, terrain: oneOf('', M.TERRAINS), shape, origin }, ['op', 'terrain', 'shape']),
       obj('raise or lower the ground', { op: { const: 'elevate' }, amount: num('-1..1 of the height range'), shape, origin }, ['op', 'amount', 'shape']),
