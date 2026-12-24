@@ -8,6 +8,7 @@ import { RESOLUTION, TERRAINS, type MapSpec, type Shape, type Terrain } from './
 import { coverage, eachCovered } from './geometry.ts';
 import { routeRoad, shapeGround, streamCurve, streamsOf } from './shape.ts';
 import { chaikin, simplifyLine, type Line } from 'artgen-primitives/lib/trace.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 export interface MapLine {
   pts: number[];
@@ -82,7 +83,7 @@ function blur(f: Float32Array, w: number, h: number, r: number, passes = 1): Flo
 /** Raw height 0..1 from fBm noise, shaped by the land mode and relief. */
 function heightField(spec: MapSpec, w: number, h: number): Float32Array {
   const g = spec.gen, R = 4, cells = Math.max(2, Math.round((R * Math.max(spec.cols, spec.rows)) / g.feature));
-  const opts = { w: w * R, h: h * R, cells, cellsY: Math.max(2, Math.round((cells * h) / w)), octaves: 5, gain: 0.35 + g.roughness * 0.25, seed: spec.seed };
+  const opts = { w: w * R, h: h * R, cells, cellsY: Math.max(2, Math.round((cells * h) / w)), octaves: 5, gain: 0.35 + g.roughness * 0.25, seed: spec.seed, exact: true };
   const r = rng(spec.seed), ox = Math.floor(r() * w * (R - 1)), oy = Math.floor(r() * h * (R - 1));
   const f = new Float32Array(w * h);
   let lo = Infinity, hi = -Infinity;
@@ -90,12 +91,12 @@ function heightField(spec: MapSpec, w: number, h: number): Float32Array {
     let v = pGradient(i + ox, j + oy, opts);
     if (g.land === 'island') {
       const dx = (i + 0.5) / w - 0.5, dy = (j + 0.5) / h - 0.5;
-      v -= Math.pow(Math.hypot(dx, dy) * 2, 2.2) * 0.55;
+      v -= exact.pow(exact.hypot(dx, dy) * 2, 2.2) * 0.55;
     }
     f[j * w + i] = v; lo = Math.min(lo, v); hi = Math.max(hi, v);
   }
   const k = 1.7 - g.relief * 1.1;
-  for (let n = 0; n < f.length; n++) f[n] = Math.pow((f[n] - lo) / (hi - lo || 1), k);
+  for (let n = 0; n < f.length; n++) f[n] = exact.pow((f[n] - lo) / (hi - lo || 1), k);
   return f;
 }
 
@@ -131,8 +132,8 @@ function traceRivers(spec: MapSpec, filled: Float32Array, elev: Float32Array, wa
   cands.sort((a, b) => elev[b] - elev[a]);
   const spacing = (Math.max(spec.cols, spec.rows) / (n + 1)) * res, sources: number[] = [];
   for (let tries = 0; tries < 400 && sources.length < n && cands.length; tries++) {
-    const k = cands[Math.floor(Math.pow(r(), 2) * cands.length)], x = k % w, y = (k - x) / w;
-    if (sources.every(s => Math.hypot((s % w) - x, Math.floor(s / w) - y) > spacing)) sources.push(k);
+    const k = cands[Math.floor(exact.pow(r(), 2) * cands.length)], x = k % w, y = (k - x) / w;
+    if (sources.every(s => exact.hypot((s % w) - x, Math.floor(s / w) - y) > spacing)) sources.push(k);
   }
   const out: { pts: number[]; mouth: boolean }[] = [];
   for (const s of sources) {
@@ -169,9 +170,9 @@ function toShore(pts: number[], water: (x: number, y: number) => boolean): numbe
   for (let i = 2; i < n; i++) if (water(pts[i * 2], pts[i * 2 + 1])) return pts.slice(0, (i + 1) * 2);
   const ex = pts[n * 2 - 2], ey = pts[n * 2 - 1];
   let k = n - 2, dx = 0, dy = 0;
-  while (k > 0 && Math.hypot(ex - pts[k * 2], ey - pts[k * 2 + 1]) < 0.5) k--;
+  while (k > 0 && exact.hypot(ex - pts[k * 2], ey - pts[k * 2 + 1]) < 0.5) k--;
   dx = ex - pts[k * 2]; dy = ey - pts[k * 2 + 1];
-  const len = Math.hypot(dx, dy);
+  const len = exact.hypot(dx, dy);
   if (!len) return null;
   for (let d = 0.1; d <= 3; d += 0.1) {
     const x = ex + (dx / len) * d, y = ey + (dy / len) * d;
@@ -193,13 +194,13 @@ function resample(p: number[], step: number): number[] {
   const out = [p[0], p[1]];
   let carry = 0;
   for (let i = 2; i < p.length; i += 2) {
-    const ax = p[i - 2], ay = p[i - 1], seg = Math.hypot(p[i] - ax, p[i + 1] - ay);
+    const ax = p[i - 2], ay = p[i - 1], seg = exact.hypot(p[i] - ax, p[i + 1] - ay);
     let d = step - carry;
     for (; d <= seg; d += step) out.push(ax + ((p[i] - ax) * d) / seg, ay + ((p[i + 1] - ay) * d) / seg);
     carry = seg - (d - step);
   }
   const n = out.length;
-  if (Math.hypot(out[n - 2] - p[p.length - 2], out[n - 1] - p[p.length - 1]) > step * 0.3) out.push(p[p.length - 2], p[p.length - 1]);
+  if (exact.hypot(out[n - 2] - p[p.length - 2], out[n - 1] - p[p.length - 1]) > step * 0.3) out.push(p[p.length - 2], p[p.length - 1]);
   else { out[n - 2] = p[p.length - 2]; out[n - 1] = p[p.length - 1]; }
   return out;
 }
@@ -215,21 +216,21 @@ function riverRibbon(line: number[], W: number, mouth: boolean): Omit<River, 'so
   if (mouth) {
     const n = p.length / 2, ex = p[n * 2 - 2], ey = p[n * 2 - 1];
     let k = n - 2;
-    while (k > 0 && Math.hypot(ex - p[k * 2], ey - p[k * 2 + 1]) < W * 2) k--;
-    const dx = ex - p[k * 2], dy = ey - p[k * 2 + 1], len = Math.hypot(dx, dy) || 1;
+    while (k > 0 && exact.hypot(ex - p[k * 2], ey - p[k * 2 + 1]) < W * 2) k--;
+    const dx = ex - p[k * 2], dy = ey - p[k * 2 + 1], len = exact.hypot(dx, dy) || 1;
     p = [...p, ex + (dx / len) * W * FLARE_WATER, ey + (dy / len) * W * FLARE_WATER];
   }
   const c = resample(p, Math.min(0.1, W * 0.4)), n = c.length / 2, s = [0];
-  for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1]));
+  for (let i = 1; i < n; i++) s.push(s[i - 1] + exact.hypot(c[i * 2] - c[i * 2 - 2], c[i * 2 + 1] - c[i * 2 - 1]));
   const L = s[n - 1] || 1, shore = mouth ? Math.max(L * 0.5, L - W * FLARE_WATER) : L;
   const widths = s.map(d => {
-    const base = W * (SOURCE + (1 - SOURCE) * Math.pow(Math.min(d, shore) / shore, 0.6));
+    const base = W * (SOURCE + (1 - SOURCE) * exact.pow(Math.min(d, shore) / shore, 0.6));
     return mouth ? base * (1 + FLARE * smoothstep((d - (shore - W * FLARE_LAND)) / (W * (FLARE_LAND + FLARE_WATER)))) : base;
   });
   // normals from a tangent averaged over ±2 samples, so the banks stay smooth through bends
   const nx: number[] = [], ny: number[] = [];
   for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), tx = c[b * 2] - c[a * 2], ty = c[b * 2 + 1] - c[a * 2 + 1], tl = Math.hypot(tx, ty) || 1;
+    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), tx = c[b * 2] - c[a * 2], ty = c[b * 2 + 1] - c[a * 2 + 1], tl = exact.hypot(tx, ty) || 1;
     nx.push(-ty / tl); ny.push(tx / tl);
   }
   const side = (i: number, sgn: number) => [c[i * 2] + nx[i] * sgn * widths[i] / 2, c[i * 2 + 1] + ny[i] * sgn * widths[i] / 2];
@@ -237,7 +238,7 @@ function riverRibbon(line: number[], W: number, mouth: boolean): Omit<River, 'so
   const cap = (i: number, dir: number, from: number) => {
     const out: number[] = [], r = widths[i] / 2, tx = ny[i] * dir, ty = -nx[i] * dir;
     for (let k = 1; k < 8; k++) {
-      const a = (k / 8) * Math.PI, cs = Math.cos(a) * from, sn = Math.sin(a);
+      const a = (k / 8) * Math.PI, cs = exact.cos(a) * from, sn = exact.sin(a);
       out.push(c[i * 2] + r * (nx[i] * cs + tx * sn), c[i * 2 + 1] + r * (ny[i] * cs + ty * sn));
     }
     return out;
@@ -253,7 +254,7 @@ function riverRibbon(line: number[], W: number, mouth: boolean): Omit<River, 'so
 /** Smooth a polyline: thin it to about one point per half unit (steepest-descent paths zigzag sample by sample), then round it. */
 function smoothLine(pts: number[], res: number): number[] {
   const thin: number[] = [pts[0], pts[1]];
-  for (let i = 2; i < pts.length - 2; i += 2) if (Math.hypot(pts[i] - thin[thin.length - 2], pts[i + 1] - thin[thin.length - 1]) >= 0.5) thin.push(pts[i], pts[i + 1]);
+  for (let i = 2; i < pts.length - 2; i += 2) if (exact.hypot(pts[i] - thin[thin.length - 2], pts[i + 1] - thin[thin.length - 1]) >= 0.5) thin.push(pts[i], pts[i + 1]);
   thin.push(pts[pts.length - 2], pts[pts.length - 1]);
   return simplifyLine(chaikin({ pts: thin, closed: false } as Line, 3), 0.15 / res).pts;
 }
@@ -328,7 +329,7 @@ function classify(e: number, m: number, local: boolean): number {
 }
 
 /** The samples in the smallest patch of one terrain `gen.simplify` keeps. */
-export const leastPatch = (spec: MapSpec): number => Math.round(Math.pow(spec.gen.simplify * RESOLUTION[spec.preset] * 0.55, 2));
+export const leastPatch = (spec: MapSpec): number => Math.round(exact.pow(spec.gen.simplify * RESOLUTION[spec.preset] * 0.55, 2));
 
 export function generateMap(spec: MapSpec): MapField {
   const res = RESOLUTION[spec.preset], w = spec.cols * res, h = spec.rows * res, N = w * h, g = spec.gen;
@@ -362,7 +363,7 @@ export function generateMap(spec: MapSpec): MapField {
   const near = new Float32Array(N);
   for (let n = 0; n < N; n++) near[n] = water[n] || wet[n] ? 1 : 0;
   const nearB = blur(near, w, h, Math.max(1, Math.round(res * 1.5)), 2);
-  const mopts = { w: w * 4, h: h * 4, cells: Math.max(2, Math.round((4 * Math.max(spec.cols, spec.rows)) / (g.feature * 1.4))), octaves: 3, seed: spec.seed + 101 };
+  const mopts = { w: w * 4, h: h * 4, cells: Math.max(2, Math.round((4 * Math.max(spec.cols, spec.rows)) / (g.feature * 1.4))), octaves: 3, seed: spec.seed + 101, exact: true };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const n = j * w + i;
     if (water[n]) { terrain[n] = raw[n] < seaLevel - Math.max(0.08, seaLevel * 0.35) ? T.deep : T.water; continue; }

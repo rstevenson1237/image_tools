@@ -91,8 +91,12 @@ describe('artgen sweep and approve on iso-dungeon\'s barrel (two parameters: bul
     const schema = { bulge: { type: 'range', min: 0.05, max: 0.2 }, hoops: { type: 'choice', options: [2, 3] } };
     const bulges = Array.from({ length: 64 }, (_, i) => resolveParams(schema, i + 1).bulge as number);
     const least = bulges.indexOf(Math.min(...bulges)) + 1, most = bulges.indexOf(Math.max(...bulges)) + 1;
-    expect(res.shown).toEqual(expect.arrayContaining([expect.stringMatching(new RegExp(`^v${least} \\(bulge `)), expect.stringMatching(new RegExp(`^v${most} \\(bulge `)), 'v1 bulge=0.05', 'v1 bulge=0.2']));
+    expect(res.shown).toEqual(expect.arrayContaining([expect.stringMatching(new RegExp(`^v${least} \\(bulge `)), expect.stringMatching(new RegExp(`^v${most} \\(bulge `)), expect.stringMatching(/^v1 bulge=0.05/), expect.stringMatching(/^v1 bulge=0.2/)]));
     expect(res.shown).toHaveLength(16);
+    // some variants' lids are cut off by the top of the frame: flagged, and the sweep still passes (#117)
+    expect(res.edges.length).toBeGreaterThan(0);
+    expect(res.edges.length).toBeLessThan(res.runs);
+    expect(res.edges[0].edge).toMatch(/^idle\/s\/0 meets the top edge/);
     const sheet = decodePNG(readFileSync(join(root, 'art/sheets/sweep-barrel.png')));
     expect(sheet.w).toBeGreaterThan(200);
     const sw = ledger(root).filter(e => e.type === 'sweep').pop()!;
@@ -177,5 +181,30 @@ describe('a recipe that fails a check at one variant (accept 3)', () => {
     const led = join(at, 'ledger.jsonl');
     expect((await run('sweep', at, '--ledger', led)).code).toBe(1);
     await expect(sweepHolds(openAsset(at, { ledger: led }))).rejects.toThrow(new RegExp(`crate: the last sweep failed \\(1 runs, e.g. variant ${bad[0]}\\)`));
+  }, 120_000);
+});
+
+describe('a variant taller than its frame (#117)', () => {
+  test('the sweep passes, and flags that variant with its values, on the sheet too', async () => {
+    const at = join(mkdtempSync(join(tmpdir(), 'artgen-sweep-edge-')), 'post');
+    mkdirSync(at);
+    writeFileSync(join(at, 'brief.json'), JSON.stringify({ id: 'post', kind: 'prop', view: 'iso', size: 'prop', direction: 'benchmark', review: { scale: 4, iso: true, sym: 'none' }, vary: { variants: 6, open: { height: [4, 40] } }, game: { collision: 'none' } }));
+    writeFileSync(join(at, 'base.v1.js'), [
+      'export const meta = { name: \'post\' };',
+      'export const params = { height: { type: \'range\', min: 4, max: 8, step: 1, default: 6 } };',
+      'export function render(ctx) {',
+      '  const m = ctx.lib.t2.scene3d();',
+      '  m.add({ type: \'box\', name: \'body\', x: 0, y: 0, z: 0, w: 5, d: 5, h: ctx.params.height, mat: \'wood\' });',
+      '  return m.render(32, 32, { ox: 16, oy: 24 });',
+      '}',
+    ].join('\n'));
+    const r = JSON.parse((await run('sweep', at, '--sample', '8', '--json')).out);
+    expect(r.edges.length).toBeGreaterThan(0);
+    expect(r.edges.map((e: any) => [e.params?.height, /^idle\/s\/0 meets the top /.test(e.edge)])).toEqual(r.edges.map(() => [40, true]));
+    expect(r.failures.flatMap((f: any) => f.failures.map((x: any) => x.id))).not.toContain('frame-edge');
+    expect(r.shown.some((s: string) => /height=40.* EDGE$/.test(s))).toBe(true);
+    const text = (await run('sweep', at, '--sample', '8')).out;
+    expect(text).toMatch(/EDGE \d+ of \d+ runs reach the edge of their frame/);
+    expect(text).toMatch(/variant \d+ \{"height":40\} .*idle\/s\/0 meets the top edge/);
   }, 120_000);
 });

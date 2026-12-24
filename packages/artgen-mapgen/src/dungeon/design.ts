@@ -15,6 +15,7 @@ import { off } from './router.ts';
 import { GRAPH_SHAPES, type Graph, type GraphRoom, type GraphShape, type GraphWay } from './graph.ts';
 import { layoutDungeon } from './layout.ts';
 import { DOOR_KINDS, type DoorKind, type DungeonSpec } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 /** A size: cells, a range (its middle is taken), or a parameter (`$name`, `$name*k`, `$name*k+c`). */
 export type LayoutSize = number | [number, number] | string;
@@ -267,7 +268,7 @@ export function expandDesign(d: Design, library: Layout[] = []): { graph: Graph;
       if (!p.at?.touch || l.rigid) continue;
       const mine = roomsOf.get(p.role)!, theirs = roomsOf.get(p.at.part)!;
       if (mine.length !== 1 || theirs.length !== 1) { warnings.push(`uses ${u.id}: ${p.role} touches ${p.at.part} only with one room each; it keeps the bearing instead`); continue; }
-      const [w, h] = size.get(p.role)!, [W, H] = size.get(p.at.part)!, rad = (bearingOf(p.at.side) * Math.PI) / 180, sx = Math.round(Math.sin(rad)), sy = Math.round(-Math.cos(rad));
+      const [w, h] = size.get(p.role)!, [W, H] = size.get(p.at.part)!, rad = (bearingOf(p.at.side) * Math.PI) / 180, sx = Math.round(exact.sin(rad)), sy = Math.round(-exact.cos(rad));
       // beside a side, its box lines up with that side's top or left edge (centred, an odd difference in size would leave its
       // corner off the lattice); at a corner, against both
       rooms.find(x => x.id === mine[0])!.against = { room: theirs[0], dx: sx ? (sx * (w + W)) / 2 : (w - W) / 2, dy: sy ? (sy * (h + H)) / 2 : (h - H) / 2 };
@@ -359,7 +360,7 @@ export interface ExtractOptions {
 
 const COMPASS_POINTS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
 const compassOf = (deg: number) => COMPASS_POINTS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
-const degFrom = (dx: number, dy: number) => ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+const degFrom = (dx: number, dy: number) => ((exact.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
 
 /**
  * A layout abstracted from rooms of a dungeon (`dungeon extract`): one part per room, its size a range round the drawn one (or

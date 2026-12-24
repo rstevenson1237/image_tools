@@ -2,6 +2,7 @@
  * Plane geometry on flat x,y lists (cells), shared by the layout, the checks and the block splitter: polygon area and
  * self-crossings, segment crossings, distances, and points along a polyline.
  */
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 export type P = [number, number];
 
@@ -39,7 +40,7 @@ export function selfCrossing(p: number[]): [number, number] | null {
 export function segmentDistance(x: number, y: number, a: P, b: P): number {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
   const t = L ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L)) : 0;
-  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+  return exact.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
 }
 
 /** The nearest point on a polyline (x,y list), its distance, and how far along the line it is. */
@@ -47,7 +48,7 @@ export function nearestOnLine(pts: number[], x: number, y: number): { x: number;
   let best = { x: pts[0], y: pts[1], d: Infinity, along: 0, seg: 0 }, at = 0;
   for (let i = 0; i + 3 < pts.length; i += 2) {
     const ax = pts[i], ay = pts[i + 1], bx = pts[i + 2], by = pts[i + 3], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, len = Math.sqrt(L);
-    const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0, px = ax + t * dx, py = ay + t * dy, d = Math.hypot(x - px, y - py);
+    const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0, px = ax + t * dx, py = ay + t * dy, d = exact.hypot(x - px, y - py);
     if (d < best.d) best = { x: px, y: py, d, along: at + t * len, seg: i / 2 };
     at += len;
   }
@@ -57,7 +58,7 @@ export function nearestOnLine(pts: number[], x: number, y: number): { x: number;
 /** A polyline's length. */
 export function lineLength(pts: number[]): number {
   let s = 0;
-  for (let i = 2; i < pts.length; i += 2) s += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  for (let i = 2; i < pts.length; i += 2) s += exact.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
   return s;
 }
 
@@ -65,7 +66,7 @@ export function lineLength(pts: number[]): number {
 export function samples(pts: number[], step: number): P[] {
   const out: P[] = [[pts[0], pts[1]]];
   for (let i = 0; i + 3 < pts.length; i += 2) {
-    const len = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]), n = Math.max(1, Math.ceil(len / step));
+    const len = exact.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]), n = Math.max(1, Math.ceil(len / step));
     for (let k = 1; k <= n; k++) out.push([pts[i] + ((pts[i + 2] - pts[i]) * k) / n, pts[i + 1] + ((pts[i + 3] - pts[i + 1]) * k) / n]);
   }
   return out;
@@ -82,7 +83,7 @@ export function edges(p: number[]): [P, P][] {
 export function sharedEdges(a: number[], b: number[], eps = 1e-6): [P, P][] {
   const out: [P, P][] = [];
   for (const [p0, p1] of edges(a)) for (const [q0, q1] of edges(b)) {
-    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy);
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = exact.hypot(dx, dy);
     if (L < eps) continue;
     // both ends of q on p's line
     const off = (q: P) => Math.abs((q[0] - p0[0]) * dy - (q[1] - p0[1]) * dx) / L;
@@ -99,9 +100,9 @@ export function sharedEdges(a: number[], b: number[], eps = 1e-6): [P, P][] {
 export function pointAlong(pts: number[], d: number): { x: number; y: number; angle: number } {
   let at = 0, last = { x: pts[0], y: pts[1], angle: 0 };
   for (let i = 0; i + 3 < pts.length; i += 2) {
-    const dx = pts[i + 2] - pts[i], dy = pts[i + 3] - pts[i + 1], len = Math.hypot(dx, dy);
+    const dx = pts[i + 2] - pts[i], dy = pts[i + 3] - pts[i + 1], len = exact.hypot(dx, dy);
     if (len < 1e-9) continue;
-    const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const angle = (exact.atan2(dy, dx) * 180) / Math.PI;
     if (at + len >= d) { const t = Math.max(0, d - at) / len; return { x: pts[i] + dx * t, y: pts[i + 1] + dy * t, angle }; }
     at += len;
     last = { x: pts[i + 2], y: pts[i + 3], angle };

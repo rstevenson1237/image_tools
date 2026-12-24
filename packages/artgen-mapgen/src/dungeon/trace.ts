@@ -122,7 +122,7 @@ function refine(peaks: [number, number][], q: number): { pitch: number; origin: 
   const { f, ph } = fit(peaks, q), xs: number[] = [], ks: number[] = [];
   for (const [x] of peaks) { const k = Math.round((x - ph) / q); if (Math.abs(x - ph - k * q) <= TOL) { xs.push(x); ks.push(k); } }
   if (xs.length < 2) return { pitch: q, origin: ph, clarity: Math.max(0, Math.round(f * 1000) / 1000) };
-  const km = ks.reduce((a, b) => a + b, 0) / ks.length, xm = xs.reduce((a, b) => a + b, 0) / xs.length, den = ks.reduce((a, k) => a + (k - km) ** 2, 0);
+  const km = ks.reduce((a, b) => a + b, 0) / ks.length, xm = xs.reduce((a, b) => a + b, 0) / xs.length, den = ks.reduce((a, k) => a + (k - km) * (k - km), 0);
   const pitch = den ? ks.reduce((a, k, i) => a + (k - km) * (xs[i] - xm), 0) / den : q, origin = (((xm - pitch * km) % pitch) + pitch) % pitch;
   return { pitch: Math.round(pitch * 1000) / 1000, origin: Math.round(origin * 1000) / 1000, clarity: Math.round(f * 1000) / 1000 };
 }

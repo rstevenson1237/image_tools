@@ -53,6 +53,8 @@ export interface SweepRun {
   /** Every declared parameter's value on this run. */
   values: Record<string, unknown>;
   failures: SweepFailure[];
+  /** Where the sprite was probably cut off by its frame (the `frame-edge` stage check): a flag, never a failure. */
+  edge?: string;
 }
 
 export interface SweepResult {
@@ -68,6 +70,8 @@ export interface SweepResult {
   model: boolean; pass: boolean;
   /** The runs that failed a check, each with its variant number and parameter values. */
   failures: SweepRun[];
+  /** The runs that reach their frame's edge, passing or not (#117). */
+  edges: SweepRun[];
   sheet: string; shown: string[];
   logged: boolean; ms: number;
 }
@@ -124,11 +128,12 @@ export async function sweepAsset(a: AssetDir, o: { sample?: number; sheet?: stri
   const h0 = resolveParams(declared, 0, {}).height;
   const runs: (SweepRun & { grid?: Grid })[] = [];
   for (const q of plan) {
-    let grid: Grid | undefined;
+    let grid: Grid | undefined, edge: string | undefined;
     const failures: SweepFailure[] = [];
     try {
       const r = await renderVersion(a, v.version, { variant: q.variant, ...(q.params && { params: q.params }) });
       grid = r.render.cells[0]?.grid;
+      edge = r.stages.checks.find(c => c.id === 'frame-edge')?.detail;
       failures.push(...r.report.checks.filter(c => c.status === 'fail').map(c => ({ what: 'sprites' as const, id: c.id, detail: c.detail ?? '' })));
     } catch (e) { failures.push({ what: 'sprites', id: 'error', detail: (e as Error).message.split('\n')[0] }); }
     const values = resolveParams(declared, q.variant, q.params ?? {});
@@ -139,10 +144,10 @@ export async function sweepAsset(a: AssetDir, o: { sample?: number; sheet?: stri
       if (drift.length) out.push({ what: 'model', id: 'game-drift', detail: drift.join('; ') });
       return out;
     }));
-    runs.push({ variant: q.variant, ...(q.params && { params: q.params }), values: Object.fromEntries(Object.keys(schema).concat(Object.keys(q.params ?? {})).map(k => [k, values[k]])), failures, grid });
+    runs.push({ variant: q.variant, ...(q.params && { params: q.params }), values: Object.fromEntries(Object.keys(schema).concat(Object.keys(q.params ?? {})).map(k => [k, values[k]])), failures, ...(edge && { edge }), grid });
   }
 
-  // the sheet: failures first, then the variants nearest each range parameter's extremes and the open parameters' extremes, then a spread of the rest
+  // the sheet: failures first, then a few that reach their frame's edge, then the variants nearest each range parameter's extremes and the open parameters' extremes, then a spread of the rest
   const sample = Math.max(1, o.sample ?? 16), plain = runs.filter(r => !r.params), picked: typeof runs = [], notes = new Map<SweepRun, string[]>();
   const fmt = (x: unknown) => (typeof x === 'number' ? String(Math.round(x * 1000) / 1000) : JSON.stringify(x));
   const add = (r: (typeof runs)[number] | undefined, note?: string) => {
@@ -151,6 +156,9 @@ export async function sweepAsset(a: AssetDir, o: { sample?: number; sheet?: stri
     if (!picked.includes(r)) picked.push(r);
   };
   for (const r of runs.filter(x => x.failures.length).slice(0, sample)) add(r);
+  // when most runs reach the edge the default does too, and the sheet shows it whichever are picked
+  const cut = runs.filter(x => x.edge && !x.failures.length);
+  if (cut.length < runs.length / 2) for (const r of cut.slice(0, Math.ceil(sample / 4))) add(r);
   for (const [k, s] of Object.entries(schema)) if (isRange(s)) {
     const by = plain.filter(r => typeof r.values[k] === 'number').sort((x, y) => (x.values[k] as number) - (y.values[k] as number));
     if (by.length) { add(by[0], `${k} ${fmt(by[0].values[k])}`); add(by[by.length - 1], `${k} ${fmt(by[by.length - 1].values[k])}`); }
@@ -162,10 +170,10 @@ export async function sweepAsset(a: AssetDir, o: { sample?: number; sheet?: stri
   for (const r of spread(plain, sample)) { if (picked.length >= sample) break; add(r); }
   for (const r of plain) { if (picked.length >= sample) break; add(r); }
   const items = picked.map(r => ({
-    label: `v${r.variant}${r.params ? ' ' + Object.entries(r.params).map(([k, x]) => `${k}=${fmt(x)}`).join(' ') : ''}${notes.has(r) ? ` (${notes.get(r)!.join(', ')})` : ''}${r.failures.length ? ' FAIL' : ''}`,
+    label: `v${r.variant}${r.params ? ' ' + Object.entries(r.params).map(([k, x]) => `${k}=${fmt(x)}`).join(' ') : ''}${notes.has(r) ? ` (${notes.get(r)!.join(', ')})` : ''}${r.failures.length ? ' FAIL' : ''}${r.edge ? ' EDGE' : ''}`,
     grid: r.grid!, bg: a.brief.review?.bg ?? a.dir.background, context: contextFor(a, r.grid!),
   }));
-  const failures = runs.filter(r => r.failures.length).map(({ grid: _, ...r }) => r), pass = !failures.length;
+  const bare = runs.map(({ grid: _, ...r }) => r), failures = bare.filter(r => r.failures.length), edges = bare.filter(r => r.edge), pass = !failures.length;
   const title = `${id} ${v.version}: ${numbers.length}${numbers.length < vary.variants ? ` of ${vary.variants}` : ''} variants${Object.keys(open).length ? ` + open ${Object.keys(open).join(', ')}` : ''}, ${pass ? 'all pass' : `${failures.length} fail`}`;
   const sheetFile = o.sheet ? resolve(o.sheet) : a.project ? join(a.project.art, 'sheets', `sweep-${id}.png`) : join(a.path, 'out', `${id}-sweep.png`);
   writeGrid(sheetFile, contactSheet(title, items, a.brief.review?.scale ?? 4, Math.min(8, Math.ceil(Math.sqrt(items.length)))));
@@ -174,11 +182,11 @@ export async function sweepAsset(a: AssetDir, o: { sample?: number; sheet?: stri
   if (logged) appendLedger(a.ledgerPath, {
     type: 'sweep', asset: id, version: v.version, base: v.base, sourceHash: hash, direction, variants: vary.variants, open, swept: numbers.length, runs: runs.length, passed: pass,
     failures: failures.slice(0, 20).map(f => ({ variant: f.variant, ...(f.params && { params: f.params }), values: f.values, checks: f.failures.map(x => `${x.what}:${x.id}`) })),
-    sheet: relative(dirname(a.ledgerPath), sheetFile).split('\\').join('/'), by: 'agent',
+    ...(edges.length && { edges: edges.length }), sheet: relative(dirname(a.ledgerPath), sheetFile).split('\\').join('/'), by: 'agent',
   });
   return {
     asset: id, version: v.version, base: v.base, sourceHash: hash, direction, variants: vary.variants, open, swept: numbers.length, runs: runs.length, sampled: numbers.length < vary.variants,
-    model, pass, failures, sheet: relative(process.cwd(), sheetFile), shown: items.map(x => x.label), logged, ms: Math.round(performance.now() - t0),
+    model, pass, failures, edges, sheet: relative(process.cwd(), sheetFile), shown: items.map(x => x.label), logged, ms: Math.round(performance.now() - t0),
   };
 }
 

@@ -253,7 +253,7 @@ export const feedbackOp = defineOp({
 
 export const sweepOp = defineOp({
   name: 'sweep', module: 'art', effect: 'render', summary: 'Generate and check every variant a brief\'s vary block allows, with a contact sheet; exit 1 if any fails (A3).',
-  description: 'Reviewed variants (A3): generate every variant number 1..vary.variants of the asset (all up to 256, a spread sample above unless all), and each open parameter\'s lowest, middle and highest value on a few of them; run the sprite gate on each, and the mesh and skin checks when the recipe builds a model; report each failure with its variant number and parameter values; draw a contact sheet of sample variants, always with the ones nearest each parameter\'s extremes. Logged in the ledger for a project\'s asset. artgen approve then records the approval of the set, if the sweep passed.',
+  description: 'Reviewed variants (A3): generate every variant number 1..vary.variants of the asset (all up to 256, a spread sample above unless all), and each open parameter\'s lowest, middle and highest value on a few of them; run the sprite gate on each, and the mesh and skin checks when the recipe builds a model; report each failure with its variant number and parameter values, and flag the variants cut off at the edge of their frame; draw a contact sheet of sample variants, always with the ones nearest each parameter\'s extremes. Logged in the ledger for a project\'s asset. artgen approve then records the approval of the set, if the sweep passed.',
   params: {
     asset: assetParam(), sample: p.int('variants on the contact sheet (default 16)'), sheet: p.str('the contact sheet PNG (default art/sheets/sweep-<id>.png)', { mcp: false }),
     all: p.bool('generate every variant even above 256'), direction: directionParam(), ledger: ledgerParam(),
@@ -264,6 +264,8 @@ export const sweepOp = defineOp({
     text: r => [
       `${r.asset} ${r.version}: swept ${r.swept}${r.sampled ? ` of ${r.variants}` : ''} variants${Object.keys(r.open).length ? ` and open ${Object.keys(r.open).join(', ')}` : ''} (${r.runs} runs, ${r.model ? 'sprites and model' : 'sprites'}) in ${(r.ms / 1000).toFixed(1)} s: ${r.pass ? 'all pass' : `${r.failures.length} fail`}`,
       ...r.failures.slice(0, 20).map((f: any) => `  FAIL variant ${f.variant}${f.params ? ` ${JSON.stringify(f.params)}` : ''} ${JSON.stringify(f.values)}: ${f.failures.map((x: any) => `${x.what} ${x.id}${x.detail ? ` (${x.detail})` : ''}`).join('; ')}`),
+      ...(r.edges.length ? [`  EDGE ${r.edges.length} of ${r.runs} runs reach the edge of their frame and were probably cut off (a flag, not a failure):`] : []),
+      ...r.edges.slice(0, 5).map((f: any) => `    variant ${f.variant}${f.params ? ` ${JSON.stringify(f.params)}` : ''} ${JSON.stringify(f.values)}: ${f.edge}`),
       `  sheet: ${r.sheet} (${r.shown.join(', ')})`,
       r.pass ? `next: show the user the sheet; on their word, artgen approve ${r.asset}` : 'next: fix the recipe or narrow vary, then sweep again',
     ].join('\n'),

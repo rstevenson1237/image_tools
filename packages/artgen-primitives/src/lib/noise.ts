@@ -3,6 +3,7 @@
  * feature points wrap at the image size — so textures built from them are seamless without blending seams away.
  * Coordinates are pixels; `cells` is how many lattice cells span the image (integers keep the period exact).
  */
+import * as exact from './exact.ts';
 
 const hash2 = (i: number, j: number, seed: number): number => {
   let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(seed, 2246822519);
@@ -23,6 +24,8 @@ export interface PeriodicOptions {
   /** Amplitude falloff per octave (default 0.5). */
   gain?: number;
   seed?: number;
+  /** `pGradient`: the same bits in every engine (`exact.ts`), as generated maps need. Art keeps the engine's own functions, so its output stays as it was. */
+  exact?: boolean;
 }
 
 /** Periodic value noise, fBm over `octaves`, in [0, 1]. */
@@ -41,11 +44,11 @@ export function pValue(x: number, y: number, o: PeriodicOptions): number {
 
 /** Periodic gradient (Perlin) noise, fBm, in [0, 1]. */
 export function pGradient(x: number, y: number, o: PeriodicOptions): number {
-  const oct = o.octaves ?? 1, g = o.gain ?? 0.5, seed = o.seed ?? 1;
+  const oct = o.octaves ?? 1, g = o.gain ?? 0.5, seed = o.seed ?? 1, { cos, sin } = o.exact ? exact : Math;
   let sum = 0, amp = 1, norm = 0, cx = o.cells ?? 4, cy = o.cellsY ?? cx;
   for (let k = 0; k < oct; k++) {
     const fx = (x / o.w) * cx, fy = (y / o.h) * cy, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, u = smooth(tx), v = smooth(ty);
-    const grad = (a: number, b: number, dx: number, dy: number) => { const t = hash2(mod(a, cx), mod(b, cy), seed + k * 7919) * Math.PI * 2; return Math.cos(t) * dx + Math.sin(t) * dy; };
+    const grad = (a: number, b: number, dx: number, dy: number) => { const t = hash2(mod(a, cx), mod(b, cy), seed + k * 7919) * Math.PI * 2; return cos(t) * dx + sin(t) * dy; };
     const n00 = grad(i, j, tx, ty), n10 = grad(i + 1, j, tx - 1, ty), n01 = grad(i, j + 1, tx, ty - 1), n11 = grad(i + 1, j + 1, tx - 1, ty - 1);
     const nx0 = n00 + (n10 - n00) * u, nx1 = n01 + (n11 - n01) * u;
     sum += amp * (nx0 + (nx1 - nx0) * v);

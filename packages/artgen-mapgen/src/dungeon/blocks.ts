@@ -5,6 +5,7 @@
  * renamed or removed like any other; splitting again (a new seed, another mode) replaces them where they stand.
  */
 import { rng } from 'artgen-primitives/lib/rng.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { polygonArea, sharedEdges } from './geom.ts';
 import { idSeed, roomOutline } from './layout.ts';
 import { polyBox, pruneGrids, withoutDangling, type Block, type Connection, type DungeonSpec, type Room } from './spec.ts';
@@ -111,7 +112,7 @@ export function splitBlock(b: Block): { rooms: Room[]; connections: Connection[]
   // the rooms that share a wall a cell or more long, joined by a spanning tree and then a share of the rest
   const outlines = rooms.map(r => roomOutline(r)), pairs: [number, number][] = [];
   for (let i = 0; i < rooms.length; i++) for (let j = i + 1; j < rooms.length; j++)
-    if (sharedEdges(outlines[i], outlines[j]).some(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]) >= 1 - 1e-6)) pairs.push([i, j]);
+    if (sharedEdges(outlines[i], outlines[j]).some(([p, q]) => exact.hypot(q[0] - p[0], q[1] - p[1]) >= 1 - 1e-6)) pairs.push([i, j]);
   for (let i = pairs.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [pairs[i], pairs[j]] = [pairs[j], pairs[i]]; }
   const group = rooms.map((_, i) => i), find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i])));
   const tree = new Set<number>(), extra = b.doors ?? 0.25;
@@ -170,5 +171,5 @@ export function removeBlock(spec: DungeonSpec, id: string): void {
 export function blockRoomNear(spec: DungeonSpec, id: string, x: number, y: number): string | null {
   const own = spec.rooms.filter(r => r.origin === `block:${id}`);
   if (!own.length) return null;
-  return own.reduce((m, r) => (Math.hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y) < Math.hypot(m.x + m.w / 2 - x, m.y + m.h / 2 - y) ? r : m)).id;
+  return own.reduce((m, r) => (exact.hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y) < exact.hypot(m.x + m.w / 2 - x, m.y + m.h / 2 - y) ? r : m)).id;
 }

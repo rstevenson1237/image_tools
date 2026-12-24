@@ -1,10 +1,11 @@
 /** Shapes on the sample grid: coverage, the samples a shape touches, and the distance from one. */
 import type { Shape } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 /** Coverage of a shape at (x, y), 0..1; `soft` fades the outer half of discs and strokes (for elevate). */
 export function coverage(s: Shape, x: number, y: number, soft = false): number {
-  const fall = (d: number, r: number) => (d >= r ? 0 : !soft || d <= r * 0.4 ? 1 : 0.5 + 0.5 * Math.cos(((d - r * 0.4) / (r * 0.6)) * Math.PI));
-  if ('circle' in s) return fall(Math.hypot(x - s.circle[0], y - s.circle[1]), s.circle[2]);
+  const fall = (d: number, r: number) => (d >= r ? 0 : !soft || d <= r * 0.4 ? 1 : 0.5 + 0.5 * exact.cos(((d - r * 0.4) / (r * 0.6)) * Math.PI));
+  if ('circle' in s) return fall(exact.hypot(x - s.circle[0], y - s.circle[1]), s.circle[2]);
   if ('poly' in s) {
     const p = s.poly;
     let inside = false;
@@ -17,12 +18,12 @@ export function coverage(s: Shape, x: number, y: number, soft = false): number {
 }
 
 export function distToPolyline(p: number[], x: number, y: number): number {
-  if (p.length === 2) return Math.hypot(x - p[0], y - p[1]);
+  if (p.length === 2) return exact.hypot(x - p[0], y - p[1]);
   let best = Infinity;
   for (let i = 2; i < p.length; i += 2) {
     const ax = p[i - 2], ay = p[i - 1], dx = p[i] - ax, dy = p[i + 1] - ay, l2 = dx * dx + dy * dy;
     const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    best = Math.min(best, exact.hypot(x - ax - t * dx, y - ay - t * dy));
   }
   return best;
 }

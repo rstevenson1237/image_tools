@@ -9,6 +9,7 @@
  */
 import { percentShares, roundTo } from 'artgen-primitives/lib/round.ts';
 import { simplifyLine } from 'artgen-primitives/lib/trace.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { eachCovered } from './geometry.ts';
 import { coverage, generateMap, type MapField, type River } from './generate.ts';
 import { TERRAINS, type MapSpec, type Shape, type Terrain } from './spec.ts';
@@ -151,7 +152,7 @@ function ground(spec: MapSpec, f: MapField) {
   const slope = (x: number, y: number) => {
     const d = RULES.slopeWindow / 2, x0 = Math.max(0, x - d), x1 = Math.min(spec.cols, x + d), y0 = Math.max(0, y - d), y1 = Math.min(spec.rows, y + d);
     const gx = (height(x1, y) - height(x0, y)) / (x1 - x0), gy = (height(x, y1) - height(x, y0)) / (y1 - y0);
-    const perUnit = Math.hypot(gx, gy), gradient = roundTo(perUnit / per, 0.001);
+    const perUnit = exact.hypot(gx, gy), gradient = roundTo(perUnit / per, 0.001);
     const rise = feetIn(spec.topo.unit), run = feetIn(spec.scale.unit);
     if (rise === null || run === null) return { gradient, band: null };
     const ratio = (perUnit * rise) / (per * run), b = RULES.slopeBands;
@@ -170,7 +171,7 @@ function ground(spec: MapSpec, f: MapField) {
       const p = line.pts;
       for (let i = 2; i < p.length; i += 2) {
         const ax = p[i - 2], ay = p[i - 1], dx = p[i] - ax, dy = p[i + 1] - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-        const px = ax + t * dx, py = ay + t * dy, d = Math.hypot(x - px, y - py);
+        const px = ax + t * dx, py = ay + t * dy, d = exact.hypot(x - px, y - py);
         if (!best || d < best.d) best = { line, d, at: [px, py], width: line.widths ? line.widths[i / 2 - 1] * (1 - t) + line.widths[i / 2] * t : 0 };
       }
     }
@@ -231,7 +232,7 @@ function crossings(pts: number[], poly: number[]): { enters: Point | null; leave
   const runs: { enters: Point | null; leaves: Point | null; length: number }[] = [];
   let cur: { enters: Point | null; leaves: Point | null; length: number } | null = null;
   for (let i = 2; i < pts.length; i += 2) {
-    const ax = pts[i - 2], ay = pts[i - 1], dx = pts[i] - ax, dy = pts[i + 1] - ay, len = Math.hypot(dx, dy);
+    const ax = pts[i - 2], ay = pts[i - 1], dx = pts[i] - ax, dy = pts[i + 1] - ay, len = exact.hypot(dx, dy);
     if (!len) continue;
     const ts = [0, 1];
     for (let a = poly.length - 2, b = 0; b < poly.length; a = b, b += 2) {
@@ -311,7 +312,7 @@ const listed = (g: Ground, pts: number[]): Point[] => {
   for (let i = 0; i < t.length; i += 2) out.push(g.pt(t[i], t[i + 1]));
   return out;
 };
-const pathLength = (p: number[]) => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
+const pathLength = (p: number[]) => { let s = 0; for (let i = 2; i < p.length; i += 2) s += exact.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
 
 /** `--area`: `x0,y0,x1,y1` is a rectangle; three or more x,y pairs are an outline. */
 export function areaOutline(v: number[]): number[] {
@@ -321,7 +322,7 @@ export function areaOutline(v: number[]): number[] {
 }
 
 /** A position the query gave, as it was read: rounding it to {@link RULES.position} could name ground of another terrain. */
-const exact = (x: number, y: number): Point => [roundTo(x, 1e-6), roundTo(y, 1e-6)];
+const point = (x: number, y: number): Point => [roundTo(x, 1e-6), roundTo(y, 1e-6)];
 
 /** The facts the query asks for: each point, each area, or (with neither) the map's own features. */
 export function mapFacts(spec: MapSpec, q: MapFactsQuery = {}, field: MapField = generateMap(spec)): MapFacts {
@@ -337,7 +338,7 @@ export function mapFacts(spec: MapSpec, q: MapFactsQuery = {}, field: MapField =
       if (!(x >= 0 && x <= spec.cols && y >= 0 && y <= spec.rows)) throw new Error(`at ${x},${y}: outside the map (0..${spec.cols} by 0..${spec.rows})`);
       const height = g.shown(g.height(x, y)), river = g.near('river', x, y), road = g.near('road', x, y);
       const strip = (n: ReturnType<typeof g.near>): Nearest | null => { if (!n) return null; const { rawAt: _, ...rest } = n; return rest; };
-      const p: PointFacts = { at: exact(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip(river), road: strip(road) };
+      const p: PointFacts = { at: point(x, y), terrain: g.terrainAt(x, y), height, slope: g.slope(x, y), river: strip(river), road: strip(road) };
       if (q.above === 'river') {
         const ref = river && g.shown(g.height(...river.rawAt));
         p.above = { of: 'river', value: ref === null ? null : roundTo(height - ref, spec.topo.interval), reference: river && ref !== null ? { height: ref, at: river.at } : null };
@@ -346,7 +347,7 @@ export function mapFacts(spec: MapSpec, q: MapFactsQuery = {}, field: MapField =
         for (let j = Math.max(0, Math.floor((y - radius) * field.res)); j <= Math.min(field.h - 1, Math.ceil((y + radius) * field.res)); j++)
           for (let i = Math.max(0, Math.floor((x - radius) * field.res)); i <= Math.min(field.w - 1, Math.ceil((x + radius) * field.res)); i++) {
             const [cx, cy] = [(i + 0.5) / field.res, (j + 0.5) / field.res];
-            if (Math.hypot(cx - x, cy - y) <= radius && (low === null || field.elevation[j * field.w + i] < low)) { low = field.elevation[j * field.w + i]; lowAt = [cx, cy]; }
+            if (exact.hypot(cx - x, cy - y) <= radius && (low === null || field.elevation[j * field.w + i] < low)) { low = field.elevation[j * field.w + i]; lowAt = [cx, cy]; }
           }
         const ref = g.shown((low ?? 0) * spec.topo.maxElevation);
         p.above = { of: 'lowest', value: roundTo(height - ref, spec.topo.interval), reference: { height: ref, at: g.pt(...lowAt) } };
@@ -362,7 +363,7 @@ export function mapFacts(spec: MapSpec, q: MapFactsQuery = {}, field: MapField =
         name: l.name, ...(l.source && { source: l.source }), enters: c.enters && g.pt(...c.enters), leaves: c.leaves && g.pt(...c.leaves), length: g.length(c.length),
       })));
       const pairs: Point[] = [];
-      for (let i = 0; i < poly.length; i += 2) pairs.push(exact(poly[i], poly[i + 1]));
+      for (let i = 0; i < poly.length; i += 2) pairs.push(point(poly[i], poly[i + 1]));
       return { area: pairs, terrain: shares(field, ids), ...extremes(g, field, spec, ids), rivers: cross('river'), roads: cross('road') };
     });
   }

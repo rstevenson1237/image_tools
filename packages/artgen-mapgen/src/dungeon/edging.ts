@@ -5,6 +5,7 @@
  */
 import { area2 } from './geom.ts';
 import type { Room, Side } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 /** How far the wave lies inside the wall, its height and its length, in cells. */
 export const EDGING = { inset: 0.24, amplitude: 0.1, wavelength: 0.5 } as const;
@@ -26,7 +27,7 @@ export function wavyEdges(room: Pick<Room, 'edge' | 'edgeSides'>, outline: numbe
   const v = (i: number): [number, number] => { const k = ((i % n) + n) % n; return [outline[2 * k], outline[2 * k + 1]]; };
   // edge i runs from vertex i-1 to vertex i; clockwise on the page, its outward normal is (dy, -dx)
   const normal = (i: number): [number, number] => {
-    const [ax, ay] = v(i - 1), [bx, by] = v(i), len = Math.hypot(bx - ax, by - ay) || 1;
+    const [ax, ay] = v(i - 1), [bx, by] = v(i), len = exact.hypot(bx - ax, by - ay) || 1;
     return [(flip * (by - ay)) / len, (-flip * (bx - ax)) / len];
   };
   const side = (i: number) => wallSide(...normal(i));
@@ -48,7 +49,7 @@ export function wavyEdges(room: Pick<Room, 'edge' | 'edgeSides'>, outline: numbe
     // the run: pulled vertices first-1 .. first+m-1, trimmed at both ends
     const pts: [number, number][] = [];
     for (let i = first - 1; i <= first + m - 1; i++) pts.push(pulled(i));
-    const segLen = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])), total = segLen.reduce((a, b) => a + b, 0);
+    const segLen = pts.slice(1).map((p, i) => exact.hypot(p[0] - pts[i][0], p[1] - pts[i][1])), total = segLen.reduce((a, b) => a + b, 0);
     const from = EDGING.inset, to = total - EDGING.inset;
     if (to - from < EDGING.wavelength / 2) continue;
     const steps = Math.max(4, Math.ceil(((to - from) / EDGING.wavelength) * 8)), line: number[] = [];
@@ -56,7 +57,7 @@ export function wavyEdges(room: Pick<Room, 'edge' | 'edgeSides'>, outline: numbe
       const d = from + ((to - from) * k) / steps;
       let at = 0, j = 0;
       while (j < segLen.length - 1 && at + segLen[j] < d) at += segLen[j++];
-      const t = segLen[j] ? (d - at) / segLen[j] : 0, [nx, ny] = normal(first + j), wave = Math.sin(((d - from) / EDGING.wavelength) * Math.PI * 2) * EDGING.amplitude;
+      const t = segLen[j] ? (d - at) / segLen[j] : 0, [nx, ny] = normal(first + j), wave = exact.sin(((d - from) / EDGING.wavelength) * Math.PI * 2) * EDGING.amplitude;
       line.push(pts[j][0] + (pts[j + 1][0] - pts[j][0]) * t + nx * wave, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * t + ny * wave);
     }
     out.push(line);

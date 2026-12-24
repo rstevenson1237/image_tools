@@ -5,6 +5,7 @@
  */
 import { rng } from 'artgen-primitives/lib/rng.ts';
 import { chaikin } from 'artgen-primitives/lib/trace.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { edges, nearestOnLine, segmentDistance, type P } from './geom.ts';
 import { inPolygon, type RoomGeom } from './layout.ts';
 import type { Side } from './spec.ts';
@@ -37,7 +38,7 @@ export function sidePort(g: RoomGeom, side: Side, offset: number | undefined, wi
 /** The port of a corridor that joins the centre line `line` at the point nearest `toward`. */
 export function junctionPort(line: number[], toward: P): Port {
   const j = nearestOnLine(line, toward[0], toward[1]), i = j.seg * 2;
-  const tx = line[i + 2] - line[i], ty = line[i + 3] - line[i + 1], L = Math.hypot(tx, ty) || 1;
+  const tx = line[i + 2] - line[i], ty = line[i + 3] - line[i + 1], L = exact.hypot(tx, ty) || 1;
   // the way out of the joined corridor: across it, toward the other end
   let dir: P = [-ty / L, tx / L];
   if ((toward[0] - j.x) * dir[0] + (toward[1] - j.y) * dir[1] < 0) dir = [-dir[0], -dir[1]];
@@ -137,9 +138,9 @@ export function smoothLine(pts: number[], perCell = 3): number[] {
   const out: number[] = [...P(0)];
   for (let i = 0; i < n - 1; i++) {
     const p0 = i === 0 ? [2 * P(0)[0] - P(1)[0], 2 * P(0)[1] - P(1)[1]] as P : P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = i === n - 2 ? [2 * P(n - 1)[0] - P(n - 2)[0], 2 * P(n - 1)[1] - P(n - 2)[1]] as P : P(i + 2);
-    const t = (a: P, b: P) => Math.max(1e-6, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+    const t = (a: P, b: P) => Math.max(1e-6, Math.sqrt(exact.hypot(b[0] - a[0], b[1] - a[1])));
     const t0 = 0, t1 = t0 + t(p0, p1), t2 = t1 + t(p1, p2), t3 = t2 + t(p2, p3);
-    const steps = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * perCell));
+    const steps = Math.max(2, Math.ceil(exact.hypot(p2[0] - p1[0], p2[1] - p1[1]) * perCell));
     for (let k = 1; k <= steps; k++) {
       const tt = t1 + ((t2 - t1) * k) / steps;
       const lerp = (a: P, b: P, ta: number, tb: number): P => [((tb - tt) * a[0] + (tt - ta) * b[0]) / (tb - ta), ((tb - tt) * a[1] + (tt - ta) * b[1]) / (tb - ta)];
@@ -163,12 +164,12 @@ export function naturalOutline(pts: number[], width: number, seed: number, room:
   const s: { x: number; y: number; at: number }[] = [];
   let at = 0;
   for (let i = 0; i + 3 < pts.length; i += 2) {
-    const len = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]), n = Math.max(1, Math.ceil(len / 0.5));
+    const len = exact.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]), n = Math.max(1, Math.ceil(len / 0.5));
     for (let k = i ? 1 : 0; k <= n; k++) s.push({ x: pts[i] + ((pts[i + 2] - pts[i]) * k) / n, y: pts[i + 1] + ((pts[i + 3] - pts[i + 1]) * k) / n, at: at + (len * k) / n });
     at += len;
   }
   if (s.length < 2) return [];
-  const wall = (a: number, p: number, q: number, r: number) => Math.max(0.3, 0.5 + 0.16 * Math.sin(a * 0.9 + p) + 0.11 * Math.sin(a * 2.1 + q) + 0.06 * Math.sin(a * 4.3 + r));
+  const wall = (a: number, p: number, q: number, r: number) => Math.max(0.3, 0.5 + 0.16 * exact.sin(a * 0.9 + p) + 0.11 * exact.sin(a * 2.1 + q) + 0.06 * exact.sin(a * 4.3 + r));
   // the room each wall has beside sample i: the least along the two stretches either side, so what stands between samples counts
   // and the rounding, which draws on the samples beside it, keeps to it too
   const RAYS = 4;
@@ -177,7 +178,7 @@ export function naturalOutline(pts: number[], width: number, seed: number, room:
     for (const j of [i - 2, i - 1, i, i + 1]) {
       const a = s[j], b = s[j + 1];
       if (!a || !b) continue;
-      const tx = b.x - a.x, ty = b.y - a.y, L = Math.hypot(tx, ty);
+      const tx = b.x - a.x, ty = b.y - a.y, L = exact.hypot(tx, ty);
       if (L < 1e-9) continue;
       for (let k = 0; k < RAYS; k++) { const t = (k + 0.5) / RAYS; most = Math.min(most, room(a.x + tx * t, a.y + ty * t, (-ty / L) * side, (tx / L) * side)); }
     }
@@ -185,7 +186,7 @@ export function naturalOutline(pts: number[], width: number, seed: number, room:
   };
   const left: number[] = [], right: number[] = [];
   s.forEach((c, i) => {
-    const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, L = Math.hypot(tx, ty) || 1, nx = -ty / L, ny = tx / L;
+    const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, L = exact.hypot(tx, ty) || 1, nx = -ty / L, ny = tx / L;
     // the walls stay true at the two ends, where the passage meets a room or a door
     const ease = Math.min(1, c.at / 1.5, (at - c.at) / 1.5);
     const l = Math.min(width * (0.5 + (wall(c.at, ph[0], ph[1], ph[2]) - 0.5) * ease), least(i, 1, nx, ny)), r = Math.min(width * (0.5 + (wall(c.at, ph[3], ph[4], ph[5]) - 0.5) * ease), least(i, -1, nx, ny));

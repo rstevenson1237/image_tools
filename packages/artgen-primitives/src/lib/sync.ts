@@ -4,6 +4,7 @@
  * rest (the hand entries, those with no origin, and other origins') in order. Generated entries come first, so hand
  * edits apply after them.
  */
+import * as exact from './exact.ts';
 
 export interface Originated { origin?: string }
 
@@ -51,4 +52,4 @@ export function mergeList<T extends Originated>(name: string, target: T[], incom
 }
 
 /** Whether two marks (points) are closer than `d`. */
-export const near = (a: { x: number; y: number }, b: { x: number; y: number }, d: number): boolean => Math.hypot(a.x - b.x, a.y - b.y) < d;
+export const near = (a: { x: number; y: number }, b: { x: number; y: number }, d: number): boolean => exact.hypot(a.x - b.x, a.y - b.y) < d;

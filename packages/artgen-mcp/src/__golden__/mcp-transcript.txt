@@ -1524,7 +1524,8 @@ text: {
     "animation": "07842618"
   },
   "stageChecks": [
-    "shape-pivot:flag"
+    "shape-pivot:flag",
+    "frame-edge:flag"
   ],
   "base": "base.v3",
   "tokens": {

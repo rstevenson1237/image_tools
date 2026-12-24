@@ -10,6 +10,7 @@
  * the overlay label placer and `check` all read the same placement.
  */
 import { overlaps, PAGE_PT, PAGE_SYMBOL_MM, pageUnit, pointsToPx, textBox, type Box } from 'artgen-primitives/lib/page.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 import { ownersAt } from './floor.ts';
 import { inPolygon, type DungeonLayout, type RoomGeom } from './layout.ts';
 import { fileMarks, markScale, NOTE_OF } from './marks.ts';
@@ -120,7 +121,7 @@ function inRoom(g: RoomGeom, block: Box): [number, number][] {
   const r = g.room, spots: [number, number][] = [];
   const whole = (x: number, y: number) => [0, 0.5, 1].every(fx => [0, 0.5, 1].every(fy => inPolygon(g.outline, x + block.x - PAD + fx * (block.w + 2 * PAD), y + block.y - PAD + fy * (block.h + 2 * PAD))));
   for (let i = -Math.ceil(r.w / STEP); i <= r.w / STEP; i++) for (let j = -Math.ceil(r.h / STEP); j <= r.h / STEP; j++) if (whole(g.cx + i * STEP, g.cy + j * STEP)) spots.push([g.cx + i * STEP, g.cy + j * STEP]);
-  const far = ([x, y]: [number, number]) => Math.hypot(x - g.cx, y - g.cy);
+  const far = ([x, y]: [number, number]) => exact.hypot(x - g.cx, y - g.cy);
   return spots.sort((a, b) => far(a) - far(b));
 }
 
@@ -137,7 +138,7 @@ function besideRoom(spec: DungeonSpec, l: DungeonLayout, g: RoomGeom, block: Box
   };
   /** From the label's edge toward the room's anchor, to a little way inside the room; none when another floor is in the way. */
   const leaderOf = (b: Box): [number, number, number, number] | undefined => {
-    const cx = b.x + w / 2, cy = b.y + h / 2, L = Math.hypot(g.cx - cx, g.cy - cy) || 1, dx = (g.cx - cx) / L, dy = (g.cy - cy) / L;
+    const cx = b.x + w / 2, cy = b.y + h / 2, L = exact.hypot(g.cx - cx, g.cy - cy) || 1, dx = (g.cx - cx) / L, dy = (g.cy - cy) / L;
     const from = Math.min(Math.abs(dx) > 1e-9 ? w / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-9 ? h / 2 / Math.abs(dy) : Infinity);
     for (let t = from; t <= L; t += 0.05) {
       const x = cx + dx * t, y = cy + dy * t;

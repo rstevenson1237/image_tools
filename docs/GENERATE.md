@@ -656,7 +656,9 @@ count; artgen-dist's fixture test now checks that the warden is loaded through `
   it was making. Each failure is reported with its variant number, the overrides and every declared parameter's value.
   The contact sheet (`art/sheets/sweep-<id>.png`; a bench asset's `out/<id>-sweep.png`) holds the failures first, then
   the variants with the least and greatest value of each range parameter and each open parameter's lowest and highest
-  value, labelled, then a spread of the rest up to `--sample`. Exit 1 on any failure. A project asset's sweep is logged
+  value, labelled, then a spread of the rest up to `--sample`. Exit 1 on any failure. A run whose sprite is cut off by its
+  frame (the `frame-edge` stage check, #117) is listed in `edges` with its values and marked `EDGE` on the sheet; that is a flag
+  and does not fail the sweep. A project asset's sweep is logged
   as a `sweep` ledger entry (`passed`, not `pass`, which the ledger already uses for the pipeline pass); a bench asset's
   only with `--ledger`.
 - **`artgen approve <asset>`**: when the brief has `vary`, approval needs a passing sweep (`sweepHolds`): the latest

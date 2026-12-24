@@ -12,6 +12,7 @@
 import { layoutGraph, type Graph, type GraphReport, type GraphRoom, type GraphWay } from './graph.ts';
 import { expandDesign, type Design, type DesignBlock, type ExpandReport, type Layout } from './design.ts';
 import type { DoorKind, DungeonSpec } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 /** A piece of the level as laid out: its size (cells), each room's box in it, and the passages drawn in it. */
 interface Piece {
@@ -77,7 +78,7 @@ function walledIn(p: Piece, need: Set<string>, width: number): string[] {
   const cell = (x: number, y: number) => (Math.floor(y / width) + 1) * W + Math.floor(x / width) + 1;
   for (const r of p.rooms.values()) for (let y = r.y; y < r.y + r.h - 1e-6; y += width) for (let x = r.x; x < r.x + r.w - 1e-6; x += width) blocked[cell(x, y)] = 1;
   for (const v of p.vias) for (let k = 0; k + 3 < v.via.length; k += 2) {
-    const [ax, ay, bx, by] = v.via.slice(k, k + 4), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (width / 2)));
+    const [ax, ay, bx, by] = v.via.slice(k, k + 4), n = Math.max(1, Math.ceil(exact.hypot(bx - ax, by - ay) / (width / 2)));
     for (let t = 0; t <= n; t++) blocked[cell(ax + ((bx - ax) * t) / n, ay + ((by - ay) * t) / n)] = 1;
   }
   const stack: number[] = [];
@@ -131,9 +132,9 @@ function turnPiece(p: Piece, k: number, mirror: boolean): Piece {
 }
 
 /** Degrees clockwise from north of a displacement east and south. */
-const bearingTo = (dx: number, dy: number) => ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+const bearingTo = (dx: number, dy: number) => ((exact.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
 /** The mean of two bearings. */
-const meanBearing = (a: number, b: number) => (bearingTo(Math.sin((a * Math.PI) / 180) + Math.sin((b * Math.PI) / 180), -(Math.cos((a * Math.PI) / 180) + Math.cos((b * Math.PI) / 180))) + 360) % 360;
+const meanBearing = (a: number, b: number) => (bearingTo(exact.sin((a * Math.PI) / 180) + exact.sin((b * Math.PI) / 180), -(exact.cos((a * Math.PI) / 180) + exact.cos((b * Math.PI) / 180))) + 360) % 360;
 const keyOf = (a: string, b: string) => [a, b].sort().join('|');
 
 /**
@@ -257,7 +258,7 @@ export function layoutNested(d: Design, library: Layout[] = []): { spec: Dungeon
     for (const p of pieces) for (const r of p.rooms.keys()) owner.set(r, p);
     const cross = g.ways.filter(w => owner.has(w.a) && owner.has(w.b) && owner.get(w.a) !== owner.get(w.b));
     /** The bearing from a piece's centre to one of its rooms (none when the room is the piece). */
-    const toward = (p: Piece, room: string): number | undefined => { const r = p.rooms.get(room)!, dx = r.x + r.w / 2 - p.w / 2, dy = r.y + r.h / 2 - p.h / 2; return Math.hypot(dx, dy) < width ? undefined : bearingTo(dx, dy); };
+    const toward = (p: Piece, room: string): number | undefined => { const r = p.rooms.get(room)!, dx = r.x + r.w / 2 - p.w / 2, dy = r.y + r.h / 2 - p.h / 2; return exact.hypot(dx, dy) < width ? undefined : bearingTo(dx, dy); };
     const mine = new Set(owner.keys());
     let best: { piece: Piece; left: string[]; gap: number; spec: DungeonSpec; report: GraphReport } | null = null;
     const gaps: [number, number][] = [];
@@ -303,7 +304,7 @@ export function layoutNested(d: Design, library: Layout[] = []): { spec: Dungeon
           // a room an odd number of cells across would leave the lattice: such a lie is not taken
           if (![...q.rooms.values()].every(r => on(r.x) && on(r.y))) continue;
           let sc = 0;
-          for (const [key, want] of toward2) { const e = q.exits.get(key) ?? (() => { const r = [...q.rooms].find(([id]) => key.split('|').includes(id))![1]; return bearingTo(r.x + r.w / 2 - q.w / 2, r.y + r.h / 2 - q.h / 2); })(); sc += Math.cos(((e - want) * Math.PI) / 180); }
+          for (const [key, want] of toward2) { const e = q.exits.get(key) ?? (() => { const r = [...q.rooms].find(([id]) => key.split('|').includes(id))![1]; return bearingTo(r.x + r.w / 2 - q.w / 2, r.y + r.h / 2 - q.h / 2); })(); sc += exact.cos(((e - want) * Math.PI) / 180); }
           if (sc > bestS + 1e-6) { bestS = sc; bestP = q; }
         }
         if (bestP !== p) turnedAny = true;

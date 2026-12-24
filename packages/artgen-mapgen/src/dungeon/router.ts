@@ -12,6 +12,7 @@
  * Ported from setting_builder's tools/route.py (version 3), which it retires.
  */
 import { inPolygon } from './layout.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 export const LATTICE = 10;
 /** What a bend costs, in cells of path. */
@@ -38,14 +39,14 @@ const key = (c: Cell) => `${c[0]},${c[1]}`;
 const unkey = (k: string): Cell => k.split(',').map(Number) as Cell;
 
 /** Degrees clockwise from north of a displacement east and south. */
-export const bearing = (dx: number, dy: number): number => ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+export const bearing = (dx: number, dy: number): number => ((exact.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
 /** Degrees between two bearings. */
 export const off = (a: number, b: number): number => Math.abs((((a - b + 180) % 360) + 360) % 360 - 180);
 
 function edge(p: Pt, a: Pt, b: Pt): number {
-  const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+  const L2 = exact.pow(b[0] - a[0], 2) + exact.pow(b[1] - a[1], 2);
   const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2)) : 0;
-  return Math.hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1]));
+  return exact.hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1]));
 }
 
 const flat = (pts: Pt[]): number[] => pts.flatMap(p => p);
@@ -142,7 +143,7 @@ export class Footprint {
     if (!ok.length) return (this._hub = null);
     const clear = (p: Pt) => Math.min(LATTICE / 2, ...this.outline.map((a, i) => edge(p, a, this.outline[(i + 1) % this.outline.length])));
     let best = ok[0], bs = -Infinity;
-    for (const p of ok) { const s = Math.round(clear(p) * 1e6) / 1e6 * 1e6 - Math.hypot(p[0] - c[0], p[1] - c[1]) * 1e-3; if (s > bs) { bs = s; best = p; } }
+    for (const p of ok) { const s = Math.round(clear(p) * 1e6) / 1e6 * 1e6 - exact.hypot(p[0] - c[0], p[1] - c[1]) * 1e-3; if (s > bs) { bs = s; best = p; } }
     return (this._hub = best);
   }
   /** Where the line from a point it holds to one it does not crosses its wall. */
@@ -239,7 +240,7 @@ export function sharedWall(p: Footprint, q: Footprint, wantP?: number | null, wa
     const runs: Slot[][] = [];
     for (const s of sorted) {
       const last = runs.length ? runs[runs.length - 1][runs[runs.length - 1].length - 1] : null;
-      if (last && last.side === s.side && Math.hypot(last.point[0] - s.point[0], last.point[1] - s.point[1]) <= LATTICE + 1e-6 && (s.side === 'n' || s.side === 's' ? last.point[1] === s.point[1] : last.point[0] === s.point[0])) runs[runs.length - 1].push(s);
+      if (last && last.side === s.side && exact.hypot(last.point[0] - s.point[0], last.point[1] - s.point[1]) <= LATTICE + 1e-6 && (s.side === 'n' || s.side === 's' ? last.point[1] === s.point[1] : last.point[0] === s.point[0])) runs[runs.length - 1].push(s);
       else runs.push([s]);
     }
     const run = runs.reduce((a, b) => (b.length > a.length ? b : a));
@@ -319,7 +320,7 @@ export class Router {
     const open = this.rooms.get(room)!.allowed(want).filter(s => this.inside(s.cell) && !this.solid.has(key(s.cell)) && !this.doors.has(`${room}|${key(s.cell)}`));
     // a door closer to another of the room's doors than a passage's width stands on it (on a curved wall, cells that only
     // touch at a corner open onto the wall a little apart): those are taken only when the room has no other
-    const taken = this.doorPts.get(room) ?? [], spaced = open.filter(s => taken.every(p => Math.hypot(p[0] - s.point[0], p[1] - s.point[1]) >= LATTICE - 1e-6));
+    const taken = this.doorPts.get(room) ?? [], spaced = open.filter(s => taken.every(p => exact.hypot(p[0] - s.point[0], p[1] - s.point[1]) >= LATTICE - 1e-6));
     return spaced.length ? spaced : open;
   }
   free(c: Cell, me: number): boolean {
@@ -395,7 +396,7 @@ export class Router {
   measure(r: Route): number {
     const pts = [this.rooms.get(r.a)!.centre, ...routePoints(r), this.rooms.get(r.b)!.centre];
     let s = 0;
-    for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    for (let i = 1; i < pts.length; i++) s += exact.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     return s;
   }
 
@@ -486,14 +487,14 @@ export class Router {
 /** Each way that walks more than `limit` units beyond the straight line between its rooms' centres, with how far beyond. */
 export function detours(routes: Route[], rooms: Map<string, Footprint>, limit: number | null | undefined): [Route, number][] {
   if (limit === null || limit === undefined) return [];
-  return routes.map(r => { const a = rooms.get(r.a)!.centre, b = rooms.get(r.b)!.centre; return [r, r.length - Math.hypot(a[0] - b[0], a[1] - b[1])] as [Route, number]; }).filter(([, x]) => x > limit);
+  return routes.map(r => { const a = rooms.get(r.a)!.centre, b = rooms.get(r.b)!.centre; return [r, r.length - exact.hypot(a[0] - b[0], a[1] - b[1])] as [Route, number]; }).filter(([, x]) => x > limit);
 }
 
 /** The ways routed shortest first, each end by the wall `walls` names for it (`a|b` → bearing at a): the routes, and the ways no passage fitted. */
 export function plan(rooms: Map<string, Footprint>, ways: [string, string][], o: RouterOptions & { walls?: Map<string, number> } = {}): { routes: Route[]; left: string[] } {
   const walls = o.walls ?? new Map<string, number>(), num = (c: string) => { const m = c.match(/(\d+)\D*$/); return m ? +m[1] : 0; };
   const pairs = [...new Map(ways.map(w => { const p = [...w].sort((x, y) => num(x) - num(y) || (x < y ? -1 : 1)) as [string, string]; return [p.join('|'), p]; })).values()];
-  const dist = (p: [string, string]) => Math.round(Math.hypot(rooms.get(p[0])!.x - rooms.get(p[1])!.x, rooms.get(p[0])!.y - rooms.get(p[1])!.y));
+  const dist = (p: [string, string]) => Math.round(exact.hypot(rooms.get(p[0])!.x - rooms.get(p[1])!.x, rooms.get(p[0])!.y - rooms.get(p[1])!.y));
   pairs.sort((p, q) => dist(p) - dist(q) || (p.join('|') < q.join('|') ? -1 : 1));
   // ways named to go first (re-routing round the ones that found no passage), in the order given
   if (o.first?.length) {

@@ -9,6 +9,7 @@
 import { sharedEdges, type P } from './geom.ts';
 import { inPolygon, type CorridorGeom, type DoorGeom, type DungeonLayout, type RoomGeom } from './layout.ts';
 import { isFloor, type DungeonSpec } from './spec.ts';
+import * as exact from 'artgen-primitives/lib/exact.ts';
 
 /** The longest a mitred bend's point reaches past its corner, in half widths, before the bend is cut square (SVG's default). */
 const MITRE_LIMIT = 4;
@@ -20,7 +21,7 @@ const MITRE_LIMIT = 4;
 export function bandPieces(pts: number[], width: number): number[][] {
   const h = width / 2, runs: { ax: number; ay: number; bx: number; by: number; ux: number; uy: number }[] = [];
   for (let i = 0; i + 3 < pts.length; i += 2) {
-    const [ax, ay, bx, by] = pts.slice(i, i + 4), L = Math.hypot(bx - ax, by - ay);
+    const [ax, ay, bx, by] = pts.slice(i, i + 4), L = exact.hypot(bx - ax, by - ay);
     if (L >= 1e-9) runs.push({ ax, ay, bx, by, ux: (bx - ax) / L, uy: (by - ay) / L });
   }
   const out: number[][] = [];
@@ -46,7 +47,7 @@ export function bandPieces(pts: number[], width: number): number[][] {
 function inConvex(p: number[], x: number, y: number): boolean {
   let side = 0;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    const dx = p[i] - p[j], dy = p[i + 1] - p[j + 1], off = (dx * (y - p[j + 1]) - dy * (x - p[j])) / (Math.hypot(dx, dy) || 1);
+    const dx = p[i] - p[j], dy = p[i + 1] - p[j + 1], off = (dx * (y - p[j + 1]) - dy * (x - p[j])) / (exact.hypot(dx, dy) || 1);
     if (Math.abs(off) <= 1e-9) continue;
     if (side && Math.sign(off) !== side) return false;
     side = Math.sign(off);
@@ -144,7 +145,7 @@ export const DOOR_PROBE = 0.25;
 export interface DoorStand { on: 'wall' | 'open' | 'rock' | 'end'; behind: Owner[]; ahead: Owner[] }
 
 export function doorStand(spec: DungeonSpec, l: DungeonLayout, d: DoorGeom): DoorStand {
-  const a = (d.angle * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
+  const a = (d.angle * Math.PI) / 180, ux = exact.cos(a), uy = exact.sin(a);
   // every room counts here: a door may lead out of a cellar or a yard
   const behind = ownersAt(l, d.x - ux * DOOR_PROBE, d.y - uy * DOOR_PROBE, true), ahead = ownersAt(l, d.x + ux * DOOR_PROBE, d.y + uy * DOOR_PROBE, true);
   let from: Owner = { room: -1 }, to: Owner = { room: -1 };
@@ -220,7 +221,7 @@ const STEP = 0.125;
 
 /** The stretches of `seg` along which only `a` lies on one side and only `b` on the other (a door, a third floor or an overlap breaks it). */
 function apart(l: DungeonLayout, a: Owner, b: Owner, seg: [P, P]): [P, P][] {
-  const [p, q] = seg, L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const [p, q] = seg, L = exact.hypot(q[0] - p[0], q[1] - p[1]);
   if (L < 1e-6) return [];
   const ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L, nx = -uy * 0.05, ny = ux * 0.05;
   const ok = (t: number) => {
