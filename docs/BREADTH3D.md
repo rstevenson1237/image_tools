@@ -950,7 +950,9 @@ Where it differs from the design, or adds to it:
   as a dotted line of background between two pieces. A vertex of an end face is now placed exactly in the cell-edge plane
   (`planes` in `artgen-scene/src/mesh/contour.ts`, from `kitEnds`), so every joining piece spans the cell exactly in the
   written file. `kit-edges` reads the finished mesh: it fails a piece that stops short of the edge, and flags one that
-  reaches past it or a coarser level that stops short. This changed the bytes of kits only, and raised `GENERATION` to 2.
+  reaches past it or a coarser level that stops short. This changed the bytes of kits only, and raised `GENERATION` to 2. With
+  antialiasing (MSAA) a renderer can still show a faint dark line where a piece's end face ties with its neighbour's edge;
+  it is not a gap, and an overlap of 0.01 % hides it.
 - **A post stands proud.** The template's post core stands 5 mm out from the walls beside it. When their faces lay in one
   plane, they flickered. A kit made from an earlier template keeps its flush post until its recipe is edited the same way.
 - **Origins.** A ceiling's origin is its cell's centre on the ground, like the floor's, with the slab hung at the wall's

@@ -474,7 +474,8 @@ Where it differs from Part B, or where Part B left a choice:
 
 ### Not done
 
-- The check that `npm install` of the release's URL works, which needs the release to exist. The test suite unpacks the packed file and imports it instead.
+Nothing from the accept list. `npm install` of the release's URL was checked against `artgen-v0.16.0` on 2026-12-23, after it was published. The test
+suite unpacks the packed file and imports it.
 
 ## Appendix. The prototype
 

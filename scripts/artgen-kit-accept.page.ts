@@ -23,7 +23,7 @@ async function load(b64: string) {
 
 /** A 6 × 6 room: a floor on every cell, a wall on every outer edge (a doorway and its door in the north wall), a post at every corner. */
 function room(pieces: Map<string, THREE.Object3D>, kit: { cell: number }, o: { walls: boolean }) {
-  const g = new THREE.Group(), C = kit.cell, h = (N * C) / 2, kinds = (k: string) => [...pieces.keys()].filter(n => n === k || n.startsWith(`${k}.`));
+  const g = new THREE.Group(), C = kit.cell, h = (N * C) / 2, kinds = (k: string) => [...pieces.keys()].filter(n => n === k || /^_\d+$/.test(n.slice(k.length)) && n.startsWith(k));
   const put = (name: string, x: number, z: number, turn = 0) => {
     const p = pieces.get(name)!.clone(true);
     p.position.set(x, 0, z); p.rotation.y = turn;

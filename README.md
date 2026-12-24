@@ -37,7 +37,9 @@ You need Node 20+, a git repo for your game, and Claude Code (local or claude.ai
 **Tabletop maps.** The same install makes terrain maps for tabletop RPGs: `/artgen-map a hex crawl of a marshy coast
 with a ruined keep` (or `artgen map new|gen|edit|label|symbol|grid|render`, or the `map_*` MCP tools). A map is
 `art/maps/<id>/map.json` — generator settings, terrain edits and an overlay of labels and symbols — rendered with
-contour lines, shaded terrain, an optional square or hex grid, in colour and black & white, as SVG and PNG. The
+contour lines, shaded terrain, an optional square or hex grid, in colour and black & white, as SVG and PNG, or as a
+classic hex map with the closest-fitting icon in every hex (`--hexes on`). The same seed makes the same map in every
+JavaScript engine. The
 **Terrain Map** tool in the image tools opens, edits and saves the same file.
 
 **Dungeon maps.** `/artgen-dungeon a flooded crypt with eight rooms and a secret shrine` (or `artgen dungeon
@@ -80,7 +82,7 @@ step so a game can fade them in and out. The same description and seed give the 
 automatic checks. It has its own version line; the design is [`docs/SOUNDGEN.md`](docs/SOUNDGEN.md).
 
 Later: `npx -y github:rstevenson1237/image_tools#artgen-dist update` (keeps your local edits), or pin a release with
-`#artgen-dist-v0.11.0` ([changelog](packages/artgen-dist/CHANGELOG.md)). `node tools/artgen/artgen.js --help` lists
+`#artgen-dist-v0.17.0` ([changelog](packages/artgen-dist/CHANGELOG.md)). `node tools/artgen/artgen.js --help` lists
 the CLI; the same tools are an MCP server (`artgen`) in every install, and `python/artgen` is a Python client.
 [`examples/`](examples/) holds three small games built entirely this way: a top-down swamp (Pixi.js), an isometric
 dungeon (Pixi.js) and a first-person billboard crawler (three.js).
@@ -120,7 +122,7 @@ asset's base), `map trace` (a sketch becomes a map's ground), `cut` (a token fro
 `quantize`.
 - **Terrain Map** — tabletop RPG maps: a regional hex crawl or a local battle map generated from a seed, then shaped
   with brushes (paint terrain, raise or lower ground, rivers, roads). Topographic contours over shaded terrain; add a
-  square or hex grid, labels and symbols; export SVG or PNG in colour or black & white. Works on its own (open or
+  square or hex grid, or turn it into a hex map with an icon in every hex, labels and symbols; export SVG or PNG in colour or black & white. Works on its own (open or
   download `map.json`) or on a game repo's `art/maps/`, which Claude Code edits with `/artgen-map`.
 - **Dungeon Map** — tabletop RPG dungeons and lairs in black and white: make one room with exits, or generate a
   complex from a seed, then drag out rooms (rect, round, octagonal, cave, or any polygon), link them with corridors,
@@ -164,6 +166,8 @@ npm run build:dist      # build the artgen committed-install distribution (packa
 npm run pack:libs       # build the library package files a release attaches (lib-dist/)
 npm run accept:ui       # headless-browser run of `artgen ui` against a fixture game (needs Playwright)
 npm run accept:images   # headless-browser run of the four image tools against the production build (needs Playwright)
+npm run accept:mapgen   # the map generators give the same results in headless Chromium as in Node (needs Playwright)
+npm run accept:kit      # a room built from the bench kit's pieces in three.js, with no seam lines (needs Playwright)
 npm run accept:soundgen # headless-browser run of soundgen: the same samples as Node, and in time (needs Playwright)
 npm run accept:release  # tag → `npx …#artgen-dist-v<B> update` for the full and the maps-only install
 npm run fixtures:install  # restore the generated tools in the examples/ fixture game repos
