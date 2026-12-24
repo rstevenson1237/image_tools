@@ -44,6 +44,16 @@ export function canonicalJson(x: unknown): string {
 
 const N4: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
+/** The colours the outer line may have: the outline colour, and for `selout` the darkest step of every ramp; none when there is no line. */
+function lineColours(dir: Direction): Set<string> {
+  const line = new Set<string>();
+  if (dir.line.outer !== 'none') {
+    line.add(normHex(dir.palette.outline));
+    if (dir.line.outer === 'selout') for (const r of Object.values(dir.palette.ramps)) if (r.length) line.add(normHex(r[r.length - 1]));
+  }
+  return line;
+}
+
 /**
  * The silhouette of one cell: opaque pixels (alpha 255; translucent shadows and glows are not shape), minus the
  * direction's outer line. The outer line is 1 px drawn outside the fill (`post.outline`, `post.selout`), so when
@@ -52,11 +62,7 @@ const N4: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
  * palette-only or line-only restyle therefore keeps the mask. One byte per pixel, 1 = shape.
  */
 export function shapeMask(g: Grid, dir: Direction): Uint8Array {
-  const line = new Set<string>();
-  if (dir.line.outer !== 'none') {
-    line.add(normHex(dir.palette.outline));
-    if (dir.line.outer === 'selout') for (const r of Object.values(dir.palette.ramps)) if (r.length) line.add(normHex(r[r.length - 1]));
-  }
+  const line = lineColours(dir);
   const { w, h } = g, m = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (g.alpha(x, y) !== 255) continue;
@@ -344,6 +350,37 @@ export function rotationChecks(r: RenderResult): StageCheck[] {
   ];
 }
 
+// ---- frame edge (#117)
+
+/** Kinds that may reach the frame's border: those that repeat or fill it, and effects, which fade out over it. */
+const REACHES_EDGE = new Set(['tile', 'tileset', 'texture', 'layer', 'effect']);
+
+/**
+ * `frame-edge`: drawing on the frame's top, left or right border that is not its outer line, so the sprite was probably cut off there
+ * (shapes past the frame are clipped without a message). It only flags, since a shape may end exactly at the border. An outer line on
+ * the border is a complete shape, and the bottom row is where figures stand and view models run on. An asset clear of the border has
+ * no entry, so its stage report stays as it was.
+ */
+export function frameEdgeChecks(r: RenderResult, dir: Direction): StageCheck[] {
+  if (REACHES_EDGE.has(r.brief.kind)) return [];
+  const line = r.blockout ? new Set<string>() : lineColours(dir); // a blockout has no line yet
+  const hits: { id: string; side: string; px: number }[] = [];
+  for (const c of r.cells) {
+    const g = c.grid, px: Record<string, number> = { top: 0, left: 0, right: 0 };
+    const cut = (x: number, y: number) => g.alpha(x, y) === 255 && !line.has(g.get(x, y)!);
+    for (let x = 0; x < g.w; x++) if (cut(x, 0)) px.top++;
+    for (let y = 0; y < g.h - 1; y++) { if (cut(0, y)) px.left++; if (cut(g.w - 1, y)) px.right++; }
+    const sides = Object.keys(px).filter(k => px[k]).sort((a, b) => px[b] - px[a]);
+    if (sides.length) hits.push({ id: cellId(c), side: sides.join(' and '), px: sides.reduce((n, k) => n + px[k], 0) });
+  }
+  if (!hits.length) return [];
+  const worst = [...hits].sort((a, b) => b.px - a.px), more = hits.length - 3;
+  return [{
+    id: 'frame-edge', status: 'flag', stage: 'shape',
+    detail: `${worst.slice(0, 3).map(x => `${x.id} meets the ${x.side} edge${x.side.includes(' ') ? 's' : ''} (${x.px} px)`).join('; ')}${more > 0 ? `; +${more} more` : ''}: probably cut off there, so draw it smaller or nearer the centre, or make the frame larger`,
+  }];
+}
+
 // ---- shape checks (§5.3)
 
 /**
@@ -442,7 +479,7 @@ export function stageReport(r: RenderResult, dir: Direction, o: { brief: BriefEn
   const ph = o.placeholder ?? safeDefault(o.brief, dir);
   return {
     keys: stageKeys(r, dir, { placeholder: ph, rotate: o.rotate }),
-    checks: [...(o.placeholder ? placeholderChecks(o.placeholder, o.brief, dir) : []), ...shapeChecks(r, dir, { brief: o.brief, placeholder: ph }), ...rigChecks(r), ...decalChecks(r), ...rotationChecks(r)],
+    checks: [...(o.placeholder ? placeholderChecks(o.placeholder, o.brief, dir) : []), ...shapeChecks(r, dir, { brief: o.brief, placeholder: ph }), ...rigChecks(r), ...decalChecks(r), ...rotationChecks(r), ...frameEdgeChecks(r, dir)],
   };
 }
 

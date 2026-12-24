@@ -14,6 +14,9 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   `floorGrid`, `mapTiles` and `hexMap` are compared between Node and Chromium on every change (`npm run accept:mapgen`). Unrounded heights and
   coordinates can differ from 0.16.0 in their last digits, so a stored hash of them may change; in 80 terrain maps and 47 levels, no terrain, hex,
   tile or room did. Settlements keep the engine's own maths.
+- **`frame-edge`**, a stage check that flags a sprite cut off by its frame (#117): drawing on the top, left or right border that is not the
+  outer line, named by state, facing and frame. `artgen stages` shows it, a score records it, and `artgen sweep` lists the variants it flags and
+  marks them `EDGE` on the sheet. It never fails a gate or a sweep, and skips tiles, tilesets, textures, layers and effects.
 
 ## 0.16.0 — 2026-12-23
 

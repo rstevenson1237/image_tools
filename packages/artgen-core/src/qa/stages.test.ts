@@ -7,7 +7,7 @@ import { FACINGS, renderAsset, type AssetModule, type RenderResult } from '../re
 import { BRIEF_KINDS, validateBrief, type BriefEntry } from '../w2/briefs.ts';
 import { buildPack } from '../w2/pack.ts';
 import { defaultPlaceholder, parsePlaceholder, placeholderChecks, placeholderModule } from '../w2/placeholder.ts';
-import { compactness, parseSizeKey, sizeMatches, placeholderKey, shapeChecks, shapeMask, shapeSheet, stageKeys, stageReport, SHAPE_READ_MAX } from './stages.ts';
+import { compactness, frameEdgeChecks, parseSizeKey, sizeMatches, placeholderKey, shapeChecks, shapeMask, shapeSheet, stageKeys, stageReport, SHAPE_READ_MAX } from './stages.ts';
 
 const RAMPS = { cloth: ['#f0d0d0', '#c08080', '#804040'], skin: ['#f0e0c0', '#c0a070', '#806040'], wood: ['#d0a060', '#a07030', '#604010'], stone: ['#c0c0c0', '#808080', '#404040'], glow: ['#ffffc0', '#ffc040', '#c06000'] };
 const scale = { character: [32, 32], prop: [24, 24], tile: 16, layer: [64, 32], effect: [16, 16], viewmodel: [48, 32], 'ui-icon': [16, 16], vehicle: [32, 32] };
@@ -445,5 +445,42 @@ describe('the size key (docs/STAGES.md §14)', () => {
     expect(sizeMatches(k(24, 14, 31, 1, ';rig=biped:arm=5'), k(24, 14, 31, 1, ';rig=quad:arm=5'))).toBe(false);
     expect(sizeMatches('s1;se:24x14@31p1', k(24, 14))).toBe(false); // a facing more or less
     expect(sizeMatches('abc', 'abc')).toBe(true); expect(sizeMatches('abc', 'abd')).toBe(false); // older digest keys: exact
+  });
+});
+
+describe('frame-edge: a sprite cut off by its frame (#117)', () => {
+  /** A figure standing on the bottom row, with a mace raised `reach` px above its head in the walk's second frame. */
+  const mace = (reach: number, o: { side?: number; line?: boolean } = {}): AssetModule => ({
+    render(ctx) {
+      const R = ctx.dir.pal.cloth, g = new Grid(...ctx.size), up = ctx.state === 'walk' && ctx.frame === 1 ? reach : 0;
+      g.fill(5 + (o.side ?? 0), 6, 6, 10, R[1]);
+      if (up) g.fill(7, Math.max(0, 6 - up), 2, Math.min(6, up), R[0]);
+      return o.line === false ? g : ctx.lib.line(g);
+    },
+    meta: { mirror: true },
+  });
+  const edge = (dir: Direction, m: AssetModule, b: Partial<BriefEntry> = {}) => frameEdgeChecks(render(dir, m, brief({ directions: 1, ...b })), dir);
+  const dir = mkDir();
+
+  test('names the state, facing and frame of a weapon that leaves the frame, and only flags', () => {
+    const [c, ...rest] = edge(dir, mace(9));
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({ id: 'frame-edge', stage: 'shape', status: 'flag' });
+    expect(c.detail).toMatch(/^walk\/s\/1 meets the top edge \(2 px\): probably cut off there/);
+    const rep = stageReport(render(dir, mace(9), brief({ directions: 1 })), dir, { brief: brief({ directions: 1 }) });
+    expect(rep.checks.filter(x => x.id === 'frame-edge')).toEqual([c]);
+  });
+  test('a sprite that fits has no entry: clear of the border, its outer line on it, or standing on the bottom row', () => {
+    expect(edge(dir, mace(3))).toEqual([]);
+    expect(edge(dir, mace(5))).toEqual([]); // the line is on row 0, so the shape is complete
+  });
+  test('with no outer line, or in a blockout, any drawing on the border flags; so do the sides', () => {
+    const none = mkDir({ outer: 'none' });
+    expect(edge(none, mace(6))[0].detail).toContain('walk/s/1 meets the top edge');
+    expect(edge(none, mace(5))).toEqual([]);
+    expect(edge(dir, mace(0, { side: 5, line: false }))[0].detail).toMatch(/meets the right edge \(9 px\)/);
+  });
+  test('art that repeats, fills the frame or fades out over it is left alone', () => {
+    for (const kind of ['tile', 'texture', 'layer', 'effect']) expect(edge(dir, mace(9), { kind }), kind).toEqual([]);
   });
 });

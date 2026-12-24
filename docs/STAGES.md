@@ -253,6 +253,7 @@ from conformance: the first state of the first facing) unless said otherwise:
 | `shape-box` | standing kinds: the shape's height against the placeholder body's height | flag over 15 %, fail over 30 % |
 | `shape-read` | readability at 1×: compactness `4π·area / perimeter²` (perimeter = shape pixels' edges that touch a non-shape pixel) of the stand frame. 1 is a disc: a high value reads as a blob | flag above the threshold; calibrate it on the approved example finals so that none of them flags, and write the measured range in the code's comment |
 | `shape-facings` | assets with more than one facing: two facings that are not mirrors of each other whose masks overlap with IoU ≥ 0.97 | flag (they read the same) |
+| `frame-edge` (#117) | every cell: opaque pixels on the top, left or right border that are not the outer line, so the sprite was probably cut off there; names the state, facing and frame. Not for tiles, tilesets, textures, layers or effects, and the bottom row is left out (figures stand on it, view models run on past it). No entry when nothing reaches the border | flag |
 
 Kinds without a standing pivot skip `shape-pivot` and `shape-box` (status `skip`).
 
