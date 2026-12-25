@@ -1,5 +1,5 @@
 {
-  "release": "0.16.0",
+  "release": "0.17.0",
   "repo": "rstevenson1237/image_tools",
   "packages": {
     "artgen-runtime": {
@@ -7,28 +7,28 @@
       "file": "artgen-runtime-1.6.0.tgz"
     },
     "artgen-primitives": {
-      "version": "0.16.0",
-      "file": "artgen-primitives-0.16.0.tgz"
+      "version": "0.17.0",
+      "file": "artgen-primitives-0.17.0.tgz"
     },
     "artgen-scene": {
-      "version": "0.16.0",
-      "file": "artgen-scene-0.16.0.tgz"
+      "version": "0.17.0",
+      "file": "artgen-scene-0.17.0.tgz"
     },
     "artgen-workflow": {
-      "version": "0.16.0",
-      "file": "artgen-workflow-0.16.0.tgz"
+      "version": "0.17.0",
+      "file": "artgen-workflow-0.17.0.tgz"
     },
     "artgen-imagekit": {
-      "version": "0.16.0",
-      "file": "artgen-imagekit-0.16.0.tgz"
+      "version": "0.17.0",
+      "file": "artgen-imagekit-0.17.0.tgz"
     },
     "artgen-mapgen": {
-      "version": "0.15.0",
-      "file": "artgen-mapgen-0.15.0.tgz"
+      "version": "0.16.0",
+      "file": "artgen-mapgen-0.16.0.tgz"
     },
     "artgen-generate": {
-      "version": "0.16.0",
-      "file": "artgen-generate-0.16.0.tgz"
+      "version": "0.17.0",
+      "file": "artgen-generate-0.17.0.tgz"
     },
     "soundgen": {
       "version": "0.1.0",

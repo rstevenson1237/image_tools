@@ -27,14 +27,14 @@ section for files named by path.
 
 **Releases.** `#artgen-dist` follows `main`. To pin a release, use its tag instead (see the
 [changelog](https://github.com/rstevenson1237/image_tools/blob/main/packages/artgen-dist/CHANGELOG.md)):
-`npx -y github:rstevenson1237/image_tools#artgen-dist-v0.11.0 update`. Release tags never move.
+`npx -y github:rstevenson1237/image_tools#artgen-dist-v0.17.0 update`. Release tags never move.
 
 Then commit `.claude/`, `tools/artgen/`, `.mcp.json`, `CLAUDE.md` and `art/`. Sessions need no network or npm after
 that. Start with `/artgen-direction` (or ask Claude to set the art direction).
 
 - Skills: `artgen` (authoring and the pass pipeline), `art-direction` (setting the look), `asset-production` (briefs, the
   autonomous run, parallel rounds, gallery, approve/feedback, export, restyle), `terrain-map` (tabletop RPG maps: contours,
-  terrain, hex/square grid, labels and symbols, colour and B/W), `dungeon-map` (dungeon and lair maps: rooms, corridors,
+  terrain, hex/square grid, hex maps with an icon in every hex, labels and symbols, colour and B/W), `dungeon-map` (dungeon and lair maps: rooms, corridors,
   doors, hatched rock, ships and water, 10/5 ft grid, numbers, labels and symbols, black and white), `dungeon-design` (a level from a
   concept), `settlement-map` (villages, towns, castles and floor plans), `sound-and-music` (sound effects and tunes with `soundgen`). Agents: `art-reviewer`, `art-maker`. Commands:
   `/artgen-init`, `/artgen-direction`, `/artgen-brief`, `/artgen-make`, `/artgen-review`, `/artgen-feedback`,
@@ -51,7 +51,7 @@ that. Start with `/artgen-direction` (or ask Claude to set the art direction).
   from your browser: review on the pull request there.
 - **Library packages** (code that imports the engine): the release attaches `artgen-runtime`, `artgen-primitives`,
   `artgen-scene`, `artgen-workflow`, `artgen-mapgen` and `soundgen` (sound effects and music, its own version line) as `.tgz` files, installed by URL
-  (`npm install https://github.com/rstevenson1237/image_tools/releases/download/artgen-v0.16.0/artgen-mapgen-0.15.0.tgz`).
+  (`npm install https://github.com/rstevenson1237/image_tools/releases/download/artgen-v0.17.0/artgen-mapgen-0.16.0.tgz`).
   `update` moves such URLs in the repo's `package.json` to the new release.
 
 ## Maps only (`maps/`)

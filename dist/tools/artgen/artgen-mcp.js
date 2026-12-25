@@ -8417,10 +8417,11 @@ function qef(A, b) {
   }
   return d;
 }
-function mesh(sdf, normal, s2) {
+function mesh(sdf, normal, s2, planes = []) {
   const { v, nx, ny, nz, o, h } = s2, X = 1, Y = nx + 1, Z = (nx + 1) * (ny + 1);
   const cellOf = (x, y, z) => (z * ny + y) * nx + x;
   const acc = /* @__PURE__ */ new Map();
+  const held = /* @__PURE__ */ new Map();
   const edges2 = [];
   const point3 = (x, y, z) => [o[0] + x * h, o[1] + y * h, o[2] + z * h];
   for (let z = 0; z <= nz; z++) for (let y = 0; y <= ny; y++) for (let x = 0; x <= nx; x++) {
@@ -8439,6 +8440,7 @@ function mesh(sdf, normal, s2) {
         else hi = t2;
       }
       const t = (lo + hi) / 2, c = [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t], nn = normal(c[0], c[1], c[2]);
+      const on = planes.filter((e) => Math.abs(c[e.axis] - e.at) < h / 256 && nn[e.axis] * e.side > 0.9);
       const u = (ax + 1) % 3, w = (ax + 2) % 3;
       for (const [du, dw] of [[-1, -1], [0, -1], [0, 0], [-1, 0]]) {
         const q = [x, y, z];
@@ -8450,6 +8452,7 @@ function mesh(sdf, normal, s2) {
         if (!e) acc.set(k, e = { p: [], n: [] });
         e.p.push(...c);
         e.n.push(...nn);
+        for (const pl of on) held.set(k, (held.get(k) ?? /* @__PURE__ */ new Set()).add(pl));
       }
     }
   }
@@ -8465,10 +8468,19 @@ function mesh(sdf, normal, s2) {
         b[r] += ni[r] * di;
       }
     }
+    const fixed = [...held.get(k) ?? []];
+    for (const { axis, at: at5 } of fixed) {
+      for (let r = 0; r < 3; r++) b[r] -= A[r * 3 + axis] * (at5 - mean3[axis]);
+      for (let r = 0; r < 3; r++) A[r * 3 + axis] = A[axis * 3 + r] = 0;
+      b[axis] = 0;
+    }
     const d = qef(A, b), cx = k % nx, cy = Math.floor(k / nx) % ny, cz = Math.floor(k / (nx * ny));
     const lo = point3(cx, cy, cz);
     index.set(k, pos.length / 3);
-    for (let a = 0; a < 3; a++) pos.push(Math.min(lo[a] + h, Math.max(lo[a], mean3[a] + d[a])));
+    const at4 = [0, 1, 2].map((a) => Math.min(lo[a] + h, Math.max(lo[a], mean3[a] + d[a])));
+    for (const e of fixed) at4[e.axis] = e.at;
+    for (const e of planes) if ((at4[e.axis] - e.at) * e.side > 0) at4[e.axis] = e.at;
+    pos.push(...at4);
   }
   const idx = [], P2 = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
   const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
@@ -8486,11 +8498,11 @@ function mesh(sdf, normal, s2) {
   }
   return { positions: new Float32Array(pos), indices: new Uint32Array(idx), n: Math.max(nx, ny, nz) - 2, h };
 }
-function contourField(sdf, normal, box2, n, sign = sdf) {
-  return contourOf(sdf, normal, sample2(sign, box2, n));
+function contourField(sdf, normal, box2, n, sign = sdf, planes) {
+  return contourOf(sdf, normal, sample2(sign, box2, n), planes);
 }
-function contourOf(sdf, normal, s2) {
-  const c = timed("contour", () => mesh(sdf, normal, s2));
+function contourOf(sdf, normal, s2, planes) {
+  const c = timed("contour", () => mesh(sdf, normal, s2, planes));
   Object.defineProperty(c, "samples", { value: s2, enumerable: false });
   return c;
 }
@@ -8509,15 +8521,15 @@ function contourBudget(sdf, normal, box2, budget, max2 = 160, o = {}) {
   const sign = o.sign ?? sdf, count = (n) => crossings(sample2(sign, box2, n)), prev = o.from && o.from.samples;
   if (prev && o.from) {
     const half = coarsen(prev, sign), c = crossings(half);
-    if (c && c <= budget) return contourOf(sdf, normal, half);
+    if (c && c <= budget) return contourOf(sdf, normal, half, o.planes);
     for (let n = Math.min(max2, Math.floor(o.from.n / 2)) - 1; n >= 2; n--) {
       const s2 = sample2(sign, box2, n), k = crossings(s2);
-      if (k && k <= budget) return contourOf(sdf, normal, s2);
+      if (k && k <= budget) return contourOf(sdf, normal, s2, o.planes);
     }
-    return contourField(sdf, normal, box2, 4, sign);
+    return contourField(sdf, normal, box2, 4, sign, o.planes);
   }
   let lo = 4;
-  if (count(lo) > budget) return contourField(sdf, normal, box2, lo, sign);
+  if (count(lo) > budget) return contourField(sdf, normal, box2, lo, sign, o.planes);
   let hi = lo;
   while (hi < max2) {
     const next4 = Math.min(max2, hi * 2);
@@ -8532,7 +8544,7 @@ function contourBudget(sdf, normal, box2, budget, max2 = 160, o = {}) {
     if (count(mid) <= budget) lo = mid;
     else hi = mid;
   }
-  return contourField(sdf, normal, box2, lo, sign);
+  return contourField(sdf, normal, box2, lo, sign, o.planes);
 }
 var inside;
 var init_contour = __esm({
@@ -10568,6 +10580,10 @@ var init_parts3d = __esm({
 function kitPieceNames(b) {
   return b.pieces.flatMap((kind) => Array.from({ length: Math.max(1, b.variants?.[kind] ?? 1) }, (_, i) => ({ name: i ? `${kind}_${i + 1}` : kind, kind, variant: i + 1 })));
 }
+function kitEnds(kit2, p2) {
+  const half = kit2.dims.cell / kit2.unit / 2;
+  return (ENDS[p2.kind] ?? []).flatMap((axis) => [-1, 1].map((side2) => ({ axis, at: p2.origin[axis] + side2 * half, side: side2 })));
+}
 function kitLayout(dims, unit5, pieces2, o = {}) {
   if (!(unit5 > 0)) throw new Error("kit: metres per model unit must be positive");
   const joints = [{ name: KIT_ROOT, pivot: [0, 0, 0], kind: "fixed" }];
@@ -10594,7 +10610,7 @@ function kitCellIssue(cell3, unit5, k) {
   const m = (v) => Math.round(v / k * unit5 * 1e4) / 1e4, cells = [.../* @__PURE__ */ new Set([m(Math.floor(voxels)), m(Math.ceil(voxels))])], kk = kitVoxelFix(units, k);
   return `kit: a cell of ${cell3} m is ${Math.round(voxels * 1e3) / 1e3} voxels at k = ${k} (${unit5} m a model unit), not a whole number: use a cell of ${cells.join(" m or ")} m${kk ? `, or k = ${kk}` : ""}`;
 }
-var KIT_PIECES, KIT_ORIGINS, KIT_DEFAULT, KIT_ROOT;
+var KIT_PIECES, KIT_ORIGINS, KIT_DEFAULT, ENDS, KIT_ROOT;
 var init_kit3d = __esm({
   "../artgen-scene/src/anim/kit3d.ts"() {
     "use strict";
@@ -10621,6 +10637,17 @@ var init_kit3d = __esm({
       floor: 0.2,
       pieces: ["floor", "wall", "post", "doorway", "door", "doorway-double", "door-double", "arch", "stairs-down", "ceiling"]
     };
+    ENDS = {
+      floor: [0, 1],
+      ceiling: [0, 1],
+      "stairs-down": [0, 1],
+      "stairs-up": [0, 1],
+      wall: [0],
+      doorway: [0],
+      "doorway-double": [0],
+      arch: [0],
+      portcullis: [0]
+    };
     KIT_ROOT = "kit";
   }
 });
@@ -10635,6 +10662,33 @@ function section(f, origin2, axis, end, half, span, step, inset) {
     out.push({ d, ramp: d <= 0 ? f.paint(p2, f.normal(p2[0], p2[1], p2[2])).ramp.join(",") : void 0 });
   }
   return out;
+}
+function edgeCheck(m, kit2) {
+  const short = /* @__PURE__ */ new Set(), coarse = /* @__PURE__ */ new Set(), past = /* @__PURE__ */ new Set(), mm = (d) => `${Math.round(Math.abs(d) * kit2.unit * 1e5) / 100} mm`;
+  let ends = 0;
+  m.lods.forEach((lod, level2) => {
+    const { positions: P2, indices: I } = lod.result.mesh;
+    for (const p2 of kit2.pieces) for (const { axis, at: at4, side: side2 } of kitEnds(kit2, p2)) {
+      const ji = m.joints.indexOf(p2.name);
+      let reach = -Infinity, off2 = 0;
+      for (let t = 0; t < lod.joint.length; t++) if (lod.joint[t] === ji) for (let q = 0; q < 3; q++) {
+        const d = side2 * (P2[I[t * 3 + q] * 3 + axis] - Math.fround(at4));
+        reach = Math.max(reach, d);
+        if (Math.abs(d) <= ON_EDGE / m.k) off2 = Math.max(off2, Math.abs(d));
+      }
+      if (reach === -Infinity) continue;
+      ends++;
+      const where = `${p2.name}${level2 ? ` LOD${level2}` : ""} at ${side2 < 0 ? "-" : "+"}${axis ? "depth" : "x"}`;
+      if (reach < 0 || off2) (level2 ? coarse : short).add(`${where}: ${mm(reach < 0 ? reach : off2)} off the cell's edge`);
+      else if (reach > 0) past.add(`${where}: ${mm(reach)} past the cell's edge`);
+    }
+  });
+  const flags2 = [...coarse, ...past];
+  return {
+    id: "kit-edges",
+    status: short.size ? "fail" : flags2.length ? "flag" : ends ? "pass" : "skip",
+    detail: short.size ? [...short].join("; ") : flags2.length ? flags2.join("; ") : ends ? `${ends} ends lie exactly on the cell's edge` : "no joining pieces"
+  };
 }
 function kitChecks(m, kit2, o = {}) {
   const out = [], lod0 = m.lods[0], voxel2 = 1 / m.k, unit5 = kit2.unit;
@@ -10684,9 +10738,10 @@ function kitChecks(m, kit2, o = {}) {
     status: fails2.length ? "fail" : flags2.length ? "flag" : pairs2 ? "pass" : "skip",
     detail: fails2.length ? fails2.join("; ") : flags2.length ? flags2.join("; ") : pairs2 ? `${pairs2} joining pairs meet within half a voxel` : "no joining pieces"
   });
+  out.push(edgeCheck(m, kit2));
   return out;
 }
-var JOINS, pct;
+var JOINS, pct, ON_EDGE;
 var init_kit = __esm({
   "../artgen-scene/src/mesh/kit.ts"() {
     "use strict";
@@ -10698,6 +10753,7 @@ var init_kit = __esm({
       ["floor", ["floor", "stairs-down", "stairs-up"], "y"]
     ];
     pct = (n) => `${Math.round(n * 100)} %`;
+    ON_EDGE = 0.1;
   }
 });
 
@@ -40218,8 +40274,8 @@ var VERSION, BUILD_SHA, VERSION_LINE;
 var init_version = __esm({
   "../artgen-cli/src/version.ts"() {
     "use strict";
-    VERSION = true ? "0.16.0" : "dev";
-    BUILD_SHA = true ? "f6f62a7" : void 0;
+    VERSION = true ? "0.17.0" : "dev";
+    BUILD_SHA = true ? "0b94d68" : void 0;
     VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
   }
 });
@@ -41029,7 +41085,8 @@ function meshParts(scene, joints, geometry, budgets, o, from) {
     const g = geometry.get(name);
     if (!g) continue;
     const f = g.field, [x0, y0, z0, x1, y1, z1] = g.bounds;
-    const c = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad2, y0 - pad2, z0 - pad2, x1 + pad2, y1 + pad2, z1 + pad2], budgets[name], void 0, { sign: f.sign, from: from?.get(name) });
+    const piece = scene.kit?.pieces.find((p2) => p2.name === name), planes = piece && kitEnds(scene.kit, piece);
+    const c = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad2, y0 - pad2, z0 - pad2, x1 + pad2, y1 + pad2, z1 + pad2], budgets[name], void 0, { sign: f.sign, from: from?.get(name), planes });
     contours.set(name, c);
     gn = Math.max(gn, c.n);
     gh = Math.min(gh, c.h);
@@ -41253,8 +41310,9 @@ function articulatedDoc(m, o) {
     m.joints.forEach((jn, ji) => {
       const sub6 = partMesh(l, ji);
       if (!sub6.indices.length || !nodeOf.has(jn)) return;
-      const pv = G(P2.joints[ji].pivot), g = glMeshArrays({ ...r, mesh: sub6 }, s2, [cx, cy]), n = g.n;
-      for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) g.pos[v * 3 + a] -= pv[a];
+      const pivot = P2.joints[ji].pivot, pv = G(pivot), g = glMeshArrays({ ...r, mesh: sub6 }, s2, [cx, cy]), n = g.n;
+      if (kit2) for (let v = 0; v < n; v++) g.pos.set([(sub6.positions[v * 3] - pivot[0]) * s2, (sub6.positions[v * 3 + 2] - pivot[2]) * s2, (sub6.positions[v * 3 + 1] - pivot[1]) * s2], v * 3);
+      else for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) g.pos[v * 3 + a] -= pv[a];
       const min = [Infinity, Infinity, Infinity], max2 = [-Infinity, -Infinity, -Infinity];
       for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) {
         min[a] = Math.min(min[a], g.pos[v * 3 + a]);
@@ -41385,7 +41443,7 @@ var GENERATION, now;
 var init_version2 = __esm({
   "../artgen-generate/src/version.ts"() {
     "use strict";
-    GENERATION = 1;
+    GENERATION = 2;
     now = () => globalThis.performance?.now() ?? Date.now();
   }
 });

@@ -18445,8 +18445,8 @@ function describeSettlementFacts(f) {
 }
 
 // ../artgen-cli/src/version.ts
-var VERSION = true ? "0.15.0" : "dev";
-var BUILD_SHA = true ? "f6f62a7" : void 0;
+var VERSION = true ? "0.16.0" : "dev";
+var BUILD_SHA = true ? "0b94d68" : void 0;
 var VERSION_LINE = BUILD_SHA ? `${VERSION} (${BUILD_SHA})` : VERSION;
 
 // ../artgen-cli/src/loop/feedback-bundle.ts
@@ -23507,7 +23507,7 @@ ${MAPS_BUNDLE_USAGE}
   if (cmd === "formats" || cmd === "schema" || cmd === "map" || cmd === "dungeon" || cmd === "settlement" || core2.includes(cmd)) return dispatch([cmd, ...args]);
   throw new Error(`artgen-maps: ${cmd}: not a command here; this bundle has map, dungeon, settlement, formats, schema, ${core2.join(", ")} (--help)`);
 }
-var MAPS_VERSION = `${true ? "0.15.0" : "dev"} (${true ? "f6f62a7" : "unknown"})`;
+var MAPS_VERSION = `${true ? "0.16.0" : "dev"} (${true ? "0b94d68" : "unknown"})`;
 
 // ../artgen-cli/src/maps-bin.ts
 var exit = (code) => process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
