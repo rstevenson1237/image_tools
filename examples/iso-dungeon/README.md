@@ -16,6 +16,9 @@ The knight (8-facing walk cycle) patrols a 9 × 9 crypt room: iso floor tiles wi
 pillars, barrels and rubble (variants), braziers with looping torch flames, an open and a closed chest (states), a
 `bloody` palette-swapped skeleton knight and a pulsing slime.
 
+`art/assets/prop/urn` is a prop with **64 variants**: the brief's `vary` opens the belly's width and the lid, and
+`node tools/artgen/artgen.js sweep urn` draws and checks every one of them. The game does not place it yet.
+
 ```bash
 npm install && npm run dev     # or, inside the image_tools checkout: node ../../node_modules/vite/bin/vite.js
 ```

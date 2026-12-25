@@ -2,7 +2,9 @@
 
 Releases of the committed install (`artgen-dist`) and its modules, the MCP server, the runtime it vendors, the library package files and the Python client. The map engines (`mapgen`, the `maps` module) have a version line of their own, named in each section.
 
-## Unreleased
+## 0.17.0 — 2026-12-24
+
+mapgen 0.15.0 → 0.16.0
 
 - **Hex maps**: a terrain map drawn with an icon in every hex, each the closest fit to the ground generated under it (its terrain
   shares and height). `artgen map new --hexes on`, `map hexmap <id> on|off [--set 0304=volcano,0305=auto]`, `map hexes <id>` (every hex
@@ -14,9 +16,35 @@ Releases of the committed install (`artgen-dist`) and its modules, the MCP serve
   `floorGrid`, `mapTiles` and `hexMap` are compared between Node and Chromium on every change (`npm run accept:mapgen`). Unrounded heights and
   coordinates can differ from 0.16.0 in their last digits, so a stored hash of them may change; in 80 terrain maps and 47 levels, no terrain, hex,
   tile or room did. Settlements keep the engine's own maths.
+- **Kit pieces meet exactly** (#121): the end faces of floors, ceilings, stairs, walls, doorways and arches lie exactly on the cell's edge in a
+  `.kit.glb`. They were up to 0.14 mm off, which showed as a dotted line of background between two pieces. A new check, `kit-edges`, reads the
+  finished mesh and keeps it so.
+- The kit template's post stands 5 mm proud of the walls beside it, so the two no longer flicker (#121). To get this in a kit you already have,
+  make the same edit to its `post` in the recipe.
+- **Generated kits change.** The bytes of every `.kit.glb` differ from 0.16.0, so `artgen-generate`'s `GENERATION` is now 2. A game's cache of
+  generated models and sprites is filled again once. Every other model and sprite keeps its bytes. Run `export --recipes` again after updating.
 - **`frame-edge`**, a stage check that flags a sprite cut off by its frame (#117): drawing on the top, left or right border that is not the
   outer line, named by state, facing and frame. `artgen stages` shows it, a score records it, and `artgen sweep` lists the variants it flags and
   marks them `EDGE` on the sheet. It never fails a gate or a sweep, and skips tiles, tilesets, textures, layers and effects.
+- The web app's stage view reads the verdicts of the `size` gate, as `artgen stages` does. It showed a size nobody had been asked about as approved.
+- The examples now hold a modular kit (`ward-kit`, billboard-crawler) and a prop with 64 variants (`urn`, iso-dungeon) (#122).
+- The runtime stays at 1.6.0 and `soundgen` at 0.1.0.
+
+### Commits
+
+- Docs: hex maps, engine-exact maps, the kit acceptance's variants, soundgen's install check
+- Kit pieces end exactly on the cell's edge, and posts stand proud of the walls (#121)
+- The recorded MCP transcript shows the new frame-edge flag
+- A stage check flags sprites cut off by their frame (#117)
+- Generated maps are the same in every JavaScript engine (#118)
+- The hex icons are osr-vtt's, which takes over from solo_vtt
+- maps: hex maps, an icon in every hex as the closest fit to the generated ground
+
+### mapgen 0.16.0
+
+- Generated maps are the same in every JavaScript engine (#118)
+- The hex icons are osr-vtt's, which takes over from solo_vtt
+- maps: hex maps, an icon in every hex as the closest fit to the generated ground
 
 ## 0.16.0 — 2026-12-23
 

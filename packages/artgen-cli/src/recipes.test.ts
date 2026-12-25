@@ -98,7 +98,7 @@ describe.each(['swamp-topdown', 'iso-dungeon', 'billboard-crawler'])('export --r
       expect(sha(g.glb), `${e.id}: the bundle's model against artgen ${g.rigged ? 'rig' : 'mesh'}`).toBe(sha(readFileSync(cli.glb)));
       expect(e.model).toEqual({ height: g.info.height, bounds: g.info.bounds, clips: g.info.clips, lods: g.info.lods.map(l => l.distance), game: g.info.game });
     }
-    if (name === 'iso-dungeon') expect(Object.values(bundle.recipes).filter(x => x.can.includes('model')).map(x => x.id)).toEqual(['chest', 'barrel', 'pillar', 'brazier', 'rubble']);
+    if (name === 'iso-dungeon') expect(Object.values(bundle.recipes).filter(x => x.can.includes('model')).map(x => x.id)).toEqual(['chest', 'barrel', 'pillar', 'brazier', 'rubble', 'urn']);
     // what the example game has committed is what the export writes now
     const files = ['public/assets/recipes', 'src/art/recipes.ts'];
     expect(snapshot(join(EXAMPLES, name), files)).toEqual(snapshot(p.root, files));
@@ -114,7 +114,7 @@ describe('billboard-crawler: models from the bundle and at build time', () => {
     expect(e).toMatchObject({ status: 'draft', version: 'base.v3', can: ['model', 'rigged', 'sprites'] });
     // the hamper (A5) is a static model, also a draft
     expect(bundle.recipes.hamper).toMatchObject({ status: 'draft', can: ['model', 'sprites'] });
-    expect(Object.values(bundle.recipes).filter(x => x.id !== 'warden' && x.id !== 'hamper').every(x => x.model === undefined && x.can.join() === 'sprites')).toBe(true);
+    expect(Object.values(bundle.recipes).filter(x => !['warden', 'hamper', 'ward-kit'].includes(x.id)).every(x => x.model === undefined && x.can.join() === 'sprites')).toBe(true);
     const g = generateModel({ entry: e, module: await load<AssetModule>(p, e.module) }, bundle.direction);
     const cli = await rigExport(openAsset(join(p.art, 'assets/character/warden')), { out: mkdtempSync(join(tmpdir(), 'artgen-recipes-rig-')) });
     expect(sha(g.glb)).toBe(sha(readFileSync(cli.glb)));
@@ -132,7 +132,7 @@ describe('billboard-crawler: models from the bundle and at build time', () => {
     const p = copyOf('billboard-crawler'), packs = snapshot(p.root, ['public/assets/main']);
     const before = readFileSync(join(EXAMPLES, 'billboard-crawler/src/art/assets.ts'), 'utf8');
     const r = await exportPacks(p, { models: true });
-    expect(r.models!.models.map(m => [m.id, m.file, m.rigged])).toEqual([['warden', 'public/assets/models/warden.rigged.glb', true], ['hamper', 'public/assets/models/hamper.mesh.glb', false]]);
+    expect(r.models!.models.map(m => [m.id, m.file, m.rigged])).toEqual([['warden', 'public/assets/models/warden.rigged.glb', true], ['hamper', 'public/assets/models/hamper.mesh.glb', false], ['ward-kit', 'public/assets/models/ward-kit.kit.glb', false]]);
     const cli = await rigExport(openAsset(join(p.art, 'assets/character/warden')), { out: mkdtempSync(join(tmpdir(), 'artgen-recipes-rig-')) });
     expect(sha(readFileSync(join(p.root, 'public/assets/models/warden.rigged.glb')))).toBe(sha(readFileSync(cli.glb)));
     expect(snapshot(p.root, ['public/assets/main'])).toEqual(packs);

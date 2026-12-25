@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "generator": "artgen 0.14.0",
-  "generation": 1,
+  "generator": "artgen 0.17.0",
+  "generation": 2,
   "direction": {
     "theme": {
       "pitch": "Bogwatch - a top-down swamp roguelike. You are a lantern-bearer wading through a drowned marsh at dusk, fighting bog goblins, leeches and will-o'-wisps. The lantern is the only warm light: everything else is rot greens, bone whites and fog.",

@@ -1093,6 +1093,26 @@ text: [
     "why": "in pack main",
     "blind": 5,
     "belowBar": true
+  },
+  {
+    "id": "urn",
+    "kind": "prop",
+    "path": "art/assets/prop/urn",
+    "issues": [],
+    "imageTokens": 6132,
+    "status": "approved",
+    "final": "finish.v1",
+    "score": 6.5,
+    "gate": true,
+    "next": {
+      "action": "ready",
+      "final": "finish.v1",
+      "best": "base.v4",
+      "issues": [],
+      "why": "approved by the user; nothing newer since"
+    },
+    "why": "approved; ready to export",
+    "blind": 6.5
   }
 ]
 
@@ -1235,9 +1255,9 @@ image image/png: 268x64 sha256:dc35eed82f3f9ff8
 ### analytics {}
 text: # torchdeep: pipeline analytics
 
-10 assets. Price basis: $4/M input (review images, measured input), $20/M output (code; estimated at 3.5 chars/token unless measured).
+11 assets. Price basis: $4/M input (review images, measured input), $20/M output (code; estimated at 3.5 chars/token unless measured).
 
-Totals: 14818 output tok, 45725 review-image tok, est. $0.479. Average gain from revisions +1.3, from the finishing pass +0.1.
+Totals: 16958 output tok, 48406 review-image tok, est. $0.533. Average gain from revisions +1.36, from the finishing pass +0.09.
 
 The cost leaves out what the agents read (skills, direction, rigs): record each spawn with `artgen tokens <ids> --tokens <n> --phase make|review` to count it.
 
@@ -1245,10 +1265,11 @@ The cost leaves out what the agents read (skills, direction, rigs): record each 
 
 | Pass | n | Mean score | Mean Δ | Regressed | Gate pass | Output tok | Review tok | Mean wall s |
 |---|---|---|---|---|---|---|---|---|
-| r1 | 10 | 5.1 | - | 0 | 9/10 | 6462 | 5766 | 18 |
-| r2 | 10 | 5.95 | +0.85 | 1 | 9/10 | 3028 | 7725 | 14 |
-| r3 | 10 | 6.25 | +0.3 | 2 | 9/10 | 2077 | 10213 | 13 |
-| f | 10 | 6.45 | +0.05 | 0 | 10/10 | 1370 | 10222 | 13 |
+| r1 | 11 | 5.05 | - | 0 | 10/11 | 7330 | 6067 | 18 |
+| r2 | 11 | 5.91 | +0.86 | 1 | 10/11 | 3464 | 8194 | 14 |
+| r3 | 11 | 6.23 | +0.32 | 2 | 10/11 | 2431 | 10850 | 14 |
+| r4 | 1 | 6.5 | +0.5 | 0 | 1/1 | 359 | 637 | 21 |
+| f | 11 | 6.45 | +0.05 | 0 | 11/11 | 1493 | 10859 | 14 |
 | u | 3 | 6.5 | +0.83 | 0 | 3/3 | 1153 | 5402 | 8 |
 | f2+ | 5 | 6.6 | +0.1 | 0 | 5/5 | 728 | 6397 | 13 |
 
@@ -1266,6 +1287,7 @@ The cost leaves out what the agents read (skills, direction, rigs): record each 
 | brazier | prop | 3.5 | 6 | 6.5 | +2.5 | +0.5 | 4 | 949 | 1656 | $0.0256 |
 | rubble | prop | 3.5 | 5.5 | 6.5 | +2 | +0 | 6 | 1419 | 2688 | $0.0391 |
 | floor | tile | 5.5 | 6 | 6.5 | +0.5 | +0 | 8 | 2260 | 17354 | $0.1146 |
+| urn | prop | 4.5 | 6.5 | 6.5 | +2 | +0 | 5 | 2140 | 2681 | $0.0535 |
 
 ## Cost by kind
 
@@ -1274,7 +1296,7 @@ The cost leaves out what the agents read (skills, direction, rigs): record each 
 | character | 2 | 7 | $0.0600 | 4.5 |
 | creature | 1 | 6.5 | $0.0400 | 4 |
 | effect | 1 | 7 | $0.0400 | 4 |
-| prop | 5 | 6.5 | $0.0300 | 4.6 |
+| prop | 6 | 6.5 | $0.0300 | 4.67 |
 | tile | 1 | 6.5 | $0.1100 | 8 |
 
 ## Cost by size
@@ -1284,20 +1306,21 @@ The cost leaves out what the agents read (skills, direction, rigs): record each 
 | character | 2 | 7 | $0.0600 | 4.5 |
 | creature | 1 | 6.5 | $0.0400 | 4 |
 | effect | 1 | 7 | $0.0400 | 4 |
-| prop | 5 | 6.5 | $0.0300 | 4.6 |
+| prop | 6 | 6.5 | $0.0300 | 4.67 |
 | tile | 1 | 6.5 | $0.1100 | 8 |
 
 ## Cost by view
 
 | view | n | Mean final | Mean cost | Mean passes |
 |---|---|---|---|---|
-| iso | 10 | 6.65 | $0.0500 | 4.8 |
+| iso | 11 | 6.64 | $0.0500 | 4.82 |
 
 ## Cost by importance
 
 | importance | n | Mean final | Mean cost | Mean passes |
 |---|---|---|---|---|
 | standard | 10 | 6.65 | $0.0500 | 4.8 |
+| hero | 1 | 6.5 | $0.0500 | 5 |
 
 ## First-pass quality by template
 
@@ -1306,7 +1329,7 @@ The cost leaves out what the agents read (skills, direction, rigs): record each 
 | topdown/character-walk | 1 | 5.5 |
 | iso/character | 2 | 5.5 |
 | iso/effect | 1 | 5.5 |
-| iso/prop | 5 | 4.7 |
+| iso/prop | 6 | 4.67 |
 | iso/tile | 1 | 5.5 |
 
 ## Regressions
@@ -1317,13 +1340,13 @@ The cost leaves out what the agents read (skills, direction, rigs): record each 
 
 ## User revisions
 
-5 feedback rounds over 10 finished assets (rate 0.4); by route: base 3, finish 2.
+5 feedback rounds over 11 finished assets (rate 0.36); by route: base 3, finish 2.
 
 ## Model / effort per stage
 
 | Model | Effort | Passes | Mean Δ | Δ per 1k tok |
 |---|---|---|---|---|
-| default | default | 48 | +0.39 | 0.248 |
+| default | default | 53 | +0.4 | 0.26 |
 
 ## Review tiers
 
@@ -1331,15 +1354,16 @@ Passes by the model that scored them (`models.reviewEarly` for r1/r2, `models.re
 
 | Reviewer model | Passes | n | Mean Δ | Δ per 1k tok |
 |---|---|---|---|---|
-| default | f, r, u | 48 | +0.39 | 0.248 |
+| default | f, r, u | 53 | +0.4 | 0.26 |
 
 ## Review independence
 
-Scores by reviewer: unrecorded 46, self 2. Blind re-scores: 1, mean gap +1.5 (own − blind), 1 more than 1 point apart.
+Scores by reviewer: unrecorded 46, self 2, art-reviewer 5. Blind re-scores: 2, mean gap +0.75 (own − blind), 1 more than 1 point apart.
 
 | Asset | Final | Own | Blind | Gap |
 |---|---|---|---|---|
 | floor | finish.v3 | 6.5 | 5 | +1.5 |
+| urn | finish.v1 | 6.5 | 6.5 | +0 |
 
 ## Budget suggestions
 
@@ -1578,7 +1602,8 @@ text: {
         "pillar",
         "brazier",
         "rubble",
-        "floor"
+        "floor",
+        "urn"
       ],
       "drafts": []
     }
@@ -1594,7 +1619,13 @@ text: {
       "status": "in-pipeline"
     }
   ],
-  "contracts": []
+  "contracts": [
+    {
+      "id": "urn",
+      "change": "created",
+      "notes": []
+    }
+  ]
 }
 
 ### restyle {}
@@ -1602,7 +1633,7 @@ text: {
   "from": 1,
   "to": 2,
   "sheet": "art/sheets/restyle-v1-v2.png",
-  "tokens": 1141,
+  "tokens": 1288,
   "assets": [
     {
       "id": "skeleton-knight",
@@ -1766,10 +1797,31 @@ text: {
           "decorate"
         ]
       }
+    },
+    {
+      "id": "urn",
+      "final": "finish.v1",
+      "changedPct": 19.5,
+      "tokenSame": 1,
+      "consistent": true,
+      "gate": true,
+      "stale": [],
+      "stages": {
+        "same": [
+          "placeholder",
+          "shape",
+          "size",
+          "lighting",
+          "animation"
+        ],
+        "changed": [
+          "decorate"
+        ]
+      }
     }
   ]
 }
-image image/png: 904x946 sha256:aece3e9f807b98ce
+image image/png: 904x1068 sha256:090af1e04d090aed
 
 ### pass_status {"asset":"../../etc"} (isError)
 text: asset path ../../etc is outside art/ (sandbox)

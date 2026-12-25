@@ -10,7 +10,7 @@
  *   clips    each state's clip sampled at `keys` points, as joint values
  *   frame    glTF's: metres, y up, the model facing +z, the root part's footprint centre on the ground at the origin
  */
-import { KIT_ORIGINS, KIT_ROOT, type KitLayout } from '../anim/kit3d.ts';
+import { KIT_ORIGINS, KIT_ROOT, kitEnds, type KitLayout } from '../anim/kit3d.ts';
 import { applyRigid, axisAngle, clampJoint, DEFAULT_AXIS, invertRigid, jointMove, type Articulation, type JointDef } from '../anim/parts3d.ts';
 import type { DirContext } from '../direction.ts';
 import { Scene3D, type Spec3, type V3 } from '../t2/scene3d.ts';
@@ -137,7 +137,9 @@ function meshParts(scene: Scene3D, joints: string[], geometry: Map<string, PartG
     const g = geometry.get(name);
     if (!g) continue;
     const f = g.field, [x0, y0, z0, x1, y1, z1] = g.bounds;
-    const c: Contour = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budgets[name], undefined, { sign: f.sign, from: from?.get(name) });
+    // a kit's piece ends exactly on its cell's edge, so nothing shows between two pieces side by side
+    const piece = scene.kit?.pieces.find(p => p.name === name), planes = piece && kitEnds(scene.kit!, piece);
+    const c: Contour = contourBudget(f.sdf, (x, y, z) => f.normal(x, y, z), [x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], budgets[name], undefined, { sign: f.sign, from: from?.get(name), planes });
     contours.set(name, c);
     gn = Math.max(gn, c.n); gh = Math.min(gh, c.h);
     const ji = joints.indexOf(name), paint: Solid[] = [], key = new Int32Array(c.indices.length / 3), solid = new Map(f.solids.map((x, i) => [x, i]));
@@ -392,8 +394,10 @@ export function articulatedDoc(m: ArticulatedModel, o: ArticulatedGlbOptions): G
     m.joints.forEach((jn, ji) => {
       const sub = partMesh(l, ji);
       if (!sub.indices.length || !nodeOf.has(jn)) return;
-      const pv = G(P.joints[ji].pivot), g = glMeshArrays({ ...r, mesh: sub }, s, [cx, cy]), n = g.n;
-      for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) g.pos[v * 3 + a] -= pv[a];
+      const pivot = P.joints[ji].pivot, pv = G(pivot), g = glMeshArrays({ ...r, mesh: sub }, s, [cx, cy]), n = g.n;
+      // a kit's positions are taken from the pivot before they are scaled, so a face on the cell's edge is written exactly there
+      if (kit) for (let v = 0; v < n; v++) g.pos.set([(sub.positions[v * 3] - pivot[0]) * s, (sub.positions[v * 3 + 2] - pivot[2]) * s, (sub.positions[v * 3 + 1] - pivot[1]) * s], v * 3);
+      else for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) g.pos[v * 3 + a] -= pv[a];
       const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
       for (let v = 0; v < n; v++) for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], g.pos[v * 3 + a]); max[a] = Math.max(max[a], g.pos[v * 3 + a]); }
       const attributes = {

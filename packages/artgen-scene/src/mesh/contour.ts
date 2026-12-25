@@ -93,11 +93,16 @@ function qef(A: number[], b: V3): V3 {
   return d;
 }
 
-function mesh(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, s: Samples): Contour & { n: number } {
+/** A plane the surface ends in: across `axis`, at `at`, with nothing beyond it on `side`. */
+export interface EndPlane { axis: 0 | 1 | 2; at: number; side: 1 | -1 }
+
+function mesh(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, s: Samples, planes: readonly EndPlane[] = []): Contour & { n: number } {
   const { v, nx, ny, nz, o, h } = s, X = 1, Y = nx + 1, Z = (nx + 1) * (ny + 1);
   const cellOf = (x: number, y: number, z: number) => (z * ny + y) * nx + x;
   // per cell: the crossings on its edges (point, normal)
   const acc = new Map<number, { p: number[]; n: number[] }>();
+  // per cell: the end planes its crossings lie on
+  const held = new Map<number, Set<EndPlane>>();
   const edges: [number, number, number, number, boolean][] = []; // x, y, z, axis, inside at the lower end
   const point = (x: number, y: number, z: number): V3 => [o[0] + x * h, o[1] + y * h, o[2] + z * h];
   for (let z = 0; z <= nz; z++) for (let y = 0; y <= ny; y++) for (let x = 0; x <= nx; x++) {
@@ -116,6 +121,7 @@ function mesh(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, s: Samp
         if (inside(d) === a) lo = t; else hi = t;
       }
       const t = (lo + hi) / 2, c: V3 = [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t], nn = normal(c[0], c[1], c[2]);
+      const on = planes.filter(e => Math.abs(c[e.axis] - e.at) < h / 256 && nn[e.axis] * e.side > 0.9);
       // the four cells sharing this edge
       const u = (ax + 1) % 3, w = (ax + 2) % 3;
       for (const [du, dw] of [[-1, -1], [0, -1], [0, 0], [-1, 0]]) {
@@ -126,6 +132,7 @@ function mesh(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, s: Samp
         let e = acc.get(k);
         if (!e) acc.set(k, (e = { p: [], n: [] }));
         e.p.push(...c); e.n.push(...nn);
+        for (const pl of on) held.set(k, (held.get(k) ?? new Set()).add(pl));
       }
     }
   }
@@ -139,10 +146,21 @@ function mesh(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, s: Samp
       const ni = [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]], di = ni[0] * (p[i * 3] - mean[0]) + ni[1] * (p[i * 3 + 1] - mean[1]) + ni[2] * (p[i * 3 + 2] - mean[2]);
       for (let r = 0; r < 3; r++) { for (let c = 0; c < 3; c++) A[r * 3 + c] += ni[r] * ni[c]; b[r] += ni[r] * di; }
     }
+    // a vertex of an end plane stays in it: that coordinate is known, and the fit solves the others
+    const fixed = [...(held.get(k) ?? [])];
+    for (const { axis, at } of fixed) {
+      for (let r = 0; r < 3; r++) b[r] -= A[r * 3 + axis] * (at - mean[axis]);
+      for (let r = 0; r < 3; r++) A[r * 3 + axis] = A[axis * 3 + r] = 0;
+      b[axis] = 0;
+    }
     const d = qef(A, b), cx = k % nx, cy = Math.floor(k / nx) % ny, cz = Math.floor(k / (nx * ny));
     const lo = point(cx, cy, cz);
     index.set(k, pos.length / 3);
-    for (let a = 0; a < 3; a++) pos.push(Math.min(lo[a] + h, Math.max(lo[a], mean[a] + d[a])));
+    const at: V3 = [0, 1, 2].map(a => Math.min(lo[a] + h, Math.max(lo[a], mean[a] + d[a]))) as V3;
+    for (const e of fixed) at[e.axis] = e.at;
+    // nothing is beyond an end plane, so a vertex the fit threw past one goes back to it
+    for (const e of planes) if ((at[e.axis] - e.at) * e.side > 0) at[e.axis] = e.at;
+    pos.push(...at);
   }
   const idx: number[] = [], P = (i: number): V3 => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
   const d2 = (a: V3, b: V3) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
@@ -159,12 +177,12 @@ function mesh(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, s: Samp
 }
 
 /** Contour a field in a box at `n` cells along its longest side. */
-export function contourField(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, box: [number, number, number, number, number, number], n: number, sign: Sdf = sdf): Contour {
-  return contourOf(sdf, normal, sample(sign, box, n));
+export function contourField(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, box: [number, number, number, number, number, number], n: number, sign: Sdf = sdf, planes?: readonly EndPlane[]): Contour {
+  return contourOf(sdf, normal, sample(sign, box, n), planes);
 }
 
-function contourOf(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, s: Samples): Contour {
-  const c = timed('contour', () => mesh(sdf, normal, s));
+function contourOf(sdf: Sdf, normal: (x: number, y: number, z: number) => V3, s: Samples, planes?: readonly EndPlane[]): Contour {
+  const c = timed('contour', () => mesh(sdf, normal, s, planes));
   Object.defineProperty(c, 'samples', { value: s, enumerable: false });
   return c;
 }
@@ -193,6 +211,8 @@ export interface ContourOptions {
    * the grid down a cell at a time while it is over the budget.
    */
   from?: Contour;
+  /** Planes the surface ends in (a kit piece's cell edges): their vertices lie exactly in them. */
+  planes?: readonly EndPlane[];
 }
 
 /**
@@ -205,18 +225,18 @@ export function contourBudget(sdf: Sdf, normal: (x: number, y: number, z: number
   if (prev && o.from) {
     // half the cells, then a cell fewer at a time, down to 2 (a level must fit its budget, and keep its surface)
     const half = coarsen(prev, sign), c = crossings(half);
-    if (c && c <= budget) return contourOf(sdf, normal, half);
+    if (c && c <= budget) return contourOf(sdf, normal, half, o.planes);
     for (let n = Math.min(max, Math.floor(o.from.n / 2)) - 1; n >= 2; n--) {
       const s = sample(sign, box, n), k = crossings(s);
-      if (k && k <= budget) return contourOf(sdf, normal, s);
+      if (k && k <= budget) return contourOf(sdf, normal, s, o.planes);
     }
-    return contourField(sdf, normal, box, 4, sign);
+    return contourField(sdf, normal, box, 4, sign, o.planes);
   }
   let lo = 4;
-  if (count(lo) > budget) return contourField(sdf, normal, box, lo, sign);
+  if (count(lo) > budget) return contourField(sdf, normal, box, lo, sign, o.planes);
   let hi = lo;
   while (hi < max) { const next = Math.min(max, hi * 2); if (count(next) > budget) { hi = next; break; } lo = hi = next; }
   // count(lo) fits; count(hi) does not, unless hi = lo = max
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (count(mid) <= budget) lo = mid; else hi = mid; }
-  return contourField(sdf, normal, box, lo, sign);
+  return contourField(sdf, normal, box, lo, sign, o.planes);
 }

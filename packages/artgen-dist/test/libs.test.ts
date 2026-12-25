@@ -106,7 +106,7 @@ describe('library packages', () => {
     `);
     const r = node(['use.mjs']);
     expect(r.status, r.stderr).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual({ errors: 0, svg: true, maps: 'function', settlements: 'function', scene: true, primitives: 'function', rng: true, traced: 1, runtime: RUNTIME_VERSION, adapter: 'function', generate: [VERSION, 1, 'function', 'function', 'function', 16], soundgen: [SOUNDGEN_VERSION, 1, true] });
+    expect(JSON.parse(r.stdout)).toEqual({ errors: 0, svg: true, maps: 'function', settlements: 'function', scene: true, primitives: 'function', rng: true, traced: 1, runtime: RUNTIME_VERSION, adapter: 'function', generate: [VERSION, 2, 'function', 'function', 'function', 16], soundgen: [SOUNDGEN_VERSION, 1, true] });
   });
 
   test('a TypeScript consumer type-checks against the declarations, with the library check on', () => {

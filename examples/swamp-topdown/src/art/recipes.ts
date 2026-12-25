@@ -7,7 +7,7 @@ const base: string = (import.meta as unknown as { env?: { BASE_URL?: string } })
 export const RecipeBundle = `${base}assets/recipes/recipes.json`;
 
 /** The bundle's format and generation (a cache of generated results belongs to one generation). */
-export const RecipeFormat = { format: 1, generation: 1, directionHash: "77dc4a79cc78cb17" } as const;
+export const RecipeFormat = { format: 1, generation: 2, directionHash: "77dc4a79cc78cb17" } as const;
 
 export const Recipes = {
   "lantern-bearer": { id: "lantern-bearer", kind: "character", status: "approved", can: ["sprites"], params: ["coat"] },

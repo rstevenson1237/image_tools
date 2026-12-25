@@ -1,0 +1,8 @@
+{
+  "id": "ward-kit",
+  "template": "fp/kit",
+  "review": {
+    "scale": 4,
+    "sym": "none"
+  }
+}

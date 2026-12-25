@@ -26,7 +26,8 @@ def test_status_and_direction(project, cli):
     ag = Artgen(project, cli=cli)
     rows = ag.status()
     assert {r["id"] for r in rows} >= {"hero", "skeleton-knight", "floor"}
-    assert all(r["status"] == "exported" for r in rows)
+    # the urn (#122) is for the recipe bundle, not for the pack
+    assert all(r["status"] == "exported" for r in rows if r["id"] != "urn")
     assert ag.direction()["locked"]["id"]
     assert [r["id"] for r in ag.status("slime")] == ["slime"]
 

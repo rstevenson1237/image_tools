@@ -924,7 +924,7 @@ joint under its piece. So `buildArticulated` meshes a kit, part by part, into on
 |---|---|
 | The piece list, origins, `KIT_DEFAULT`, `kitPieceNames`, `kitLayout`, `kitFromBrief` (refuses a cell that is not a whole number of voxels, naming the nearest cells and a `k` that would be), `kitCellIssue` | `artgen-scene/src/anim/kit3d.ts`; `ctx.lib.kit` (`PIECES`, `DEFAULT`, `ORIGINS`, `pieces`, `layout`) |
 | `t2.scene3d({ k, kit })`: the scene keeps the layout (`Scene3D.kit`), meshes in its bind pose, and takes its metres per unit from it (`Scene3D.unit`, also an option of its own) | `artgen-scene/src/t2/scene3d.ts`, `direction.ts` (`metresPerUnit`) |
-| `kitChecks`: `kit-pieces`, `kit-look`, `kit-cell`, `kit-seams` | `artgen-scene/src/mesh/kit.ts` |
+| `kitChecks`: `kit-pieces`, `kit-look`, `kit-cell`, `kit-seams`, `kit-edges` (since 0.17.0) | `artgen-scene/src/mesh/kit.ts` |
 | `articulatedGlb(m, { kit })`: each piece a root node at the origin, its meshes about its own origin, the empty root left out, `extras.artgen.form: 'kit'` and `extras.artgen.kit` | `artgen-scene/src/mesh/articulated.ts` (`kitInfo`) |
 | `kind: kit` and the brief's `kit` block (validated; `mesh.look: baked` refused); `generateModel` returns `form: 'kit'` and `info.kit`; `RecipeEntry.can` has `'kit'` and `RecipeEntry.kit` repeats the dimensions and pieces; `ModelKit` in the declarations | `artgen-core/src/w2/briefs.ts`, `model.ts`, `artgen-generate`, `artgen-workflow/src/recipes.ts` (the bundle schema, with `model.parts` too) |
 | `artgen mesh` writes `<id>.kit.glb`; `export --models` writes it and lists `form` and `kit` in `Models` | `artgen-cli/src/mesh.ts`, `recipes.ts`, `artgen-core/src/w2/pack.ts` |
@@ -946,6 +946,15 @@ Where it differs from the design, or adds to it:
 - **Names without dots.** three.js's `GLTFLoader` strips `.` from node names (and its animation tracks find nodes by
   name), so variants are `wall_2`, `wall_3` (not `wall.2`) and leaves `door_leaf`, `door-double_l`, `door-double_r`,
   `portcullis_gate`.
+- **Exact ends (0.17.0, issue #121).** Contouring left a piece's end faces up to 0.14 mm off the cell's edge, which showed
+  as a dotted line of background between two pieces. A vertex of an end face is now placed exactly in the cell-edge plane
+  (`planes` in `artgen-scene/src/mesh/contour.ts`, from `kitEnds`), so every joining piece spans the cell exactly in the
+  written file. `kit-edges` reads the finished mesh: it fails a piece that stops short of the edge, and flags one that
+  reaches past it or a coarser level that stops short. This changed the bytes of kits only, and raised `GENERATION` to 2. With
+  antialiasing (MSAA) a renderer can still show a faint dark line where a piece's end face ties with its neighbour's edge;
+  it is not a gap, and an overlap of 0.01 % hides it.
+- **A post stands proud.** The template's post core stands 5 mm out from the walls beside it. When their faces lay in one
+  plane, they flickered. A kit made from an earlier template keeps its flush post until its recipe is edited the same way.
 - **Origins.** A ceiling's origin is its cell's centre on the ground, like the floor's, with the slab hung at the wall's
   height, so a level builder places every piece of a cell at the same point.
 - **Budget.** A kit's default budget is 8,000 triangles (a dozen pieces or more), shared by surface as for any

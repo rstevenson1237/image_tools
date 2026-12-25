@@ -28,6 +28,10 @@ three's `GLTFLoader` through the runtime's `riggedModel`, plays its walk, turns 
 The warden itself is still in the pipeline: its finish waits for a blind review by a fresh reviewer, which the
 authoring agent may not give itself, so its sprites are not in the pack yet; the model needs no approval to export.
 
+`art/assets/kit/ward-kit` is a **modular kit**: floor, ceiling, wall, corner post, single and double doorways with their
+doors, an arch and stairs on a 2 m cell, with three variants of the floor and three of the wall (one has the barred window).
+`node tools/artgen/artgen.js mesh ward-kit` writes it as one `.kit.glb`, a named mesh per piece. The game does not use it yet; its rooms are still flat textures.
+
 ```bash
 npm install && npm run dev     # or, inside the image_tools checkout: node ../../node_modules/vite/bin/vite.js
 ```

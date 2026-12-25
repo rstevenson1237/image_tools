@@ -7,7 +7,7 @@ const base: string = (import.meta as unknown as { env?: { BASE_URL?: string } })
 export const RecipeBundle = `${base}assets/recipes/recipes.json`;
 
 /** The bundle's format and generation (a cache of generated results belongs to one generation). */
-export const RecipeFormat = { format: 1, generation: 1, directionHash: "856b27f69efbd4d8" } as const;
+export const RecipeFormat = { format: 1, generation: 2, directionHash: "856b27f69efbd4d8" } as const;
 
 export const Recipes = {
   ghoul: { id: "ghoul", kind: "creature", status: "approved", can: ["sprites"], params: ["cloth","item","hood"] },
@@ -20,6 +20,7 @@ export const Recipes = {
   linoleum: { id: "linoleum", kind: "tile", status: "approved", can: ["sprites"], params: ["scuffs"] },
   "ward-wall": { id: "ward-wall", kind: "texture", status: "approved", can: ["sprites"], params: [] },
   "pill-bottle": { id: "pill-bottle", kind: "ui-icon", status: "approved", can: ["sprites"], params: [] },
+  "ward-kit": { id: "ward-kit", kind: "kit", status: "approved", can: ["model","kit","sprites"], params: [] },
 } as const;
 
 export type RecipeId = keyof typeof Recipes;

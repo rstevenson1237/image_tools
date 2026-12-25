@@ -7,7 +7,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { kitCellIssue, kitPieceNames, KIT_DEFAULT, RECIPES_SCHEMA, validateBrief, validateJson } from 'artgen-core';
+import { glbAccessor, kitCellIssue, kitPieceNames, KIT_DEFAULT, RECIPES_SCHEMA, validateBrief, validateJson } from 'artgen-core';
 import { directionHash, generateModel, requestKey } from 'artgen-generate';
 import { loadNodes } from './glb.testkit.ts';
 import { openAsset, versionsIn } from './asset.ts';
@@ -54,6 +54,34 @@ describe('the bench crypt kit', () => {
     expect(acc.min[0]).toBeCloseTo(-1, 1); expect(acc.max[0]).toBeCloseTo(1, 1);
     expect(acc.min[1]).toBeCloseTo(0, 1); expect(acc.max[1]).toBeCloseTo(3, 1);
     expect(acc.min[2]).toBeCloseTo(-0.2, 1); expect(acc.max[2]).toBeCloseTo(0.2, 1);
+    // every joining piece ends exactly on the cell's edge as written, so two set a cell apart leave no gap (issue #121)
+    expect(text).toMatch(/pass kit-edges +32 ends lie exactly on the cell's edge/);
+    const extent = (name: string) => { const a = g.json.accessors[g.json.meshes.find((m: any) => m.name === `${name}_LOD0`).primitives[0].attributes.POSITION]; return { min: a.min as number[], max: a.max as number[] }; };
+    for (const n of names.filter(n => !/^(post|door|door-double)$/.test(n))) {
+      const e = extent(n), axes = /^(floor|ceiling|stairs)/.test(n) ? [0, 2] : [0];
+      expect(axes.map(a => [e.min[a], e.max[a]]), n).toEqual(axes.map(() => [-1, 1]));
+    }
+    // a post's core stands 3 to 8 mm proud of the walls beside it, on all four sides
+    const face = Math.max(...names.filter(n => /^(wall|arch|doorway)/.test(n)).map(n => extent(n).max[2]));
+    const P = glbAccessor(g, g.json.meshes.find((m: any) => m.name === 'post_LOD0').primitives[0].attributes.POSITION).data;
+    for (const a of [0, 2]) for (const side of [-1, 1]) {
+      const core = [...P].filter((v, i) => i % 3 === a && v * side > 0.19 && v * side < 0.25).map(v => v * side - face);
+      expect(core.length).toBeGreaterThan(0);
+      expect(Math.min(...core)).toBeGreaterThan(0.003);
+      expect(Math.max(...core)).toBeLessThan(0.008);
+    }
+  }, 180_000);
+
+  test('kit-edges fails on a wall that stops 1 cm short of the cell, which kit-seams lets through', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'artgen-kit-short-')), file = join(dir, 'base.v1.js');
+    cpSync(BAD, dir, { recursive: true });
+    const b = JSON.parse(readFileSync(join(dir, 'brief.json'), 'utf8')), src = readFileSync(file, 'utf8'), short = src.replace('ox, oy, oz + H / 2, C / 2, T / 2, H / 2)', 'ox, oy, oz + H / 2, C / 2 - 0.1, T / 2, H / 2)');
+    expect(short).not.toBe(src);
+    writeFileSync(file, short);
+    writeFileSync(join(dir, 'brief.json'), JSON.stringify({ ...b, direction: join(BAD, b.direction) }));
+    const { out } = await run('mesh', dir, '--out', join(dir, 'out'));
+    expect(out).toMatch(/FAIL kit-edges +wall at -x: 10 mm off the cell's edge/);
+    expect(out).not.toMatch(/FAIL kit-seams.*wall\|wall/);
   }, 180_000);
 
   test('kit-seams fails on a kit whose doorway is built with a thinner wall', async () => {
