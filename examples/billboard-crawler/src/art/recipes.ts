@@ -20,6 +20,7 @@ export const Recipes = {
   linoleum: { id: "linoleum", kind: "tile", status: "approved", can: ["sprites"], params: ["scuffs"] },
   "ward-wall": { id: "ward-wall", kind: "texture", status: "approved", can: ["sprites"], params: [] },
   "pill-bottle": { id: "pill-bottle", kind: "ui-icon", status: "approved", can: ["sprites"], params: [] },
+  "ward-kit": { id: "ward-kit", kind: "kit", status: "approved", can: ["model","kit","sprites"], params: [] },
 } as const;
 
 export type RecipeId = keyof typeof Recipes;

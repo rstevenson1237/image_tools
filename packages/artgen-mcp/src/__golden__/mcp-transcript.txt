@@ -1100,7 +1100,7 @@ text: [
     "path": "art/assets/prop/urn",
     "issues": [],
     "imageTokens": 6132,
-    "status": "final",
+    "status": "approved",
     "final": "finish.v1",
     "score": 6.5,
     "gate": true,
@@ -1109,9 +1109,9 @@ text: [
       "final": "finish.v1",
       "best": "base.v4",
       "issues": [],
-      "why": "pipeline complete: show the finished asset to the user (approve or give feedback)"
+      "why": "approved by the user; nothing newer since"
     },
-    "why": "finished; waiting for the user to approve or give feedback",
+    "why": "approved; ready to export",
     "blind": 6.5
   }
 ]
@@ -1159,23 +1159,7 @@ text: [
 ]
 
 ### gallery {}
-text: {
-  "sheets": [
-    "art/sheets/gallery-1.png"
-  ],
-  "tokens": 196,
-  "assets": [
-    {
-      "id": "urn",
-      "final": "finish.v1",
-      "score": 6.5,
-      "blind": 6.5,
-      "reviewer": "art-reviewer",
-      "issues": []
-    }
-  ]
-}
-image image/png: 750x196 sha256:e2380d9c0c79b24c
+text: no finished assets waiting for review
 
 ### texture {"list":true}
 text: [
@@ -1621,9 +1605,7 @@ text: {
         "floor",
         "urn"
       ],
-      "drafts": [
-        "urn"
-      ]
+      "drafts": []
     }
   ],
   "assetsTs": "src/art/assets.ts",

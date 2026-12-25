@@ -11,7 +11,7 @@
  * Asset modules are arbitrary code from the game repo (D17): the loader runs them in the worker, never on the page.
  */
 import {
-  analytics, applyFinish, defaultPlaceholder, diffStageKeys, shapeSheet, gatesFor, parsePlaceholder, placeholderChecks, placeholderKey, stageReport, stageState, stageVerdicts, STAGES, approvalEntry, isApprovable, diffJson, diffLines, assetDataSheet, assetStatus, dataSheetMarkdown, feedbackEntry, generatorMetrics, isSubjectKey, mapDirection, parseSubjectBrief, subjectDataSheet, subjectKey, subjectStatus, subjects, SUBJECT_KINDS, versionFile, versionOfFile, blindScores, briefDir, briefOrder, budgetFor, conformance, describeDirection,
+  analytics, applyFinish, defaultPlaceholder, diffStageKeys, shapeSheet, gatesFor, parsePlaceholder, placeholderChecks, placeholderKey, stageReport, stageState, sizeMatches, stageVerdicts, STAGES, approvalEntry, isApprovable, diffJson, diffLines, assetDataSheet, assetStatus, dataSheetMarkdown, feedbackEntry, generatorMetrics, isSubjectKey, mapDirection, parseSubjectBrief, subjectDataSheet, subjectKey, subjectStatus, subjects, SUBJECT_KINDS, versionFile, versionOfFile, blindScores, briefDir, briefOrder, budgetFor, conformance, describeDirection,
   effectObjectIssues, encodePNG, finishBaseOf, finishStale, formatLedgerLine, Grid, isPlaceholderDirection, iso, lockDirection,
   mergeConfig, parseBriefs, parseDirection, parseLedger, parseVersion, passId, planPasses, PROBE_KINDS, pxPerMetre, animInput, standFrames,
   renderAsset, FACINGS, resolveSize, sourceHash, styleSheet, styleTile, TILE_KINDS, validateDirection, decodePNG, viewContext, stackStrip, parallaxStrip, fpRole, fpShots, autotileCount, autotileMap, Scene3D,
@@ -449,9 +449,9 @@ export class ArtProject {
     const states = Object.fromEntries(STAGES.map((s): [StageId, StageStatus] => {
       const key = keys[s];
       if (key === undefined) return [s, 'n/a'];
-      if (s === 'placeholder' || s === 'shape') {
-        const sv = stageState(ledger, s);
-        if (sv.latest?.key === key) return [s, sv.latest.verdict === 'approve' ? 'approved' : 'rejected'];
+      if (s === 'placeholder' || s === 'shape' || s === 'size') {
+        const sv = stageState(ledger, s), same = (k?: string) => k !== undefined && (s === 'size' ? sizeMatches(k, key) : k === key);
+        if (same(sv.latest?.key)) return [s, sv.latest!.verdict === 'approve' ? 'approved' : 'rejected'];
         return [s, stageVerdicts(ledger, s).some(v => v.verdict === 'approve') ? 'changed' : 'new'];
       }
       const was = (approval?.stages as StageKeys | undefined)?.[s];

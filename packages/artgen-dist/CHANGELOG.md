@@ -26,6 +26,7 @@ mapgen 0.15.0 → 0.16.0
 - **`frame-edge`**, a stage check that flags a sprite cut off by its frame (#117): drawing on the top, left or right border that is not the
   outer line, named by state, facing and frame. `artgen stages` shows it, a score records it, and `artgen sweep` lists the variants it flags and
   marks them `EDGE` on the sheet. It never fails a gate or a sweep, and skips tiles, tilesets, textures, layers and effects.
+- The web app's stage view reads the verdicts of the `size` gate, as `artgen stages` does. It showed a size nobody had been asked about as approved.
 - The examples now hold a modular kit (`ward-kit`, billboard-crawler) and a prop with 64 variants (`urn`, iso-dungeon) (#122).
 - The runtime stays at 1.6.0 and `soundgen` at 0.1.0.
 

@@ -98,7 +98,7 @@ describe.each(['swamp-topdown', 'iso-dungeon', 'billboard-crawler'])('export --r
       expect(sha(g.glb), `${e.id}: the bundle's model against artgen ${g.rigged ? 'rig' : 'mesh'}`).toBe(sha(readFileSync(cli.glb)));
       expect(e.model).toEqual({ height: g.info.height, bounds: g.info.bounds, clips: g.info.clips, lods: g.info.lods.map(l => l.distance), game: g.info.game });
     }
-    if (name === 'iso-dungeon') expect(Object.values(bundle.recipes).filter(x => x.can.includes('model')).map(x => x.id)).toEqual(['chest', 'barrel', 'pillar', 'brazier', 'rubble']);
+    if (name === 'iso-dungeon') expect(Object.values(bundle.recipes).filter(x => x.can.includes('model')).map(x => x.id)).toEqual(['chest', 'barrel', 'pillar', 'brazier', 'rubble', 'urn']);
     // what the example game has committed is what the export writes now
     const files = ['public/assets/recipes', 'src/art/recipes.ts'];
     expect(snapshot(join(EXAMPLES, name), files)).toEqual(snapshot(p.root, files));

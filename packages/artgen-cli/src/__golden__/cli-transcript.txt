@@ -15330,7 +15330,7 @@ exit 0
   brazier          exported    finish.v1 6.5
   rubble           exported    finish.v2 6.5
   floor            exported    finish.v3 6.5 b5 BELOW BAR
-  urn              final       finish.v1 6.5 b6.5
+  urn              approved    finish.v1 6.5 b6.5
 
 $ artgen status --json --root <root>
 exit 0
@@ -15533,7 +15533,7 @@ exit 0
     "path": "art/assets/prop/urn",
     "issues": [],
     "imageTokens": 6132,
-    "status": "final",
+    "status": "approved",
     "final": "finish.v1",
     "score": 6.5,
     "gate": true,
@@ -15542,9 +15542,9 @@ exit 0
       "final": "finish.v1",
       "best": "base.v4",
       "issues": [],
-      "why": "pipeline complete: show the finished asset to the user (approve or give feedback)"
+      "why": "approved by the user; nothing newer since"
     },
-    "why": "finished; waiting for the user to approve or give feedback",
+    "why": "approved; ready to export",
     "blind": 6.5
   }
 ]
@@ -16700,8 +16700,7 @@ exit 0
 
 $ artgen gallery --root <root>
 exit 0
-gallery art/sheets/gallery-1.png (~196 image tokens)
-  urn finish.v1 6.5 b6.5
+no finished assets waiting for review
 
 $ artgen feedback hero --root <root>
 threw: feedback: --route base (form, proportion, colour → new base) | finish (pixels → finish revision)
